@@ -108,3 +108,22 @@ func TestRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestRecovery_AbortDoesNotLogRequestOrStack(t *testing.T) {
+	previousMode, previousWriter := gin.Mode(), gin.DefaultErrorWriter
+	gin.SetMode(gin.DebugMode)
+	var logs bytes.Buffer
+	gin.DefaultErrorWriter = &logs
+	t.Cleanup(func() {
+		gin.SetMode(previousMode)
+		gin.DefaultErrorWriter = previousWriter
+	})
+	r := gin.New()
+	r.Use(Recovery())
+	r.GET("/content", func(c *gin.Context) { panic(http.ErrAbortHandler) })
+	req := httptest.NewRequest(http.MethodGet, "/content", nil)
+	req.Header.Set("Cookie", "session=test-cookie-secret")
+	req.Header.Set("X-Api-Key", "test-key-secret")
+	require.PanicsWithValue(t, http.ErrAbortHandler, func() { r.ServeHTTP(httptest.NewRecorder(), req) })
+	require.Empty(t, logs.String())
+}

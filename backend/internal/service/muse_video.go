@@ -5,12 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/util/urlvalidator"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -161,11 +162,8 @@ func museVideoContentURL(base, raw string) (string, error) {
 		return "", fmt.Errorf("invalid Muse provider URL")
 	}
 	media, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || media == nil || media.User != nil || media.Fragment != "" || media.RawQuery != "" {
+	if err != nil || media == nil || media.User != nil || media.Fragment != "" || media.RawQuery != "" || media.ForceQuery || media.Opaque != "" {
 		return "", fmt.Errorf("invalid Muse media URL")
-	}
-	if media.IsAbs() && (media.Scheme != provider.Scheme || !strings.EqualFold(media.Host, provider.Host)) {
-		return "", fmt.Errorf("Muse media origin mismatch")
 	}
 	if !media.IsAbs() && (media.Host != "" || !strings.HasPrefix(media.Path, "/")) {
 		return "", fmt.Errorf("invalid Muse media path")
@@ -181,7 +179,58 @@ func museVideoContentURL(base, raw string) (string, error) {
 	if name == "" || strings.Contains(name, "/") || strings.Contains(name, "..") {
 		return "", fmt.Errorf("invalid Muse media name")
 	}
-	return provider.Scheme + "://" + provider.Host + path, nil
+	if !media.IsAbs() {
+		media.Scheme, media.Host = provider.Scheme, provider.Host
+	}
+	// Preserve the configured provider's trust boundary. Independent media hosts
+	// must be literal public IPs so DNS or a proxy cannot re-resolve a new host.
+	ip, ipErr := netip.ParseAddr(media.Hostname())
+	if ipErr == nil {
+		if !museVideoPublicIP(ip) {
+			return "", fmt.Errorf("invalid Muse public media IP")
+		}
+	} else if media.Scheme != provider.Scheme || !strings.EqualFold(media.Host, provider.Host) {
+		return "", fmt.Errorf("Muse media origin must be the provider or a public IP")
+	}
+	validated, err := urlvalidator.ValidateHTTPURL(media.String(), true, urlvalidator.ValidationOptions{})
+	if err != nil {
+		return "", fmt.Errorf("invalid Muse public media URL")
+	}
+	return validated, nil
+}
+
+// Conservative media-only policy: special-use networks are not download hosts.
+var museVideoNonPublicNetworks = [...]netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
+}
+
+func museVideoPublicIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if ip.Zone() != "" || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		return false
+	}
+	// Only currently allocated global-unicast IPv6 space is accepted.
+	if ip.Is6() && !netip.MustParsePrefix("2000::/3").Contains(ip) {
+		return false
+	}
+	for _, network := range museVideoNonPublicNetworks {
+		if network.Contains(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 func museVideoStatus(body []byte, taskID, proxyURL string) ([]byte, bool, string, error) {
@@ -258,7 +307,11 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 	}
 	token := account.GetCredential("api_key")
 	request := func(method, rawURL string, body []byte, accept string, authenticated bool) (*http.Response, error) {
-		req, err := http.NewRequestWithContext(WithHTTPUpstreamRedirectsDisabled(ctx), method, rawURL, bytes.NewReader(body))
+		requestCtx := WithHTTPUpstreamRedirectsDisabled(ctx)
+		if !authenticated {
+			requestCtx = WithHTTPUpstreamPublicHostsOnly(requestCtx)
+		}
+		req, err := http.NewRequestWithContext(requestCtx, method, rawURL, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
@@ -320,6 +373,11 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 		if err != nil {
 			return nil, err
 		}
+		if s.cfg != nil && s.cfg.Security.URLAllowlist.Enabled {
+			if _, err := s.validateOutboundURL(contentURL); err != nil {
+				return nil, fmt.Errorf("Muse media URL is blocked by outbound policy")
+			}
+		}
 		result.VideoCount = 1
 		if endpoint == MuseVideoEndpointContent {
 			contentResp, err := request(http.MethodGet, contentURL, nil, "*/*", false)
@@ -333,13 +391,8 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 			if contentResp.ContentLength > museVideoContentMaxBytes {
 				return nil, fmt.Errorf("Muse media exceeds proxy limit")
 			}
-			mediaBytes, err := io.ReadAll(io.LimitReader(contentResp.Body, museVideoContentMaxBytes+1))
-			if err != nil || len(mediaBytes) > museVideoContentMaxBytes {
-				return nil, fmt.Errorf("Muse media exceeds proxy limit")
-			}
 			limited := *contentResp
-			limited.Body = io.NopCloser(bytes.NewReader(mediaBytes))
-			limited.ContentLength = int64(len(mediaBytes))
+			limited.Body = http.MaxBytesReader(nil, contentResp.Body, museVideoContentMaxBytes)
 			if err := writeGrokMediaContentResponse(c, &limited); err != nil {
 				return nil, err
 			}

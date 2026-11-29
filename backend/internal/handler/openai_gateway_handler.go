@@ -3442,6 +3442,9 @@ func (h *OpenAIGatewayHandler) recoverResponsesPanic(c *gin.Context, streamStart
 	if recovered == nil {
 		return
 	}
+	if recovered == http.ErrAbortHandler {
+		panic(recovered)
+	}
 
 	started := false
 	if streamStarted != nil {

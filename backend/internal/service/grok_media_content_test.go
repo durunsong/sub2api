@@ -83,7 +83,8 @@ func TestForwardGrokMediaContentUsesUpstreamCredentialAndStreamsRange(t *testing
 					`attachment; filename="task-1.mp4"`,
 				},
 			},
-			Body: io.NopCloser(strings.NewReader("video-payload")),
+			Body:          io.NopCloser(strings.NewReader("video-payload")),
+			ContentLength: 13,
 		}},
 	}
 	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
@@ -135,6 +136,9 @@ func TestForwardGrokMediaContentStreamsFullResponseWithSafeDefaults(t *testing.T
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, "full-video", recorder.Body.String())
+	require.Equal(t, "no-store", recorder.Header().Get("Cache-Control"))
+	require.Equal(t, "no", recorder.Header().Get("X-Accel-Buffering"))
+	require.Equal(t, "nosniff", recorder.Header().Get("X-Content-Type-Options"))
 	require.Len(t, upstream.requests, 2)
 	require.Empty(t, upstream.requests[1].Header.Get("Range"))
 	require.Equal(t, "application/octet-stream", recorder.Header().Get("Content-Type"))
@@ -154,7 +158,8 @@ func TestForwardGrokMediaContentPreservesRangeNotSatisfiable(t *testing.T) {
 				"Content-Range":  []string{"bytes */100"},
 				"Accept-Ranges":  []string{"bytes"},
 			},
-			Body: io.NopCloser(strings.NewReader("bad-range!!")),
+			Body:          io.NopCloser(strings.NewReader("bad-range!!")),
+			ContentLength: 11,
 		}},
 	}
 	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
@@ -188,7 +193,8 @@ func TestForwardGrokMediaContentFetchesValidatedSignedURLWithoutCredentials(t *t
 					"Content-Length": []string{"13"},
 					"Content-Range":  []string{"bytes 0-12/100"},
 				},
-				Body: io.NopCloser(strings.NewReader("video-payload")),
+				Body:          io.NopCloser(strings.NewReader("video-payload")),
+				ContentLength: 13,
 			},
 		},
 	}
@@ -230,9 +236,10 @@ func TestForwardGrokMediaContentFollowsAuthenticatedSub2APIRelay(t *testing.T) {
 				responses: []*http.Response{
 					grokMediaContentStatusResponse(`{"status":"completed","video":{"url":"` + statusURL + `"}}`),
 					{
-						StatusCode: http.StatusOK,
-						Header:     http.Header{"Content-Type": []string{"video/mp4"}},
-						Body:       io.NopCloser(strings.NewReader("video-payload")),
+						StatusCode:    http.StatusOK,
+						Header:        http.Header{"Content-Type": []string{"video/mp4"}},
+						Body:          io.NopCloser(strings.NewReader("video-payload")),
+						ContentLength: 13,
 					},
 				},
 			}

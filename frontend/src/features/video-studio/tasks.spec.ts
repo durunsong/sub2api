@@ -22,4 +22,10 @@ describe('video task recovery', () => {
                 throw new Error('quota'); return true; }, onChange: () => { } });
         expect(result).toMatchObject({ video: blob, unsaved: true });
     });
+    it('does not save a successful record when the video download is interrupted', async () => {
+        const updates: Partial<VideoRecord>[] = [];
+        await expect(followVideo(record, { signal: new AbortController().signal, status: async () => ({ id: 'task', status: 'completed' }), content: async () => { throw new Error('network interrupted'); }, update: async (patch) => { updates.push(patch); return true; }, onChange: () => { } })).rejects.toThrow('network interrupted');
+        expect(updates.every(patch => patch.status !== 'success' && patch.video === undefined)).toBe(true);
+        expect(record.taskID).toBe('task');
+    });
 });

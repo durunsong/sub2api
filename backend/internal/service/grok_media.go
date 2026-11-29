@@ -1452,13 +1452,23 @@ func writeGrokMediaContentResponse(c *gin.Context, resp *http.Response) error {
 	if strings.TrimSpace(c.Writer.Header().Get("Content-Type")) == "" {
 		c.Header("Content-Type", "application/octet-stream")
 	}
+	c.Header("Cache-Control", "no-store")
+	c.Header("X-Accel-Buffering", "no")
+	c.Header("X-Content-Type-Options", "nosniff")
 	c.Status(resp.StatusCode)
 	MarkResponseCommitted(c)
-	_, err := io.Copy(c.Writer, resp.Body)
-	// The private studio relay buffers this response. Signal read failures even
-	// after status was committed, so truncated chunked transfers cannot look valid.
-	if err != nil && ctxkey.NoContentPersistence(c.Request.Context()) {
-		c.Header("X-Sub2API-Content-Read-Error", "true")
+	written, err := io.Copy(c.Writer, resp.Body)
+	if err == nil && resp.ContentLength >= 0 && written != resp.ContentLength {
+		err = io.ErrUnexpectedEOF
+	}
+	// The private studio relay observes this marker after forwarding returns and
+	// aborts incomplete streams instead of letting the browser save a partial Blob.
+	if err != nil {
+		if ctxkey.NoContentPersistence(c.Request.Context()) {
+			c.Header("X-Sub2API-Content-Read-Error", "true")
+		} else {
+			panic(http.ErrAbortHandler)
+		}
 	}
 	return err
 }

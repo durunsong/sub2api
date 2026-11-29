@@ -369,41 +369,15 @@ func (h *ImageStudioHandler) videoLookup(c *gin.Context, content bool) {
 		return
 	}
 	path := "/v1/videos/" + id
-	limit := 1 << 20
 	if content {
-		path += "/content"
-		limit = 256 << 20
+		stream := &videoStudioStream{target: c.Writer, header: make(http.Header), limit: 256 << 20}
+		h.relay.ServeHTTP(stream, videoRelayRequest(c.Request, key, path+"/content", nil))
+		stream.finish(c)
+		return
 	}
-	capture := h.relayVideo(c.Request, key, path, nil, limit)
+	capture := h.relayVideo(c.Request, key, path, nil, 1<<20)
 	defer capture.release()
-	if !content {
-		h.respondVideo(c, capture, id)
-		return
-	}
-	if videoRelayError(c, capture) {
-		return
-	}
-	if capture.status != http.StatusOK || capture.body.Len() == 0 || capture.header.Get("Content-Range") != "" || capture.header.Get("X-Sub2API-Content-Read-Error") != "" {
-		response.Error(c, 502, "Video download was incomplete; retry fetching the original task")
-		return
-	}
-	if declared := capture.header.Get("Content-Length"); declared != "" {
-		expected, err := strconv.ParseInt(declared, 10, 64)
-		if err != nil || expected != int64(capture.body.Len()) {
-			response.Error(c, 502, "Video download was incomplete; retry fetching the original task")
-			return
-		}
-	}
-	kind := strings.Split(capture.header.Get("Content-Type"), ";")[0]
-	if kind != "video/mp4" && kind != "video/webm" && kind != "application/octet-stream" {
-		response.Error(c, 502, "Video content is unavailable")
-		return
-	}
-	if kind == "application/octet-stream" {
-		kind = "video/mp4"
-	}
-	c.Header("X-Content-Type-Options", "nosniff")
-	c.Data(200, kind, capture.body.Bytes())
+	h.respondVideo(c, capture, id)
 }
 
 type videoStudioCapture struct {
@@ -439,7 +413,7 @@ func (w *videoStudioCapture) Write(b []byte) (int, error) {
 	}
 	return w.body.Write(b)
 }
-func (h *ImageStudioHandler) relayVideo(original *http.Request, key *service.APIKey, path string, body []byte, limit int) *videoStudioCapture {
+func videoRelayRequest(original *http.Request, key *service.APIKey, path string, body []byte) *http.Request {
 	ctx := ctxkey.WithNoContentPersistence(service.WithImageStudioCredential(original.Context(), key.Key))
 	ctx = logger.IntoContext(ctx, zap.NewNop())
 	req := original.Clone(ctx)
@@ -463,9 +437,13 @@ func (h *ImageStudioHandler) relayVideo(original *http.Request, key *service.API
 			req.Header.Set(name, v)
 		}
 	}
+	return req
+}
+
+func (h *ImageStudioHandler) relayVideo(original *http.Request, key *service.APIKey, path string, body []byte, limit int) *videoStudioCapture {
 	budgetContext, release := pkghttputil.WithRequestBodyMemoryBudget(context.Background(), videoOutputBudget)
 	capture := &videoStudioCapture{header: make(http.Header), limit: limit, budgetContext: budgetContext, release: release}
-	h.relay.ServeHTTP(capture, req)
+	h.relay.ServeHTTP(capture, videoRelayRequest(original, key, path, body))
 	return capture
 }
 func videoRelayError(c *gin.Context, w *videoStudioCapture) bool {

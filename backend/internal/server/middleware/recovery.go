@@ -2,9 +2,11 @@ package middleware
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -17,31 +19,33 @@ import (
 // It preserves Gin's broken-pipe handling by not attempting to write a response
 // when the client connection is already gone.
 func Recovery() gin.HandlerFunc {
-	return gin.CustomRecoveryWithWriter(gin.DefaultErrorWriter, func(c *gin.Context, recovered any) {
-		recoveredErr, _ := recovered.(error)
-
-		if isBrokenPipe(recoveredErr) {
-			if recoveredErr != nil {
+	return func(c *gin.Context) {
+		defer func() {
+			recovered := recover()
+			if recovered == nil {
+				return
+			}
+			// Expected streaming aborts must reach net/http without Gin logging
+			// a request dump (which can contain cookies or API keys).
+			if recovered == http.ErrAbortHandler {
+				panic(recovered)
+			}
+			recoveredErr, _ := recovered.(error)
+			if isBrokenPipe(recoveredErr) {
 				_ = c.Error(recoveredErr)
+				c.Abort()
+				return
+			}
+			if gin.DefaultErrorWriter != nil {
+				_, _ = fmt.Fprintf(gin.DefaultErrorWriter, "[Recovery] panic: %v\n%s", recovered, debug.Stack())
+			}
+			if !c.Writer.Written() {
+				response.ErrorWithDetails(c, http.StatusInternalServerError, infraerrors.UnknownMessage, infraerrors.UnknownReason, nil)
 			}
 			c.Abort()
-			return
-		}
-
-		if c.Writer.Written() {
-			c.Abort()
-			return
-		}
-
-		response.ErrorWithDetails(
-			c,
-			http.StatusInternalServerError,
-			infraerrors.UnknownMessage,
-			infraerrors.UnknownReason,
-			nil,
-		)
-		c.Abort()
-	})
+		}()
+		c.Next()
+	}
 }
 
 func isBrokenPipe(err error) bool {

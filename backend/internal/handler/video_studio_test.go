@@ -147,7 +147,7 @@ func TestVideoStudioContentRejectsIncompleteSuccess(t *testing.T) {
 		expected                              int
 	}{
 		{"complete", 200, "3", "", "", "abc", 200},
-		{"truncated", 200, "10", "", "", "abc", 502},
+		{"truncated", 200, "10", "", "", "abc", 0},
 		{"invalid length", 200, "bad", "", "", "abc", 502},
 		{"partial", 206, "3", "bytes 0-2/100", "", "abc", 502},
 		{"chunked read failed", 200, "", "", "true", "abc", 502},
@@ -166,7 +166,12 @@ func TestVideoStudioContentRejectsIncompleteSuccess(t *testing.T) {
 			router.Use(func(c *gin.Context) { c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 7}) })
 			router.GET("/content", h.VideoContent)
 			w := httptest.NewRecorder()
-			router.ServeHTTP(w, httptest.NewRequest("GET", "/content?group_id=1&task_id=task-1", nil))
+			request := httptest.NewRequest("GET", "/content?group_id=1&task_id=task-1", nil)
+			if test.expected == 0 {
+				require.PanicsWithValue(t, http.ErrAbortHandler, func() { router.ServeHTTP(w, request) })
+				return
+			}
+			router.ServeHTTP(w, request)
 			require.Equal(t, test.expected, w.Code, w.Body.String())
 		})
 	}
@@ -188,4 +193,91 @@ func TestVideoStudioOutputMemoryBudgetIsSharedAndReleased(t *testing.T) {
 	release()
 	_, err = other.Write([]byte("12345"))
 	require.NoError(t, err)
+}
+
+func TestVideoStudioContentStreamsBeforeRelayFinishes(t *testing.T) {
+	w := httptest.NewRecorder()
+	streamed := false
+	h, _, _ := newVideoStudioForTest(t, http.HandlerFunc(func(out http.ResponseWriter, r *http.Request) {
+		require.True(t, ctxkey.NoContentPersistence(r.Context()))
+		require.Empty(t, r.Header.Get("Cookie"))
+		out.Header().Set("Content-Type", "video/mp4")
+		out.Header().Set("Content-Length", "6")
+		_, _ = io.WriteString(out, "abc")
+		streamed = w.Body.String() == "abc" && w.Flushed
+		_, _ = io.WriteString(out, "def")
+	}))
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 7}) })
+	router.GET("/content", h.VideoContent)
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/content?group_id=1&task_id=task-1", nil))
+	require.True(t, streamed, "the private relay must not buffer the entire video")
+	require.Equal(t, "abcdef", w.Body.String())
+	require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+	require.Equal(t, "no", w.Header().Get("X-Accel-Buffering"))
+}
+
+func TestVideoStudioContentAbortsInterruptedChunkedTransfer(t *testing.T) {
+	h, _, _ := newVideoStudioForTest(t, http.HandlerFunc(func(out http.ResponseWriter, _ *http.Request) {
+		out.Header().Set("Content-Type", "video/mp4")
+		_, _ = io.WriteString(out, "partial video")
+		out.Header().Set("X-Sub2API-Content-Read-Error", "true")
+	}))
+	router := gin.New()
+	router.Use(middleware.Recovery())
+	router.Use(func(c *gin.Context) { c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 7}) })
+	router.GET("/content", h.VideoContent)
+	server := httptest.NewServer(router)
+	t.Cleanup(server.Close)
+	resp, err := server.Client().Get(server.URL + "/content?group_id=1&task_id=task-1")
+	require.NoError(t, err, "stream headers and initial bytes must already be delivered")
+	defer resp.Body.Close()
+	_, err = io.ReadAll(resp.Body)
+	require.Error(t, err, "browser must see a failed transfer, not a valid partial Blob")
+}
+
+func TestVideoStudioStreamLimitsAndLengthValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name, length, kind string
+		parts              []string
+		want               string
+	}{
+		{"known too large", "7", "video/mp4", []string{"abcdefg"}, ""},
+		{"unknown too large", "", "video/mp4", []string{"abc", "defg"}, "abc"},
+		{"understated length", "3", "video/mp4", []string{"abc", "def"}, "abc"},
+		{"invalid type", "3", "text/html", []string{"abc"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := httptest.NewRecorder()
+			w := &videoStudioStream{target: out, header: make(http.Header), limit: 6}
+			w.Header().Set("Content-Type", tc.kind)
+			w.Header().Set("Content-Length", tc.length)
+			var err error
+			for _, part := range tc.parts {
+				_, err = w.Write([]byte(part))
+			}
+			require.Error(t, err)
+			require.Equal(t, tc.want, out.Body.String())
+			require.Empty(t, out.Header().Get("Content-Length"), "completion must wait for the whole checked stream, not an understated upstream length")
+		})
+	}
+}
+
+func TestVideoStudioRelayPreservesCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	original := httptest.NewRequest("GET", "/content", nil).WithContext(ctx)
+	req := videoRelayRequest(original, &service.APIKey{Key: "internal:images:test"}, "/v1/videos/muse_task_123/content", nil)
+	cancel()
+	require.ErrorIs(t, req.Context().Err(), context.Canceled)
+	require.True(t, ctxkey.NoContentPersistence(req.Context()))
+}
+
+func TestVideoDownloadAbortPassesGatewayRecovery(t *testing.T) {
+	h := &OpenAIGatewayHandler{}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("GET", "/v1/videos/muse_task_123/content", nil)
+	require.PanicsWithValue(t, http.ErrAbortHandler, func() {
+		defer h.recoverResponsesPanic(c, nil)
+		panic(http.ErrAbortHandler)
+	})
 }
