@@ -1092,3 +1092,5 @@ _最后更新：2026-11-29 · 基准：官方 v0.2.26 · 增量清单见 `FORK_C
 兼容增强保留从 `default-src` 继承的媒体来源，按不区分大小写的指令名处理首个有效指令；无媒体约束时保持原状，原 `none` 仅增加 Blob 权限。
 
 Video error propagation (2026-11-29): Muse create/status/content and workbench DTOs preserve allowlisted human-readable error/message/msg/detail/last_error fields (including validation arrays), deduplicate them, and redact URLs/hosts/IPs, credential patterns and actual account keys/header values. Messages are bounded to 16,384 Unicode characters and rendered as plain upstreamMessage text in per-user IndexedDB. JSON download errors use at most 64 KiB of temporary memory; successful videos still stream. Direct Muse requests set NoContentPersistence; Ops checks it at capture and completion. Status GETs retry transient errors at most three consecutive times, honor cancellation and retain JWT refresh. Terminal failures never trigger content download or automatic creation/confirmation.
+
+线上协议回归（2026-11-29）：实际供应商生成中状态为 `in_progress`，与参考源码的 `processing` 不同。适配器将其归一为 `processing`，继续等待原任务最终结果，避免连续 502 提前停止查询。未完成和失败任务不触发成功结算；最终失败原因沿用上述脱敏透传。

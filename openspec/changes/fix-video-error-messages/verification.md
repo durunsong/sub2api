@@ -31,4 +31,14 @@ Observed failures before each corresponding fix: missing task message in service
 
 ## Boundaries
 
-No paid generation was submitted for this fix. Production has not been deployed or re-accepted for this change. Old terminal browser records cannot recover messages already discarded by the previous version automatically. Real conversation continuation requires the upstream supplier's API and billing/idempotency contract. External provider/proxy retention is outside this code's guarantees.
+At the initial delivery of the message-propagation fix, no paid generation had been submitted and production had not yet been deployed or re-accepted. Old terminal browser records cannot recover messages already discarded by the previous version automatically. Real conversation continuation requires the upstream supplier's API and billing/idempotency contract. External provider/proxy retention is outside this code's guarantees.
+
+## Deployment follow-up: deterministic status failure
+
+After confirming deployment of b9e613ae, a single authorized four-second neutral video test reproduced the failure: creation and early status requests returned 200, then four status requests returned 502. A read-only provider query showed `status: in_progress`, `result: null`, `error: null`. The adapter rejected that state because the reference source used `processing`. The same original task later completed upstream in 92.3 seconds; the browser had already stopped polling.
+
+- Added a service regression using the observed state and extended the handler lifecycle regression through an in-progress response and a terminal failed response. Before the fix, both failed (`invalid Muse task status`; expected HTTP 200, actual 502).
+- Normalize only the observed `in_progress` alias to `processing`. Retain strict task ID/state validation, no download or billing until completion, and safe final failure messages.
+- Focused Muse/VideoStudio/VideoPublicMessage/GrokVideo service and handler tests passed. Video frontend regression: 9 files / 39 tests passed; existing Browserslist age notice only.
+- Independent read-only review found no release-blocking issues. Fresh `go test -tags=unit ./internal/... && go build ./... && go vet ./...` completed with exit 0. Diff and UTF-8/no-BOM/no-replacement-character checks passed.
+- Recovering the original test after provider completion succeeded: 1280×720, 4 seconds, about 0.6 MB. Reload preserved the browser Blob video, and playback reached 4 seconds with `ended: true` and no media error. Only one usage row exists. Current production group prices are $0.30/second despite a $0.05/second display name, producing $1.20 for this test; price reconciliation needs the owner's decision and is separate from status normalization.

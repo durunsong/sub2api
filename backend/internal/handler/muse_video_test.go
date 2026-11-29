@@ -49,11 +49,12 @@ func TestMuseVideoHandlerLifecycleAndOwnership(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Zero(t, upstream.calls)
 
+	statusBody := `{"id":"task_123","status":"in_progress","result":null,"error":null}`
 	upstream.call = func(req *http.Request, _ int64) (*http.Response, error) {
 		if req.Method == http.MethodPost {
 			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"id":"task_123","status":"queued"}`))}, nil
 		}
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"id":"task_123","status":"processing"}`))}, nil
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(statusBody))}, nil
 	}
 	c, w = newContext(http.MethodPost, "", true)
 	h.MuseVideoGeneration(c)
@@ -68,6 +69,18 @@ func TestMuseVideoHandlerLifecycleAndOwnership(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), "processing")
 	require.Equal(t, 2, upstream.calls)
+	slots.assertReleased(t)
+
+	statusBody = `{"id":"task_123","status":"failed","error":"模型未生成媒体，仅返回文本: 请确认方案 https://provider.example/private","result":null}`
+	c, w = newContext(http.MethodGet, "muse_task_123", false)
+	h.MuseVideoStatus(c)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	status, err := normalizeVideoStudioStatus(w.Body.Bytes(), "muse_task_123")
+	require.NoError(t, err)
+	require.Equal(t, "failed", status.Status)
+	require.Contains(t, status.Message, "模型未生成媒体，仅返回文本: 请确认方案")
+	require.NotContains(t, status.Message, "provider.example")
+	require.Empty(t, bindings.billed)
 	slots.assertReleased(t)
 
 	for _, other := range []string{"user", "key", "task"} {

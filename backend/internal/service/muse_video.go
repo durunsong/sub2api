@@ -244,6 +244,8 @@ func museVideoStatus(body []byte, taskID, proxyURL string, privateValues ...stri
 	}
 	status := strings.ToLower(strings.TrimSpace(gjson.GetBytes(body, "status").String()))
 	switch status {
+	case "in_progress":
+		status = "processing"
 	case "queued", "processing", "failed", "completed", "succeeded", "success", "done":
 	default:
 		return nil, false, "", fmt.Errorf("invalid Muse task status")

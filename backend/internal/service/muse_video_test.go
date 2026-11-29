@@ -81,6 +81,20 @@ func TestMuseVideoForwardCreateAndStatus(t *testing.T) {
 	require.Equal(t, "/v1/videos/task_123", upstream.request.URL.Path)
 }
 
+func TestMuseVideoForwardInProgress(t *testing.T) {
+	// The deployed provider uses in_progress, unlike the reference's processing.
+	upstream := &grokMediaContentUpstreamStub{response: grokMediaContentStatusResponse(`{"id":"task_123","status":"in_progress","progress":15,"result":null,"error":null,"prompt":"private"}`)}
+	svc := &OpenAIGatewayService{httpUpstream: upstream}
+	c, w := grokMediaContentTestContext(http.MethodGet, "/v1/videos/muse_task_123", nil)
+	result, err := svc.ForwardMuseVideo(context.Background(), c, museVideoTestAccount(), MuseVideoEndpointStatus, "muse_task_123", nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "processing", gjson.Get(w.Body.String(), "status").String())
+	require.Zero(t, result.VideoCount, "an unfinished video must not be billed")
+	require.False(t, gjson.Get(w.Body.String(), "url").Exists())
+	require.NotContains(t, w.Body.String(), "private")
+}
+
 func TestMuseVideoRejectsUnsafeContentURL(t *testing.T) {
 	for _, raw := range []string{
 		"http://127.0.0.1/v1/media/x.mp4", "http://[::1]/v1/media/x.mp4", "http://10.0.0.8/v1/media/x.mp4",
