@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
@@ -8,20 +9,23 @@ import (
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
 // Only metadata is retained. The upstream copy buffer supplies video bytes
 // directly to the browser, which owns persistence in its per-user IndexedDB.
 type videoStudioStream struct {
-	target   http.ResponseWriter
-	header   http.Header
-	status   int
-	limit    int64
-	expected int64
-	written  int64
-	started  bool
-	err      error
+	target        http.ResponseWriter
+	header        http.Header
+	status        int
+	limit         int64
+	expected      int64
+	written       int64
+	started       bool
+	err           error
+	errorBody     bytes.Buffer
+	errorOverflow bool
 }
 
 func (w *videoStudioStream) Header() http.Header { return w.header }
@@ -38,6 +42,13 @@ func (w *videoStudioStream) Write(b []byte) (int, error) {
 	}
 	if w.status == 0 {
 		w.status = http.StatusOK
+	}
+	if !w.started && w.status >= 400 && w.status <= 599 && strings.HasPrefix(w.header.Get("Content-Type"), "application/json") {
+		if len(b) > (64<<10)-w.errorBody.Len() {
+			w.errorOverflow = true
+			return len(b), nil
+		}
+		return w.errorBody.Write(b)
 	}
 	if !w.started {
 		w.err = w.prepare()
@@ -117,5 +128,11 @@ func (w *videoStudioStream) finish(c *gin.Context) {
 	if status < 400 || status > 599 {
 		status = http.StatusBadGateway
 	}
-	response.Error(c, status, "Video download failed; retry fetching the original task")
+	message := "Video download failed; retry fetching the original task"
+	if !w.errorOverflow {
+		if detail := service.VideoPublicMessage(w.errorBody.Bytes()); detail != "" {
+			message = detail
+		}
+	}
+	response.Error(c, status, message)
 }

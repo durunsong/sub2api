@@ -1065,6 +1065,9 @@ func (state *opsCaptureWriterState) shouldCapture() bool {
 	if state.ctx == nil {
 		return true
 	}
+	if state.ctx.Request != nil && ctxkey.NoContentPersistence(state.ctx.Request.Context()) {
+		return false
+	}
 	_, rejected := middleware2.GetIngressRejectReason(state.ctx)
 	return !rejected
 }
@@ -1093,6 +1096,10 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 		}()
 		c.Writer = w
 		c.Next()
+		// Media routing may mark a request ephemeral after middleware entry.
+		if ctxkey.NoContentPersistence(c.Request.Context()) {
+			return
+		}
 		w.finalizeCapture()
 
 		if _, rejected := middleware2.GetIngressRejectReason(c); rejected {

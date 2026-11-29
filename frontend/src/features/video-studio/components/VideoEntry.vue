@@ -72,6 +72,7 @@ const { t } = useI18n();
 </div>
    <div v-else class="video-pending video-stopped">
 <p class="max-w-lg text-center leading-6">{{t(record.error || (record.taskID?'videoStudio.paused':'videoStudio.submitUncertain'))}}</p>
+<p v-if="record.upstreamMessage" role="alert" class="max-w-full whitespace-pre-wrap break-words text-left leading-6">{{record.upstreamMessage}}</p>
 <div class="flex gap-3">
 <button v-if="record.taskID && record.status!=='failed'" type="button" class="entry-action" @click="emit('resume')">{{t('videoStudio.resume')}}</button>
 <button type="button" class="entry-action" @click="emit('retry')">{{t('videoStudio.regenerate')}}</button>

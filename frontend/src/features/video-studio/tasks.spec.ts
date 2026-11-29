@@ -29,3 +29,51 @@ describe('video task recovery', () => {
         expect(record.taskID).toBe('task');
     });
 });
+
+it('persists the terminal reason and stops without fetching content', async () => {
+ const updates: Partial<VideoRecord>[] = [], content = vi.fn();
+ const status = vi.fn().mockResolvedValue({ id: 'task', status: 'failed', message: '请确认这个方案' });
+ await followVideo(record, { signal: new AbortController().signal, status, content, update: async patch => { updates.push(patch); return true; }, onChange() {} });
+ expect(updates.at(-1)).toMatchObject({ status: 'failed', upstreamMessage: '请确认这个方案' });
+ expect(status).toHaveBeenCalledTimes(1);
+ expect(content).not.toHaveBeenCalled();
+});
+it('recovers a transient status outage by querying the same task', async () => {
+ vi.useFakeTimers();
+ try {
+  const status = vi.fn().mockRejectedValueOnce({ status: 502, message: 'temporarily unavailable' }).mockResolvedValue({ id: 'task', status: 'failed', message: 'actual reason' });
+  const updates: Partial<VideoRecord>[] = [];
+  const done = followVideo(record, { signal: new AbortController().signal, status, content: vi.fn(), update: async patch => { updates.push(patch); return true; }, onChange() {} });
+  const outcome = done.then(value => ({ value }), error => ({ error }));
+  await vi.runAllTimersAsync(); expect(await outcome).toEqual({ value: undefined });
+  expect(status).toHaveBeenCalledTimes(2);
+  expect(updates.at(-1)).toMatchObject({ upstreamMessage: 'actual reason' });
+ } finally { vi.useRealTimers(); }
+});
+
+it.each([0, 502, 429])('stops after three consecutive retries of status %s', async code => {
+ vi.useFakeTimers();
+ try {
+  const error = { status: code, message: '最后一次上游错误' }, status = vi.fn().mockRejectedValue(error), content = vi.fn();
+  const outcome = followVideo(record, { signal: new AbortController().signal, status, content, update: async () => true, onChange() {} }).catch(err => err);
+  await vi.runAllTimersAsync();
+  expect(await outcome).toBe(error);
+  expect(status).toHaveBeenCalledTimes(4);
+  expect(content).not.toHaveBeenCalled();
+ } finally { vi.useRealTimers(); }
+});
+it('does not retry an authorization failure', async () => {
+ const error = { status: 403, message: '权限不足' }, status = vi.fn().mockRejectedValue(error);
+ await expect(followVideo(record, { signal: new AbortController().signal, status, content: vi.fn(), update: async () => true, onChange() {} })).rejects.toBe(error);
+ expect(status).toHaveBeenCalledTimes(1);
+});
+it('cancels while waiting to recover a transient status failure', async () => {
+ vi.useFakeTimers();
+ try {
+  const abort = new AbortController(), status = vi.fn().mockRejectedValue({ status: 502 });
+  const outcome = followVideo(record, { signal: abort.signal, status, content: vi.fn(), update: async () => true, onChange() {} }).catch(err => err);
+  await vi.advanceTimersByTimeAsync(0); abort.abort(); await vi.runAllTimersAsync();
+  expect(await outcome).toMatchObject({ name: 'AbortError' });
+  expect(status).toHaveBeenCalledTimes(1);
+ } finally { vi.useRealTimers(); }
+});

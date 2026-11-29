@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	middleware "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -87,14 +88,16 @@ func TestMuseVideoHandlerLifecycleAndOwnership(t *testing.T) {
 	}
 
 	upstream.call = func(*http.Request, int64) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"error":"private prompt"}`))}, nil
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"error":"请稍后重试 https://provider.example/private"}`))}, nil
 	}
 	c, w = newContext(http.MethodPost, "", true)
 	before := upstream.calls
 	h.MuseVideoGeneration(c)
+	require.True(t, ctxkey.NoContentPersistence(c.Request.Context()))
 	require.Equal(t, http.StatusBadGateway, w.Code)
 	require.Equal(t, before+1, upstream.calls)
-	require.NotContains(t, w.Body.String(), "private prompt")
+	require.Contains(t, w.Body.String(), "请稍后重试")
+	require.NotContains(t, w.Body.String(), "provider.example")
 
 	c, _ = newContext(http.MethodGet, "muse_task_123", false)
 	key, _ = middleware.GetAPIKeyFromContext(c)

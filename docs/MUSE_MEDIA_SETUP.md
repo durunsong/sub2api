@@ -51,3 +51,11 @@ The application CSP permits `media-src 'self' blob:` for local video metadata an
 The relay still consumes server bandwidth. A provider's HTTP IP media URL cannot be fetched directly from an HTTPS workbench; eliminating relay traffic requires a browser-accessible HTTPS media endpoint with suitable CORS permissions. Do not expose the provider API key to the browser to bypass this limitation.
 
 Automated checks use fake upstream responses and browser fixtures. No real Muse credentials, paid generations, production deployment or data migration are part of this change. A real deployment still needs administrator configuration and an authorized provider smoke test.
+
+## Failure messages and confirmation
+
+Video errors from error/message/msg/detail/last_error are shown as plain text after URL and credential redaction, and retained only in the requesting user's IndexedDB. HTTP errors, HTTP 200 error envelopes, failed task status and JSON download errors preserve readable messages, within bounded lengths. Transient status GET failures retry at most three consecutive times against the original task; create is never automatically replayed. Previously terminal browser records cannot recover messages discarded by an older server without another explicit task query.
+
+Investigation on 2026-11-29: the reference Muse2API app.py VideoRequest has no conversation identifier; video routes expose create and status only. engine.py generate calls reset_thread each time. Text-only replies asking for confirmation become failed tasks, not a resumable confirmation state. The reference source does not establish the supplier's deployed revision, but the observed failed responses match this behavior.
+
+True confirmation requires the supplier to retain a task-bound conversation, expose an awaiting-confirmation state and explicit continuation endpoint, and define expiration, idempotency and billing. Sending only a confirmation as another video request starts independent work. Until a continuation contract exists, a user choosing the suggested approach must edit the complete description and relevant references, then explicitly submit a new generation. That is a new request and does not guarantee upstream acceptance or output. Never silently accept rewritten content or bypass a refusal.

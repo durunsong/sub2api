@@ -21,15 +21,27 @@ export async function followVideo(record: VideoRecord, deps: TaskDependencies): 
     durationMs: number;
     unsaved: boolean;
 } | undefined> {
+    let statusFailures = 0;
     for (let i = 0; i < 120; i++) {
         deps.signal.throwIfAborted();
-        const task = await deps.status();
+        let task: VideoTaskStatus;
+        try {
+            task = await deps.status();
+            statusFailures = 0;
+        } catch (err) {
+            deps.signal.throwIfAborted();
+            const status = err && typeof err === 'object' && 'status' in err ? err.status : undefined;
+            if (![0, 408, 429, 500, 502, 503, 504].includes(Number(status)) || status === undefined || ++statusFailures > 3)
+                throw err;
+            await delay(deps.signal);
+            continue;
+        }
         deps.signal.throwIfAborted();
-        if (!await deps.update({ progress: task.progress, error: undefined }))
+        if (!await deps.update({ progress: task.progress, error: undefined, upstreamMessage: task.message }))
             return;
         deps.onChange();
         if (task.status === 'failed') {
-            await deps.update({ status: 'failed', error: 'videoStudio.generationFailed' });
+            await deps.update({ status: 'failed', error: 'videoStudio.generationFailed', upstreamMessage: task.message });
             deps.onChange();
             return;
         }
@@ -40,7 +52,7 @@ export async function followVideo(record: VideoRecord, deps: TaskDependencies): 
             deps.signal.throwIfAborted();
             const durationMs = Date.now() - record.createdAt;
             try {
-                if (!await deps.update({ status: 'success', video, durationMs, ...metadata, error: undefined }))
+                if (!await deps.update({ status: 'success', video, durationMs, ...metadata, error: undefined, upstreamMessage: undefined }))
                     return;
             }
             catch {

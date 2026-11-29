@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -71,6 +72,7 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 		noAccountCode, noAccountMessage = "seedance_no_eligible_account", "No eligible Seedance accounts"
 	}
 	if endpoint.IsMuseVideo() {
+		c.Request = c.Request.WithContext(logger.IntoContext(ctxkey.WithNoContentPersistence(c.Request.Context()), zap.NewNop()))
 		platform = service.PlatformOpenAI
 		noAccountCode, noAccountMessage = "muse_video_no_eligible_account", "No eligible Muse video accounts"
 	}
@@ -444,7 +446,12 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 					return
 				}
 				if !service.IsResponseCommitted(c) && c.Writer.Size() == writerSizeBeforeForward {
-					h.errorResponse(c, http.StatusBadGateway, "upstream_error", "Muse video request failed")
+					message := "Muse video request failed"
+					var upstreamErr *service.VideoUpstreamError
+					if errors.As(err, &upstreamErr) && upstreamErr.Message != "" {
+						message = upstreamErr.Message
+					}
+					h.errorResponse(c, http.StatusBadGateway, "upstream_error", message)
 				}
 				return
 			}

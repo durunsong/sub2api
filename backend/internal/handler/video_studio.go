@@ -47,6 +47,7 @@ type videoStudioRequest struct {
 	References []string `json:"references"`
 }
 type videoStudioStatus struct {
+	Message  string  `json:"message,omitempty"`
 	ID       string  `json:"id"`
 	Status   string  `json:"status"`
 	Progress float64 `json:"progress,omitempty"`
@@ -148,7 +149,7 @@ func normalizeVideoStudioStatus(raw []byte, fallbackID string) (videoStudioStatu
 		URL      string `json:"url"`
 		VideoURL string `json:"video_url"`
 	}
-	out := videoStudioStatus{Status: "pending"}
+	out := videoStudioStatus{Status: "pending", Message: service.VideoPublicMessage(raw)}
 	if json.Unmarshal(raw, &v) != nil {
 		return out, errors.New("invalid video response")
 	}
@@ -456,7 +457,11 @@ func videoRelayError(c *gin.Context, w *videoStudioCapture) bool {
 		if status < 400 || status > 599 {
 			status = 502
 		}
-		response.Error(c, status, "Video request failed; check model access, quota or retry task lookup")
+		message := service.VideoPublicMessage(w.body.Bytes())
+		if message == "" {
+			message = "Video request failed; check model access, quota or retry task lookup"
+		}
+		response.Error(c, status, message)
 		return true
 	}
 	return false

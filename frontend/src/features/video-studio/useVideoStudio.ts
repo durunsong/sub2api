@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { extractApiErrorMessage } from '@/utils/apiError';
 import { useAuthStore } from '@/stores/auth';
 import { imageToDataURL } from '@/features/image-studio/api';
 import { videoStudioAPI } from './api';
@@ -6,6 +7,12 @@ import { createVideoStudioDB, type VideoStudioDB } from './storage';
 import { groupSessions, normalizeParameters, normalizeModelParameters } from './parameters';
 import { followVideo } from './tasks';
 import type { VideoAsset, VideoDraft, VideoModel, VideoParameters, VideoPrompt, VideoRecord, VideoReference } from './types';
+function requestMessage(err: unknown): string | undefined {
+    // Only server/client API errors are displayable; native errors may be i18n keys.
+    if (!err || typeof err !== 'object' || !('status' in err) || typeof err.status !== 'number') return undefined;
+    const message = extractApiErrorMessage(err, '');
+    return typeof message === 'string' && message ? message : undefined;
+}
 export function useVideoStudio() {
     const auth = useAuthStore(), models = ref<VideoModel[]>([]), enabled = ref(true), loading = ref(true), error = ref(''), storageError = ref(''), notice = ref('');
     const records = shallowRef<VideoRecord[]>([]), assets = shallowRef<VideoAsset[]>([]), prompts = shallowRef<VideoPrompt[]>([]);
@@ -84,7 +91,7 @@ export function useVideoStudio() {
                 return;
             const message = abort.signal.aborted ? 'videoStudio.paused' : 'videoStudio.lookupFailed';
             try {
-                await local.updateRecord(row.id, row.generationId, { error: message });
+                await local.updateRecord(row.id, row.generationId, { error: message, upstreamMessage: abort.signal.aborted ? undefined : requestMessage(err) });
             }
             catch {
                 storageError.value = 'videoStudio.storageFailed';
@@ -136,7 +143,7 @@ export function useVideoStudio() {
             controllers.delete(row.id);
             void resume(row);
         }
-        catch {
+        catch (err) {
             if (version !== epoch)
                 return;
             if (created) {
@@ -150,7 +157,7 @@ export function useVideoStudio() {
             else {
                 const message = submitted ? 'videoStudio.submitUncertain' : 'videoStudio.invalidReference';
                 try {
-                    await local.updateRecord(row.id, row.generationId, { status: 'interrupted', error: message });
+                    await local.updateRecord(row.id, row.generationId, { status: 'interrupted', error: message, upstreamMessage: submitted && !abort.signal.aborted ? requestMessage(err) : undefined });
                 }
                 catch {
                     storageError.value = 'videoStudio.storageFailed';

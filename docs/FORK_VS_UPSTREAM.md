@@ -1090,3 +1090,5 @@ _最后更新：2026-11-29 · 基准：官方 v0.2.26 · 增量清单见 `FORK_C
 
 视频工作台 CSP：默认策略及部署示例包含 `media-src 'self' blob:`；中间件沿用现有策略增强机制，为旧自定义配置补齐 `media-src blob:` 并保留显式媒体来源。只开放本地媒体 Blob，不扩展 `script-src` / `default-src`。避免内容下载成功后，浏览器在读取元数据时被 CSP 拦截而显示“获取结果失败”。
 兼容增强保留从 `default-src` 继承的媒体来源，按不区分大小写的指令名处理首个有效指令；无媒体约束时保持原状，原 `none` 仅增加 Blob 权限。
+
+Video error propagation (2026-11-29): Muse create/status/content and workbench DTOs preserve allowlisted human-readable error/message/msg/detail/last_error fields (including validation arrays), deduplicate them, and redact URLs/hosts/IPs, credential patterns and actual account keys/header values. Messages are bounded to 16,384 Unicode characters and rendered as plain upstreamMessage text in per-user IndexedDB. JSON download errors use at most 64 KiB of temporary memory; successful videos still stream. Direct Muse requests set NoContentPersistence; Ops checks it at capture and completion. Status GETs retry transient errors at most three consecutive times, honor cancellation and retain JWT refresh. Terminal failures never trigger content download or automatic creation/confirmation.

@@ -121,11 +121,12 @@ func TestVideoStudioNormalizesTaskWithoutEchoingProviderContent(t *testing.T) {
 	require.Equal(t, "completed", result.Status)
 	serialized, _ := json.Marshal(result)
 	require.NotContains(t, string(serialized), "upstream")
-	result, err = normalizeVideoStudioStatus([]byte(`{"status":"failed","error":{"message":"SECRET PROMPT"}}`), "task-1")
+	result, err = normalizeVideoStudioStatus([]byte(`{"status":"failed","error":{"message":"请确认方案 https://provider.example/private"}}`), "task-1")
 	require.NoError(t, err)
 	require.Equal(t, "failed", result.Status)
 	serialized, _ = json.Marshal(result)
-	require.NotContains(t, string(serialized), "SECRET")
+	require.Contains(t, string(serialized), "请确认方案")
+	require.NotContains(t, string(serialized), "provider.example")
 	_, err = normalizeVideoStudioStatus([]byte(`{"request_id":"../secrets"}`), "")
 	require.Error(t, err)
 }
@@ -280,4 +281,25 @@ func TestVideoDownloadAbortPassesGatewayRecovery(t *testing.T) {
 		defer h.recoverResponsesPanic(c, nil)
 		panic(http.ErrAbortHandler)
 	})
+}
+
+func TestVideoStudioRelaysSafeHTTPFailureMessage(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	capture := &videoStudioCapture{status: 502}
+	_, _ = capture.body.WriteString(`{"error":{"message":"请稍后重试 https://provider.example/help"}}`)
+	require.True(t, videoRelayError(c, capture))
+	require.Contains(t, recorder.Body.String(), "请稍后重试")
+	require.NotContains(t, recorder.Body.String(), "provider.example")
+}
+func TestVideoStudioStreamPreservesJSONFailureMessage(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	stream := &videoStudioStream{target: recorder, header: http.Header{"Content-Type": []string{"application/json"}}, limit: 1024}
+	stream.WriteHeader(502)
+	_, _ = stream.Write([]byte(`{"error":{"message":"结果暂不可用 https://provider.example/help"}}`))
+	stream.finish(c)
+	require.Equal(t, 502, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "结果暂不可用")
+	require.NotContains(t, recorder.Body.String(), "provider.example")
 }

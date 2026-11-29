@@ -49,6 +49,7 @@ export interface VideoRecord {
     taskID?: string;
     progress?: number;
     error?: string;
+    upstreamMessage?: string;
     video?: Blob;
     durationMs?: number;
     width?: number;
@@ -68,6 +69,7 @@ export interface VideoAsset {
     createdAt: number;
 }
 export interface VideoTaskStatus {
+    message?: string;
     id: string;
     status: 'pending' | 'completed' | 'failed';
     progress?: number;

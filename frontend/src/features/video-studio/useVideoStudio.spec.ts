@@ -144,3 +144,22 @@ it('does not restart polling when paused while the submitted task ID is being sa
     expect(studio.active.value).toEqual([]);
     wrapper.unmount();
 });
+
+it('keeps the safe create error on the local record without resubmitting', async () => {
+ const { studio, wrapper } = start(); await flushPromises();
+ studio.prompt.value = 'a landscape';
+ mocks.generate.mockRejectedValue({ status: 502, message: '模型未生成媒体，请修改描述' });
+ await studio.submit();
+ expect(mocks.generate).toHaveBeenCalledTimes(1);
+ expect(mocks.updateRecord).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ upstreamMessage: '模型未生成媒体，请修改描述' }));
+ wrapper.unmount();
+});
+it('keeps the final lookup error for original-task recovery', async () => {
+ const { studio, wrapper } = start(); await flushPromises();
+ const record = { id: 'r', generationId: 'g', taskID: 'task', model: { group_id: 7 } } as VideoRecord;
+ mocks.follow.mockRejectedValue({ status: 502, message: '暂时不可用，请稍后查询' });
+ await studio.resume(record);
+ expect(mocks.updateRecord).toHaveBeenCalledWith('r', 'g', expect.objectContaining({ error: 'videoStudio.lookupFailed', upstreamMessage: '暂时不可用，请稍后查询' }));
+ expect(mocks.generate).not.toHaveBeenCalled();
+ wrapper.unmount();
+});

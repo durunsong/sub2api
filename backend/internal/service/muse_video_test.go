@@ -262,3 +262,56 @@ func TestMuseVideoUnknownLengthLimitWithoutBuffering(t *testing.T) {
 	require.Equal(t, int64(museVideoContentMaxBytes+1), read)
 	require.Equal(t, "true", w.header.Get("X-Sub2API-Content-Read-Error"))
 }
+
+func TestMuseVideoPreservesFailureMessageWithoutProviderSecrets(t *testing.T) {
+	upstream := &grokMediaContentUpstreamStub{response: grokMediaContentStatusResponse(`{"id":"task_123","status":"failed","error":"模型未生成媒体，仅返回文本: 请确认这个方案 https://muse.example/help?token=secret muse-secret","msg":"稍后重试","prompt":"DO NOT ECHO","account":"private"}`)}
+	svc := &OpenAIGatewayService{httpUpstream: upstream}
+	c, w := grokMediaContentTestContext(http.MethodGet, "/v1/videos/muse_task_123", nil)
+	result, err := svc.ForwardMuseVideo(context.Background(), c, museVideoTestAccount(), MuseVideoEndpointStatus, "muse_task_123", nil)
+	require.NoError(t, err)
+	require.Zero(t, result.VideoCount)
+	message := gjson.Get(w.Body.String(), "message").String()
+	require.Contains(t, message, "请确认这个方案")
+	require.Contains(t, message, "稍后重试")
+	for _, secret := range []string{"https://", "muse.example", "muse-secret", "token=secret", "DO NOT ECHO", "private"} {
+		require.NotContains(t, w.Body.String(), secret)
+	}
+}
+
+func TestMuseVideoHTTP200ErrorEnvelopePreservesMessage(t *testing.T) {
+	upstream := &grokMediaContentUpstreamStub{response: grokMediaContentStatusResponse(`{"msg":"当前任务需要确认，没有创建新任务"}`)}
+	svc := &OpenAIGatewayService{httpUpstream: upstream}
+	c, _ := grokMediaContentTestContext(http.MethodPost, "/v1/videos", nil)
+	_, err := svc.ForwardMuseVideo(context.Background(), c, museVideoTestAccount(), MuseVideoEndpointCreate, "", []byte(`{"model":"muse-video","prompt":"waves","duration":4,"resolution":"720p"}`))
+	var upstreamErr *VideoUpstreamError
+	require.ErrorAs(t, err, &upstreamErr)
+	require.Contains(t, upstreamErr.Message, "没有创建新任务")
+	require.NotContains(t, err.Error(), "没有创建新任务", "Error() must remain safe to log")
+}
+func TestMuseVideoDownloadErrorPreservesMessage(t *testing.T) {
+	upstream := &grokMediaContentUpstreamStub{responses: []*http.Response{
+		grokMediaContentStatusResponse(`{"id":"task_123","status":"completed","result":{"url":"/v1/media/video.mp4"}}`),
+		{StatusCode: 503, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"msg":"媒体暂不可用 https://muse.example/help"}`))},
+	}}
+	svc := &OpenAIGatewayService{httpUpstream: upstream}
+	c, _ := grokMediaContentTestContext(http.MethodGet, "/v1/videos/muse_task_123/content", nil)
+	_, err := svc.ForwardMuseVideo(context.Background(), c, museVideoTestAccount(), MuseVideoEndpointContent, "muse_task_123", nil)
+	var upstreamErr *VideoUpstreamError
+	require.ErrorAs(t, err, &upstreamErr)
+	require.Contains(t, upstreamErr.Message, "媒体暂不可用")
+	require.NotContains(t, upstreamErr.Message, "muse.example")
+}
+
+func TestMuseVideoRedactsCustomHeaderCredentialEcho(t *testing.T) {
+	account := museVideoTestAccount()
+	account.Credentials[credKeyHeaderOverrideEnabled] = true
+	account.Credentials[credKeyHeaderOverrides] = map[string]any{"x-gateway-pass": "opaque-credential"}
+	upstream := &grokMediaContentUpstreamStub{response: grokMediaContentStatusResponse(`{"id":"task_123","status":"failed","msg":"请重试 opaque-credential"}`)}
+	svc := &OpenAIGatewayService{httpUpstream: upstream}
+	c, w := grokMediaContentTestContext(http.MethodGet, "/v1/videos/muse_task_123", nil)
+	_, err := svc.ForwardMuseVideo(context.Background(), c, account, MuseVideoEndpointStatus, "muse_task_123", nil)
+	require.NoError(t, err)
+	require.Equal(t, "opaque-credential", getHeaderRaw(upstream.request.Header, "x-gateway-pass"))
+	require.Contains(t, w.Body.String(), "请重试")
+	require.NotContains(t, w.Body.String(), "opaque-credential")
+}

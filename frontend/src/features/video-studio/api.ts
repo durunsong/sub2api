@@ -14,7 +14,7 @@ function task(value: unknown): VideoTaskStatus {
     const v = value as VideoTaskStatus;
     if (!v || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(v.id) || !['pending', 'completed', 'failed'].includes(v.status))
         throw new Error('videoStudio.invalidResponse');
-    return { id: v.id, status: v.status, progress: typeof v.progress === 'number' && v.progress >= 0 && v.progress <= 100 ? v.progress : undefined };
+    return { id: v.id, status: v.status, message: typeof v.message === 'string' ? v.message : undefined, progress: typeof v.progress === 'number' && v.progress >= 0 && v.progress <= 100 ? v.progress : undefined };
 }
 export const videoStudioAPI = {
     catalog: async (signal?: AbortSignal): Promise<{
@@ -35,7 +35,19 @@ export const videoStudioAPI = {
     },
     status: async (group: number, id: string, signal: AbortSignal): Promise<VideoTaskStatus> => task((await apiClient.get('/image-studio/videos/status', { signal, timeout: 60000, params: { group_id: group, task_id: id } })).data),
     content: async (group: number, id: string, signal: AbortSignal): Promise<Blob> => {
-        const blob = (await apiClient.get('/image-studio/videos/content', { signal, timeout: 180000, responseType: 'blob', params: { group_id: group, task_id: id } })).data;
+        // Keep JSON error Blobs available; the shared interceptor otherwise loses their body.
+        const response = await apiClient.get('/image-studio/videos/content', { signal, timeout: 180000, responseType: 'blob', validateStatus: status => status !== 401, params: { group_id: group, task_id: id } });
+        const blob = response.data;
+        if (response.status >= 400) {
+            let message = '';
+            if (blob instanceof Blob && blob.type.split(';')[0] === 'application/json' && blob.size <= 65536) {
+                try {
+                    const value = JSON.parse(await blob.text());
+                    if (typeof value.message === 'string') message = value.message;
+                } catch { /* An invalid error body uses the localized fallback. */ }
+            }
+            throw { status: response.status, message };
+        }
         if (!(blob instanceof Blob) || !['video/mp4', 'video/webm'].includes(blob.type) || !blob.size || blob.size > 256 * 1024 * 1024)
             throw new Error('videoStudio.invalidVideo');
         return blob;

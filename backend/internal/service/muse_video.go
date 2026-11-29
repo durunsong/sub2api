@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -233,7 +234,7 @@ func museVideoPublicIP(ip netip.Addr) bool {
 	return true
 }
 
-func museVideoStatus(body []byte, taskID, proxyURL string) ([]byte, bool, string, error) {
+func museVideoStatus(body []byte, taskID, proxyURL string, privateValues ...string) ([]byte, bool, string, error) {
 	if !gjson.ValidBytes(body) || !gjson.ParseBytes(body).IsObject() {
 		return nil, false, "", fmt.Errorf("invalid Muse status response")
 	}
@@ -259,6 +260,9 @@ func museVideoStatus(body []byte, taskID, proxyURL string) ([]byte, bool, string
 		status = "completed"
 	}
 	out := map[string]any{"id": taskID, "task_id": taskID, "object": "video.task", "status": status}
+	if message := VideoPublicMessage(body, privateValues...); message != "" {
+		out["message"] = message
+	}
 	if completed {
 		out["progress"] = 100
 		out["url"] = proxyURL
@@ -306,6 +310,10 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 		proxy = account.Proxy.URL()
 	}
 	token := account.GetCredential("api_key")
+	privateValues := []string{token}
+	if provider, parseErr := url.Parse(base); parseErr == nil {
+		privateValues = append(privateValues, provider.Hostname())
+	}
 	request := func(method, rawURL string, body []byte, accept string, authenticated bool) (*http.Response, error) {
 		requestCtx := WithHTTPUpstreamRedirectsDisabled(ctx)
 		if !authenticated {
@@ -329,6 +337,9 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 		}
 		if authenticated {
 			account.ApplyHeaderOverrides(req.Context(), req.Header)
+			for name := range account.GetHeaderOverrides() {
+				privateValues = append(privateValues, getHeaderRaw(req.Header, name))
+			}
 		}
 		return s.httpUpstream.Do(req, proxy, account.ID, account.Concurrency)
 	}
@@ -348,14 +359,14 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 		return nil, err
 	}
 	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("Muse upstream rejected request")
+		return nil, &VideoUpstreamError{Message: VideoPublicMessage(responseBody, privateValues...)}
 	}
 	result := &OpenAIForwardResult{Model: info.Model, BillingModel: "muse-video", UpstreamModel: "muse-video", Duration: time.Since(started), VideoDurationSeconds: info.DurationSeconds, VideoResolution: info.Resolution}
 	if endpoint == MuseVideoEndpointCreate {
 		id := strings.TrimSpace(gjson.GetBytes(responseBody, "id").String())
 		publicID, err := museVideoTaskIDFromUpstream(id)
 		if err != nil {
-			return nil, fmt.Errorf("Muse create response missing task ID")
+			return nil, &VideoUpstreamError{Message: VideoPublicMessage(responseBody, privateValues...)}
 		}
 		result.ResponseID = publicID
 		clean, _ := json.Marshal(map[string]any{"id": result.ResponseID, "task_id": result.ResponseID, "object": "video.task", "status": "queued"})
@@ -363,8 +374,11 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 		return result, nil
 	}
 	proxyURL := grokMediaContentProxyURL(c, taskID)
-	clean, completed, mediaURL, err := museVideoStatus(responseBody, taskID, proxyURL)
+	clean, completed, mediaURL, err := museVideoStatus(responseBody, taskID, proxyURL, privateValues...)
 	if err != nil {
+		if message := VideoPublicMessage(responseBody, privateValues...); message != "" {
+			return nil, &VideoUpstreamError{Message: message}
+		}
 		return nil, err
 	}
 	result.ResponseID = taskID
@@ -386,7 +400,14 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 			}
 			defer func() { _ = contentResp.Body.Close() }()
 			if contentResp.StatusCode != http.StatusOK && contentResp.StatusCode != http.StatusPartialContent {
-				return nil, fmt.Errorf("Muse media download failed")
+				message := ""
+				if strings.HasPrefix(contentResp.Header.Get("Content-Type"), "application/json") {
+					errorBody, readErr := io.ReadAll(io.LimitReader(contentResp.Body, (64<<10)+1))
+					if readErr == nil && len(errorBody) <= 64<<10 {
+						message = VideoPublicMessage(errorBody, privateValues...)
+					}
+				}
+				return nil, &VideoUpstreamError{Message: message}
 			}
 			if contentResp.ContentLength > museVideoContentMaxBytes {
 				return nil, fmt.Errorf("Muse media exceeds proxy limit")
@@ -400,7 +421,7 @@ func (s *OpenAIGatewayService) ForwardMuseVideo(ctx context.Context, c *gin.Cont
 		}
 	}
 	if endpoint == MuseVideoEndpointContent {
-		return nil, fmt.Errorf("Muse video is not complete")
+		return nil, &VideoUpstreamError{Message: VideoPublicMessage(responseBody, privateValues...)}
 	}
 	c.Data(resp.StatusCode, "application/json", clean)
 	return result, nil

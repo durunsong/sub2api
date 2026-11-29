@@ -26,3 +26,18 @@ func TestEphemeralOpsMiddlewareDoesNotCaptureImageResponse(t *testing.T) {
 	router.ServeHTTP(response, request)
 	require.Equal(t, http.StatusBadGateway, response.Code)
 }
+
+func TestEphemeralOpsMiddlewareHonorsPrivacySetByMediaHandler(t *testing.T) {
+	router := gin.New()
+	router.Use(OpsErrorLoggerMiddleware(nil))
+	router.GET("/v1/videos/task", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(ctxkey.WithNoContentPersistence(c.Request.Context()))
+		c.JSON(http.StatusBadGateway, gin.H{"error": "private upstream echo"})
+		captured, ok := c.Writer.(*opsCaptureWriter)
+		require.True(t, ok)
+		require.Empty(t, captured.capturedBytes(), "late media routing must disable content capture")
+	})
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/v1/videos/task", nil))
+	require.Contains(t, recorder.Body.String(), "private upstream echo")
+}

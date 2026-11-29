@@ -1,0 +1,34 @@
+# Verification (2026-11-29)
+
+## Scope and diagnosis
+
+The newest investigated Muse task returned HTTP 200 with terminal failed status, no media result, and a text-only question asking whether to apply the suggested change. Sub2API had discarded the provider error fields; a separate transient status failure also became a generic workbench lookup failure. The exact original transient 502 cause was not established. Reference Muse2API video generation resets its thread and exposes no video confirmation/continuation contract. This patch does not claim to repair the supplier's media generation or invent a confirmation endpoint.
+
+## Changes
+
+- service/muse_video.go and video_public_message.go: preserve allowlisted error prose, remove URLs/credential values, return a log-safe typed error, and handle HTTP 200 error envelopes and bounded JSON media download errors.
+- handler/grok_media.go, video_studio.go and video_studio_stream.go: propagate safe messages to API clients and the workbench. Keep video streaming, ownership and billing unchanged; only small JSON errors use a bounded in-memory buffer.
+- handler/ops_error_logger.go: honor media privacy context both while capturing and after the route returns. Direct Muse calls now set that context before content handling.
+- frontend video-studio API/types/tasks/composable/VideoEntry: persist upstreamMessage in the existing per-user record, display as text without HTML/i18n interpretation, parse JSON error Blobs, preserve JWT refresh, and retry only transient status GETs up to three consecutive times.
+- Fork/setup documentation and regression tests updated. No dependency, schema or deployment change.
+
+## Failing-first evidence
+
+Observed failures before each corresponding fix: missing task message in service/handler/API/record; first transient lookup rejection; JSON download error lost as invalidVideo; HTTP 200 missing-ID message and upstream download message lost; late privacy context still captured the response; all-status Blob handling accepted 401; custom lowercase header credentials leaked through Header.Get. Tests then passed after the respective changes.
+
+## Completed checks
+
+- Final backend command: `go test -tags=unit ./internal/... && go build ./... && go vet ./...` completed with exit 0. The test output was captured in a temporary local log and inspected; all internal packages passed (unchanged packages may use Go test cache).
+
+- Targeted Go tests: Muse, VideoStudio, VideoPublicMessage, Ephemeral privacy and Ops tests passed.
+- Targeted frontend + shared API tests: 73 passed, including retry/abort bounds, create errors, literal HTML/i18n-looking text, terminal failures, download errors and JWT refresh routing.
+- pnpm test:run: 448 files / 3,670 tests passed on final frontend source.
+- pnpm typecheck: passed.
+- pnpm build: passed. Existing Browserslist age and chunk-size notices remain.
+- ESLint on changed frontend files: passed.
+- git diff --check and UTF-8/no-BOM/no-replacement-character checks: passed.
+- Independent read-only review: three findings fixed (Ops capture, download JWT refresh, raw custom-header redaction); final review reported no outstanding important findings.
+
+## Boundaries
+
+No paid generation was submitted for this fix. Production has not been deployed or re-accepted for this change. Old terminal browser records cannot recover messages already discarded by the previous version automatically. Real conversation continuation requires the upstream supplier's API and billing/idempotency contract. External provider/proxy retention is outside this code's guarantees.
