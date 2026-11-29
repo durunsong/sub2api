@@ -166,6 +166,7 @@ func isAPIRoutePath(c *gin.Context) bool {
 // enhanceCSPPolicy 确保 CSP 策略包含 nonce 支持和运行时组件必需域名。
 // 这样旧配置文件没有及时补域名时，验证码和支付组件仍能正常加载。
 func enhanceCSPPolicy(policy string) string {
+	policy = allowVideoBlobSource(policy)
 	// Add nonce placeholder to script-src if not present
 	if !strings.Contains(policy, NonceTemplate) && !strings.Contains(policy, "'nonce-") {
 		policy = addToDirective(policy, "script-src", NonceTemplate)
@@ -178,6 +179,49 @@ func enhanceCSPPolicy(policy string) string {
 	}
 
 	return policy
+}
+
+// allowVideoBlobSource enables local video metadata/playback without changing
+// other effective media sources, including those inherited from default-src.
+func allowVideoBlobSource(policy string) string {
+	directives := strings.Split(policy, ";")
+	mediaIndex, defaultIndex := -1, -1
+	for i, directive := range directives {
+		fields := strings.Fields(directive)
+		if len(fields) == 0 {
+			continue
+		}
+		// CSP directive names are case-insensitive; the first occurrence wins.
+		if strings.EqualFold(fields[0], "media-src") && mediaIndex == -1 {
+			mediaIndex = i
+		}
+		if strings.EqualFold(fields[0], "default-src") && defaultIndex == -1 {
+			defaultIndex = i
+		}
+	}
+	sourceIndex := mediaIndex
+	if sourceIndex == -1 {
+		sourceIndex = defaultIndex
+	}
+	if sourceIndex == -1 {
+		return policy // No media/default directive means media is unrestricted.
+	}
+	sources := []string{"media-src"}
+	for _, source := range strings.Fields(directives[sourceIndex])[1:] {
+		if strings.EqualFold(source, "blob:") {
+			return policy
+		}
+		if !strings.EqualFold(source, "'none'") {
+			sources = append(sources, source)
+		}
+	}
+	sources = append(sources, "blob:")
+	if mediaIndex == -1 {
+		directives = append(directives, " "+strings.Join(sources, " "))
+	} else {
+		directives[mediaIndex] = strings.Join(sources, " ")
+	}
+	return strings.Join(directives, ";")
 }
 
 func directiveHasValue(policy, directive, value string) bool {

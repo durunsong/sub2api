@@ -17,6 +17,66 @@ func init() {
 	gin.SetMode(gin.TestMode)
 }
 
+func TestSecurityHeadersAllowsVideoStudioBlobs(t *testing.T) {
+	for _, tc := range []struct{ name, policy string }{
+		{"default", ""},
+		{"legacy custom", "default-src 'self'; script-src 'self' __CSP_NONCE__"},
+		{"existing media", "default-src 'self'; media-src 'self' https://media.example.com"},
+		{"already allowed", "default-src 'self'; media-src 'self' blob:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/image-studio?tab=video", nil)
+			SecurityHeaders(config.CSPConfig{Enabled: true, Policy: tc.policy}, nil)(c)
+			policy := w.Header().Get("Content-Security-Policy")
+			require.Equal(t, 1, countDirectiveValue(policy, "media-src", "blob:"))
+			require.Equal(t, 1, countDirectiveValue(policy, "media-src", "'self'"))
+			for _, source := range []string{"*", "http:", "https:", "data:"} {
+				require.Zero(t, countDirectiveValue(policy, "media-src", source))
+			}
+			require.Zero(t, countDirectiveValue(policy, "script-src", "blob:"))
+			require.Zero(t, countDirectiveValue(policy, "default-src", "blob:"))
+			require.NotEmpty(t, GetNonceFromContext(c))
+			require.Equal(t, "DENY", w.Header().Get("X-Frame-Options"))
+			if tc.name == "existing media" {
+				require.Equal(t, 1, countDirectiveValue(policy, "media-src", "https://media.example.com"))
+			}
+			require.Equal(t, policy, enhanceCSPPolicy(policy), "enhancement must be idempotent")
+		})
+	}
+}
+
+func TestVideoCSPPreservesEffectiveMediaSources(t *testing.T) {
+	for _, tc := range []struct {
+		name, policy string
+		want         []string
+	}{
+		{"inherited CDN", "default-src 'self' https://cdn.example", []string{"'self'", "https://cdn.example", "blob:"}},
+		{"inherited none", "default-src 'none'", []string{"blob:"}},
+		{"empty default", "default-src", []string{"blob:"}},
+		{"unrestricted media", "script-src 'self'", nil},
+		{"mixed case media", "default-src 'none'; Media-Src https://cdn.example", []string{"https://cdn.example", "blob:"}},
+		{"mixed case default", "Default-Src https://cdn.example", []string{"https://cdn.example", "blob:"}},
+		{"explicit none", "default-src https://cdn.example; media-src 'none'", []string{"blob:"}},
+		{"duplicate media", "Media-Src https://first.example; media-src https://ignored.example", []string{"https://first.example", "blob:"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := enhanceCSPPolicy(tc.policy)
+			var got []string
+			for _, raw := range strings.Split(policy, ";") {
+				fields := strings.Fields(raw)
+				if len(fields) > 0 && strings.EqualFold(fields[0], "media-src") {
+					got = fields[1:]
+					break // Browsers enforce the first occurrence.
+				}
+			}
+			require.Equal(t, tc.want, got)
+			require.Equal(t, policy, enhanceCSPPolicy(policy))
+		})
+	}
+}
+
 func TestGenerateNonce(t *testing.T) {
 	t.Run("generates_valid_base64_string", func(t *testing.T) {
 		nonce, err := GenerateNonce()

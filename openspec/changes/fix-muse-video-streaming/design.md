@@ -9,3 +9,9 @@ Stream Muse response bodies with the existing 128 MiB cap. Replace the workbench
 HTTP media cannot be directly fetched from the HTTPS workbench, so server bandwidth remains necessary. This change removes server disk persistence and video-sized memory buffers, not network transfer. External Muse retention is outside Sub2API's control.
 
 Ruling: reuse the existing public-host guard, rather than adding per-account UI or hardcoding this provider's IP. Only administrator-selected gateways can return media URLs and no authentication is forwarded to media. CLI OpenSpec is unavailable; retain the existing repository artifact format without installing dependencies.
+
+## Production acceptance follow-up: video CSP
+
+The deployed stream fix delivered complete MP4 content, but the HTML CSP omitted `media-src` and its `default-src 'self'` fallback blocked the Blob URL in `readVideoMetadata`. Add `media-src 'self' blob:` to the default and example policy, and extend the existing middleware enhancement to allow media `blob:` so legacy custom policies work after upgrading. Preserve configured media sources, nonce and other security headers; do not permit Blob scripts or broad media networks. No frontend, billing, gateway, persistence or deployment changes are needed for this code correction.
+
+Review follow-up: preserve default-inherited sources when introducing `media-src`; recognize case-insensitive directive names and the first effective occurrence. If media/default directives are absent, retain the unrestricted policy. Remove `none` only from the new media list when adding Blob permission. Keep generic script/frame enhancement unchanged. These compatibility cases have failing-first regression tests.

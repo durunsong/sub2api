@@ -18,3 +18,8 @@ Architecture/spec: [design.md](design.md), [specs/muse-media/spec.md](specs/muse
 ## Execution evidence
 - Baseline: `go test -tags=unit ./internal/service ./internal/handler -run 'TestMuse|TestVideoStudio' -count=1` passed under automatically selected Go 1.27.4.
 - Completed: backend internal unit suite, build/vet, frontend suite/typecheck, real browser IndexedDB checks and independent review. Full evidence: [verification.md](verification.md).
+
+## Production CSP follow-up
+- [x] Reproduce default/legacy/custom media CSP failures with `TestSecurityHeadersAllowsVideoStudioBlobs` before the fix.
+- [x] Add media Blob permission to default/example policies and middleware enhancement; preserve inherited/explicit media sources, case-insensitive directives and other security boundaries.
+- [x] Run middleware/config/web/routes regressions, build/vet and browser Blob checks; complete independent review and its failing-first compatibility fixes. Record evidence; user authorized commit and push.
