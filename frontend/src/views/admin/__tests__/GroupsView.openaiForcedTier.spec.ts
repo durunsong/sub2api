@@ -258,9 +258,19 @@ describe("GroupsView OpenAI forced service tier", () => {
     const subscriptionSelect = form.findAllComponents({ name: 'Select' }).find(component => component.props('modelValue') === 'standard')!;
     subscriptionSelect.vm.$emit('update:modelValue', 'subscription');
     await flushPromises();
-    const config = { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } };
-    wrapper.getComponent(TokenQuotaEditor).vm.$emit('update:modelValue', config);
+    const editor = wrapper.getComponent(TokenQuotaEditor);
+    await editor.get('input[type=checkbox]').setValue(true);
     await flushPromises();
+    await editor.get('input[type=number]').setValue(100_000_000);
+    editor.findAllComponents({ name: 'Select' })[0].vm.$emit('update:modelValue', 'glm-5.4');
+    await flushPromises();
+    for (const [model, ratio] of [['glm-5.3-flash', 5], ['glm-5.2', 2], ['glm-5', 6]] as const) {
+      editor.findAllComponents({ name: 'Select' })[1].vm.$emit('update:modelValue', model);
+      await flushPromises();
+      const inputs = editor.findAll('input[type=number]');
+      await inputs[inputs.length - 1].setValue(ratio);
+    }
+    const config = { enabled: true, total_tokens: 100_000_000, base_model: 'glm-5.4', model_multipliers: { 'glm-5.4': 1, 'glm-5.3-flash': 5, 'glm-5.2': 2, 'glm-5': 6 } };
     await form.trigger('submit');
     await flushPromises();
     expect(createGroup).toHaveBeenCalledWith(expect.objectContaining({ token_quota: config, subscription_type: 'subscription', daily_limit_usd: null }));

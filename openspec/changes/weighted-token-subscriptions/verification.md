@@ -51,3 +51,12 @@ Fresh pre-push baseline: backend unit/build/vet passed; isolated repository inte
 
 
 Final post-fix validation: `go test -json -p 1 -tags=unit ./internal/...` passed all 57 packages with tests (zero failed test/package events), followed by successful `go build ./...` and `go vet ./...` in the same command chain. All 131 changed/new text files passed UTF-8 decoding, BOM and replacement-character checks; `git diff --check` passed. Independent follow-up review confirmed the WS retry and Cyber context fixes have no remaining blocking finding.
+
+
+## New-group custom model entry regression (2026-12-01)
+
+New groups only receive platform default candidates before accounts can be linked. The quota editor previously required candidate membership, so a GLM baseline could not be configured. Both model selectors now support searchable exact-ID entry through the existing Select component; missing/failed discovery is advisory. Exact-ID syntax and the 500-model cap remain enforced, and adding an existing model preserves its multiplier. No backend, billing, dependency, migration or deployment changes.
+
+RED: the new real-dropdown cases failed on the original editor because no searchable/custom entry was available with small, empty or failed candidate lists; invalid manual IDs also lacked feedback. GREEN: all 8 editor tests passed. The group creation regression now configures the editor controls and verifies the submitted 100,000,000-token GLM pack with multipliers 1/5/2/6, then verifies the next create dialog resets the configuration. Both focused suites passed (17 tests).
+
+Frontend `pnpm run test:run` passed 451 suites / 3765 tests. Explicit ESLint over the five changed Vue/TypeScript files passed. `pnpm run build` passed locale completeness checks, vue-tsc and Vite production compilation. Existing Browserslist age, mixed import and chunk-size warnings were non-blocking. All nine changed text files passed strict UTF-8 decoding, BOM and replacement-character checks; `git diff --check` passed. No live upstream credentials or production deployment were used; upstream model availability still depends on the linked account and mappings.

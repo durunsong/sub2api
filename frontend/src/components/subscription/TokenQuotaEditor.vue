@@ -16,8 +16,9 @@
       <p v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ t('tokenQuota.loadFailed') }}</p>
       <p v-else-if="loading" role="status" class="input-hint">{{ t('common.loading') }}</p>
       <p v-else-if="candidates.length === 0" class="input-hint">{{ t('tokenQuota.emptyModels') }}</p>
+      <p class="input-hint">{{ t('tokenQuota.modelEntryHint') }}</p>
       <label class="block"><span class="input-label">{{ t('tokenQuota.baseModel') }}</span>
-        <Select :model-value="modelValue.base_model" :options="modelOptions" :placeholder="t('tokenQuota.selectModel')" @update:model-value="setBase(String($event))" />
+        <Select :model-value="modelValue.base_model" :options="modelOptions" searchable creatable :creatable-prefix="t('tokenQuota.useModelID')" :aria-label="t('tokenQuota.baseModel')" :placeholder="t('tokenQuota.selectModel')" @update:model-value="setBase(String($event))" />
       </label>
       <div v-for="model in configuredModels" :key="model" class="flex flex-wrap items-center gap-2">
         <label class="min-w-0 flex-1 break-all text-sm">{{ model }}
@@ -26,8 +27,9 @@
         </label>
         <button v-if="model !== modelValue.base_model" type="button" class="btn btn-secondary btn-sm" :aria-label="t('tokenQuota.removeModel', { model })" @click="removeModel(model)">{{ t('common.delete') }}</button>
       </div>
-      <Select :model-value="''" :options="addOptions" :placeholder="t('tokenQuota.addModel')" @update:model-value="setMultiplier(String($event), 1)" />
+      <Select :model-value="''" :options="addOptions" searchable creatable :creatable-prefix="t('tokenQuota.useModelID')" :aria-label="t('tokenQuota.addModel')" :placeholder="t('tokenQuota.addModel')" @update:model-value="addModel(String($event))" />
       <p class="input-hint">{{ t('tokenQuota.multiplierHint') }}</p>
+      <p v-if="modelEntryError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ t(`tokenQuota.${modelEntryError}`) }}</p>
       <p v-if="validationError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ t(`tokenQuota.${validationError}`) }}</p>
     </template>
   </section>
@@ -45,6 +47,7 @@ const { t } = useI18n()
 const candidates = ref<string[]>([])
 const loading = ref(false)
 const error = ref(false)
+const modelEntryError = ref('')
 let request = 0
 const configuredModels = computed(() => Object.keys(props.modelValue.model_multipliers))
 const modelOptions = computed(() => [...new Set([...candidates.value, ...configuredModels.value])].filter(canConfigureModel).map(value => ({ value, label: value })))
@@ -56,8 +59,18 @@ function setMultiplier(model: string, value: number) {
   if (!model || !canConfigureModel(model) || (!candidates.value.includes(model) && !configuredModels.value.includes(model))) return
   update({ model_multipliers: { ...props.modelValue.model_multipliers, [model]: value } })
 }
-function setBase(model: string) {
-  if (!model || !modelOptions.value.some(option => option.value === model)) return
+function acceptModel(model: string): boolean {
+  modelEntryError.value = !isExactTokenQuotaModel(model) ? 'modelsInvalid' : !canConfigureModel(model) ? 'modelCountInvalid' : ''
+  return !modelEntryError.value
+}
+function addModel(value: string) {
+  const model = value.trim()
+  if (!acceptModel(model) || configuredModels.value.includes(model)) return
+  update({ model_multipliers: { ...props.modelValue.model_multipliers, [model]: 1 } })
+}
+function setBase(value: string) {
+  const model = value.trim()
+  if (!acceptModel(model)) return
   update({ base_model: model, model_multipliers: { ...props.modelValue.model_multipliers, [model]: 1 } })
 }
 function removeModel(model: string) {
@@ -77,6 +90,7 @@ async function loadModels() {
 }
 watch(() => [props.groupId, props.platform, props.modelValue.enabled], () => {
   request++
+  modelEntryError.value = ''
   candidates.value = []
   loading.value = false
   if (props.modelValue.enabled) void loadModels()

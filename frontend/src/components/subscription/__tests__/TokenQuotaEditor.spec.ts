@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import TokenQuotaEditor from '../TokenQuotaEditor.vue'
@@ -10,14 +10,65 @@ const discover = vi.hoisted(() => vi.fn())
 vi.mock('@/api/admin', () => ({ adminAPI: { groups: { getModelAllowlistCandidates: discover } } }))
 vi.mock('vue-i18n', async () => ({ ...await vi.importActual<typeof import('vue-i18n')>('vue-i18n'), useI18n: () => ({ t: (key: string) => key }) }))
 const saved: TokenQuotaConfig = { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } }
-function mountEditor(config = saved) {
-  return mount(defineComponent({ setup() {
+const mounted: ReturnType<typeof mount>[] = []
+afterEach(() => { mounted.splice(0).forEach(wrapper => wrapper.unmount()) })
+function mountEditor(config = saved, groupId = 42) {
+  const wrapper = mount(defineComponent({ setup() {
     const value = ref(cloneTokenQuota(config))
-    return () => h(TokenQuotaEditor, { modelValue: value.value, groupId: 42, platform: 'gemini', 'onUpdate:modelValue': (next) => { value.value = next } })
+    return () => h(TokenQuotaEditor, { modelValue: value.value, groupId, platform: 'gemini', 'onUpdate:modelValue': (next) => { value.value = next } })
   } }))
+  mounted.push(wrapper)
+  return wrapper
 }
 describe('TokenQuotaEditor', () => {
   beforeEach(() => { discover.mockReset() })
+
+  it.each(['defaults', 'empty', 'failed'])('creates a GLM quota through the actual dropdown when discovery is %s', async (discovery) => {
+    if (discovery === 'failed') discover.mockRejectedValue(new Error('offline'))
+    else discover.mockResolvedValue(discovery === 'empty' ? [] : ['gpt-5', 'gpt-5.4'])
+    const wrapper = mountEditor({ enabled: true, total_tokens: 100_000_000, base_model: '', model_multipliers: {} }, 0)
+    await flushPromises()
+    const chooseTypedModel = async (index: number, model: string) => {
+      await wrapper.findAllComponents(Select)[index].get('button').trigger('click')
+      const dropdown = document.body.querySelector<HTMLElement>('[role=listbox]:not(.select-dropdown-leave-active)')!
+      const search = dropdown.querySelector<HTMLInputElement>('.select-search-input')
+      expect(search).not.toBeNull()
+      search!.value = model
+      search!.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+      const choice = Array.from(dropdown.querySelectorAll<HTMLElement>('[role=option]')).find(option => option.textContent?.includes(model))
+      expect(choice).toBeDefined()
+      choice!.click()
+      await flushPromises()
+    }
+    await chooseTypedModel(0, 'glm-5.4')
+    for (const [model, ratio] of [['glm-5.3-flash', 5], ['glm-5.2', 2], ['glm-5', 6]] as const) {
+      await chooseTypedModel(1, model)
+      const input = wrapper.findAll('input[type=number]').find(input => input.attributes('aria-label') && input.element.parentElement?.childNodes[0]?.textContent?.trim() === model)!
+      await input.setValue(ratio)
+    }
+    expect(wrapper.getComponent(TokenQuotaEditor).props('modelValue')).toEqual({
+      enabled: true, total_tokens: 100_000_000, base_model: 'glm-5.4',
+      model_multipliers: { 'glm-5.4': 1, 'glm-5.3-flash': 5, 'glm-5.2': 2, 'glm-5': 6 },
+    })
+  })
+  it('rejects invalid custom IDs and preserves the multiplier when adding an existing model', async () => {
+    discover.mockResolvedValue([])
+    const wrapper = mountEditor()
+    await flushPromises()
+    for (const model of ['*', 'glm 5', 'glm\\5', '模'.repeat(86)]) {
+      for (const select of wrapper.findAllComponents(Select)) {
+        select.vm.$emit('update:modelValue', model)
+        await flushPromises()
+      }
+      expect(wrapper.text()).toContain('tokenQuota.modelsInvalid')
+      expect(wrapper.getComponent(TokenQuotaEditor).props('modelValue')).toEqual(saved)
+    }
+    wrapper.findAllComponents(Select)[1].vm.$emit('update:modelValue', 'flash')
+    await flushPromises()
+    expect(wrapper.getComponent(TokenQuotaEditor).props('modelValue').model_multipliers.flash).toBe(4)
+  })
+
   it('loads real candidates and retains saved missing models and ratios after refresh', async () => {
     discover.mockResolvedValue(['base', 'new-model', '*', 'with space', 'with\\slash', '模'.repeat(86)])
     const wrapper = mountEditor()
