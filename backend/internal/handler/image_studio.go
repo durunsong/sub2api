@@ -163,7 +163,7 @@ func (h *ImageStudioHandler) catalog(ctx context.Context, userID int64, admin bo
 		}
 		// Only aliases already advertised by the actual group can be configured.
 		for _, name := range models {
-			if strings.ContainsAny(name, "/\\?#\r\n\x00*") || !g.ModelAllowlist.Allows(name) {
+			if strings.ContainsAny(name, "/\\?#\r\n\x00*") || !g.EffectiveModelAllowlist().Allows(name) {
 				continue
 			}
 			canonical := name

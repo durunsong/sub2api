@@ -64,6 +64,7 @@
               <button
                 type="button"
                 class="btn btn-secondary btn-sm"
+                v-if="!isTokenSubscription(subscription)"
                 data-test="reset-history"
                 @click="historySubscription = subscription"
               >
@@ -87,14 +88,14 @@
                 :class="['whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors', platformButtonClass(userFacingPlatform(subscription.group?.platform || ''))]"
                 @click="router.push({ path: '/purchase', query: { tab: 'subscription', group: String(subscription.group_id) } })"
               >
-                {{ t('payment.renewNow') }}
+                {{ t(isTokenSubscription(subscription) ? 'tokenQuota.buyMore' : 'payment.renewNow') }}
               </button>
             </div>
           </div>
 
           <!-- Reset card benefits -->
           <div
-            v-if="subscription.reset_cards && subscription.reset_cards.total > 0"
+            v-if="!isTokenSubscription(subscription) && subscription.reset_cards && subscription.reset_cards.total > 0"
             data-test="reset-cards"
             class="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 bg-emerald-50/70 px-4 py-3 dark:border-emerald-900/60 dark:bg-emerald-950/25"
           >
@@ -125,7 +126,8 @@
           </div>
 
           <!-- Usage Progress -->
-          <div class="space-y-4 p-4">
+          <TokenQuotaSummary v-if="isTokenSubscription(subscription)" :config="subscription.group?.token_quota" :subscription="subscription" class="p-4" />
+          <div v-else class="space-y-4 p-4">
             <!-- Expiration Info -->
             <div v-if="subscription.expires_at" class="flex items-center justify-between text-sm">
               <span class="text-gray-500 dark:text-dark-400">{{
@@ -327,6 +329,8 @@
 </template>
 
 <script setup lang="ts">
+import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
+import { isTokenSubscription } from '@/utils/tokenQuota'
 import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -371,7 +375,7 @@ const appStore = useAppStore()
 
 const subscriptions = ref<UserSubscription[]>([])
 const historySubscription = ref<UserSubscription | null>(null)
-const resetCardTotal = computed(() => subscriptions.value.reduce((total, subscription) => total + (subscription.reset_cards?.total ?? 0), 0))
+const resetCardTotal = computed(() => subscriptions.value.reduce((total, subscription) => total + (isTokenSubscription(subscription) ? 0 : subscription.reset_cards?.total ?? 0), 0))
 const loading = ref(true)
 const resettingId = ref<number | null>(null)
 const resettingValidityDays = ref<number | null>(null)
@@ -395,7 +399,7 @@ function isSubscriptionExpired(subscription: UserSubscription): boolean {
 }
 
 function canConsumeResetCard(subscription: UserSubscription): boolean {
-  return subscription.status === 'active' || subscription.status === 'expired'
+  return !isTokenSubscription(subscription) && (subscription.status === 'active' || subscription.status === 'expired')
 }
 
 function createIdempotencyKey(): string {

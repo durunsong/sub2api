@@ -4,7 +4,7 @@
  */
 
 import { apiClient } from './client'
-import type { PaginatedResponse, RedeemCodeRequest } from '@/types'
+import type { PaginatedResponse, RedeemCodeRequest, TokenQuotaConfig } from '@/types'
 
 export interface RedeemHistoryItem {
   id: number
@@ -22,6 +22,7 @@ export interface RedeemHistoryItem {
   group?: {
     id: number
     name: string
+    token_quota?: TokenQuotaConfig | null
   }
 }
 
@@ -30,23 +31,20 @@ export interface RedeemHistoryItem {
  * @param code - Redeem code string
  * @returns Redemption result with updated balance or concurrency
  */
-export async function redeem(code: string): Promise<{
-  message: string
+export interface RedeemResult {
+  message?: string
   type: string
   value: number
   new_balance?: number
   new_concurrency?: number
-}> {
+  group_name?: string
+  validity_days?: number
+  group?: { id?: number; name?: string; token_quota?: TokenQuotaConfig | null }
+}
+
+export async function redeem(code: string): Promise<RedeemResult> {
   const payload: RedeemCodeRequest = { code }
-
-  const { data } = await apiClient.post<{
-    message: string
-    type: string
-    value: number
-    new_balance?: number
-    new_concurrency?: number
-  }>('/redeem', payload)
-
+  const { data } = await apiClient.post<RedeemResult>('/redeem', payload)
   return data
 }
 

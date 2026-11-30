@@ -90,6 +90,7 @@ type postUsageBillingParams struct {
 	// balance, subscription, account, platform, or lifetime-key-quota effects.
 	SimpleModeKeyRateLimitOnly bool
 	Tokens                     int64 // raw tokens for this request (multiplier-independent)
+	SubscriptionTokens         float64
 }
 
 var ErrSimpleModeKeyRateLimitBillingUnavailable = errors.New("simple mode api key rate-limit billing unavailable")
@@ -302,6 +303,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		AccountID:          p.Account.ID,
 		AccountType:        p.Account.Type,
 		RequestPayloadHash: strings.TrimSpace(p.RequestPayloadHash),
+		SubscriptionTokens: p.SubscriptionTokens,
 	}
 	if usageLog != nil {
 		cmd.Model = usageLog.Model
@@ -334,7 +336,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 	// user-specific) rate multiplier consumes subscription quota at the expected
 	// speed. TotalCost remains the raw (pre-multiplier) value; downstream guards
 	// on "> 0" still correctly skip free subscriptions (RateMultiplier == 0).
-	if p.IsSubscriptionBill && p.Subscription != nil && p.Cost.TotalCost > 0 {
+	if p.IsSubscriptionBill && p.Subscription != nil && (p.Cost.TotalCost > 0 || (p.APIKey.Group != nil && p.APIKey.Group.TokenQuota.Enabled)) {
 		cmd.SubscriptionID = &p.Subscription.ID
 		cmd.SubscriptionCost = p.Cost.ActualCost
 	} else if p.Cost.ActualCost > 0 {
@@ -361,9 +363,17 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 	if p == nil || deps == nil {
 		return false, nil
 	}
+	debit, err := subscriptionTokenDebit(ctx, usageLog, p)
+	if err != nil {
+		return false, err
+	}
+	p.SubscriptionTokens = debit
 
 	cmd := buildUsageBillingCommand(requestID, usageLog, p)
 	if cmd == nil || cmd.RequestID == "" || repo == nil {
+		if p.IsSubscriptionBill && p.APIKey != nil && p.APIKey.Group != nil && p.APIKey.Group.TokenQuota.Enabled {
+			return false, ErrTokenQuotaBillingUnavailable
+		}
 		if p.SimpleModeKeyRateLimitOnly {
 			return false, ErrSimpleModeKeyRateLimitBillingUnavailable
 		}

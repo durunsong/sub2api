@@ -86,7 +86,7 @@ func (h *ImageStudioHandler) workflowCatalog(ctx context.Context, userID int64, 
 		}
 		for _, name := range models {
 			refs, valid := capabilities[name]
-			if !valid || !g.ModelAllowlist.Allows(name) || name == "" || strings.ContainsAny(name, "\\?#\r\n\x00*") {
+			if !valid || !g.EffectiveModelAllowlist().Allows(name) || name == "" || strings.ContainsAny(name, "\\?#\r\n\x00*") {
 				continue
 			}
 			id := studioModelID(g.ID, name)

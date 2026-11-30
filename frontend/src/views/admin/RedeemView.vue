@@ -139,7 +139,8 @@
             <span class="text-sm font-medium text-gray-900 dark:text-white">
               <template v-if="row.type === 'balance'">${{ value.toFixed(2) }}</template>
               <template v-else-if="row.type === 'subscription'">
-                {{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}
+                <template v-if="row.group?.token_quota?.enabled">{{ formatQuotaTokens(row.value) }} {{ t('tokenQuota.baselineTokens') }} · {{ t('tokenQuota.permanent') }}</template>
+                <template v-else>{{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}</template>
                 <span v-if="row.group" class="ml-1 text-xs text-gray-500 dark:text-gray-400"
                   >({{ row.group.name }})</span
                 >
@@ -284,7 +285,7 @@
       <div v-if="showGenerateDialog" class="fixed inset-0 z-50 flex items-center justify-center">
         <div class="fixed inset-0 bg-black/50" @click="showGenerateDialog = false"></div>
         <div
-          class="relative z-10 w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-dark-800"
+          class="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-xl dark:bg-dark-800"
         >
           <h2 class="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
             {{ t('admin.redeem.generateCodesTitle') }}
@@ -351,7 +352,8 @@
                   </template>
                 </Select>
               </div>
-              <div>
+              <TokenQuotaSummary v-if="selectedGenerateGroup?.token_quota?.enabled" :config="selectedGenerateGroup.token_quota" redemption />
+              <div v-else>
                 <label class="input-label">{{ t('admin.redeem.validityDays') }}</label>
                 <input
                   v-model.number="generateForm.validity_days"
@@ -625,6 +627,8 @@
 </template>
 
 <script setup lang="ts">
+import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
+import { formatQuotaTokens } from '@/utils/tokenQuota'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -870,6 +874,8 @@ const generateForm = reactive({
   custom_expiry_days: 7
 })
 
+const selectedGenerateGroup = computed(() => subscriptionGroups.value.find(group => group.id === generateForm.group_id))
+
 // 监听类型变化，邀请码类型时自动设置 value 为 0
 watch(
   () => generateForm.type,
@@ -1070,7 +1076,7 @@ const handleGenerateCodes = async () => {
       generateForm.type,
       generateForm.value,
       generateForm.type === 'subscription' ? generateForm.group_id : undefined,
-      generateForm.type === 'subscription' ? generateForm.validity_days : undefined,
+      generateForm.type === 'subscription' ? (selectedGenerateGroup.value?.token_quota?.enabled ? 30 : generateForm.validity_days) : undefined,
       expiresInDays
     )
     showGenerateDialog.value = false

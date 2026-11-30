@@ -54,6 +54,7 @@ func projectSubscriptionJSON(raw json.RawMessage, readable bool) any {
 		keys = append(keys, "user_id", "group_id", "starts_at", "expires_at", "status",
 			"daily_window_start", "weekly_window_start", "monthly_window_start",
 			"daily_usage_usd", "weekly_usage_usd", "monthly_usage_usd",
+			"is_token_quota", "token_quota_total", "token_quota_used", "token_quota_remaining",
 			"created_at", "updated_at", "revoked_at", "assigned_by", "assigned_at", "notes")
 	}
 	for _, key := range keys {

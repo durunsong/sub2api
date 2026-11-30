@@ -264,6 +264,12 @@ func (s *PaymentService) PrepareRefund(ctx context.Context, oid int64, amt float
 func (s *PaymentService) prepDeduct(ctx context.Context, o *dbent.PaymentOrder, p *RefundPlan, force bool) *RefundResult {
 	if o.OrderType == payment.OrderTypeSubscription {
 		p.DeductionType = payment.DeductionTypeSubscription
+		if _, tokenOrder := o.ProviderSnapshot["subscription_token_quota_total"]; tokenOrder {
+			if handled, result := s.prepareTokenQuotaRefund(ctx, o, p, force); handled {
+				return result
+			}
+			return &RefundResult{Warning: "token quota grant missing; cannot refund entitlement", Success: false}
+		}
 		cardID, consumed, found, err := s.findPaymentOrderResetCard(ctx, o.ID)
 		if err != nil {
 			if !force {
@@ -476,6 +482,10 @@ func (s *PaymentService) ExecuteRefund(ctx context.Context, p *RefundPlan) (*Ref
 			slog.Warn("skipping subscription deduction on retry (previous rollback failed)", "orderID", p.OrderID)
 			p.SubDaysToDeduct = 0
 		}
+	}
+	if err := s.setTokenQuotaRefund(ctx, p, false); err != nil {
+		s.restoreStatus(ctx, p)
+		return nil, err
 	}
 	resp, err := s.gwRefund(ctx, p)
 	if err != nil {
@@ -755,6 +765,9 @@ func (s *PaymentService) refundFinalizePlan(o *dbent.PaymentOrder) *RefundPlan {
 }
 
 func (s *PaymentService) applyRefundFinalDeduction(ctx context.Context, p *RefundPlan) error {
+	if err := s.setTokenQuotaRefund(ctx, p, false); err != nil {
+		return err
+	}
 	if err := s.voidResetCardForRefund(ctx, p); err != nil {
 		return err
 	}
@@ -864,6 +877,9 @@ func (s *PaymentService) finalizeRefundFailedTx(ctx context.Context, p *RefundPl
 
 // returnHeldRefundDeduction 归还进入 REFUND_PENDING 时保留的扣减；ctx 携带事务时随事务提交或回滚。
 func (s *PaymentService) returnHeldRefundDeduction(ctx context.Context, p *RefundPlan) error {
+	if err := s.setTokenQuotaRefund(ctx, p, true); err != nil {
+		return err
+	}
 	if p.DeductionType == payment.DeductionTypeBalance && p.BalanceToDeduct > 0 {
 		if err := s.userRepo.UpdateBalance(ctx, p.Order.UserID, p.BalanceToDeduct); err != nil {
 			return fmt.Errorf("return held balance deduction: %w", err)
@@ -896,6 +912,7 @@ func createPaymentAuditLogTx(ctx context.Context, client *dbent.Client, oid int6
 // refundPendingAuditDetail 记录在 REFUND_PENDING 审计日志中。DeductionHeld 为 true 表示
 // 进入 pending 时扣减被保留；旧记录没有该字段，扣减已在 pending 时归还（DeductionRollbackOK）。
 type refundPendingAuditDetail struct {
+	TokenQuotaGrantID   int64   `json:"tokenQuotaGrantID,omitempty"`
 	RefundID            string  `json:"refundID"`
 	RefundAmount        float64 `json:"refundAmount"`
 	Reason              string  `json:"reason"`
@@ -921,6 +938,7 @@ func (d refundPendingAuditDetail) applyTo(p *RefundPlan) {
 	p.BalanceToDeduct = d.BalanceDeducted
 	p.SubDaysToDeduct = d.SubDaysDeducted
 	p.SubscriptionID = d.SubscriptionID
+	p.TokenQuotaGrantID = d.TokenQuotaGrantID
 	p.ResetCardID = d.ResetCardID
 	p.ResetCardToVoid = d.ResetCardToVoid
 }
@@ -1004,6 +1022,9 @@ func (s *PaymentService) markRefundOk(ctx context.Context, p *RefundPlan) (_ *Re
 }
 
 func (s *PaymentService) markRefundOkTx(ctx context.Context, client *dbent.Client, p *RefundPlan) (*RefundResult, error) {
+	if err := s.setTokenQuotaRefund(ctx, p, false); err != nil {
+		return nil, err
+	}
 	fs := OrderStatusRefunded
 	if p.RefundAmount < p.Order.Amount {
 		fs = OrderStatusPartiallyRefunded
@@ -1033,17 +1054,18 @@ func (s *PaymentService) markRefundOkTx(ctx context.Context, client *dbent.Clien
 // 订单状态与审计记录同事务写入，确保终态收敛时能读到保留的扣减。
 func (s *PaymentService) markRefundPending(ctx context.Context, p *RefundPlan, resp *payment.RefundResponse) (_ *RefundResult, err error) {
 	detail, err := json.Marshal(refundPendingAuditDetail{
-		RefundID:        refundResponseID(resp),
-		RefundAmount:    p.RefundAmount,
-		Reason:          p.Reason,
-		Force:           p.Force,
-		DeductionHeld:   true,
-		DeductionType:   p.DeductionType,
-		BalanceDeducted: p.BalanceToDeduct,
-		SubDaysDeducted: p.SubDaysToDeduct,
-		SubscriptionID:  p.SubscriptionID,
-		ResetCardID:     p.ResetCardID,
-		ResetCardToVoid: p.ResetCardToVoid,
+		RefundID:          refundResponseID(resp),
+		RefundAmount:      p.RefundAmount,
+		Reason:            p.Reason,
+		Force:             p.Force,
+		DeductionHeld:     true,
+		DeductionType:     p.DeductionType,
+		BalanceDeducted:   p.BalanceToDeduct,
+		SubDaysDeducted:   p.SubDaysToDeduct,
+		SubscriptionID:    p.SubscriptionID,
+		TokenQuotaGrantID: p.TokenQuotaGrantID,
+		ResetCardID:       p.ResetCardID,
+		ResetCardToVoid:   p.ResetCardToVoid,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("marshal refund pending audit: %w", err)
@@ -1093,6 +1115,10 @@ func refundResponseID(resp *payment.RefundResponse) string {
 }
 
 func (s *PaymentService) RollbackRefund(ctx context.Context, p *RefundPlan, gErr error) bool {
+	if err := s.setTokenQuotaRefund(ctx, p, true); err != nil {
+		s.writeAuditLog(ctx, p.OrderID, "REFUND_ROLLBACK_FAILED", "admin", map[string]any{"tokenQuotaGrantID": p.TokenQuotaGrantID, "rollbackError": psErrMsg(err)})
+		return false
+	}
 	if p.ResetCardVoided {
 		restored, err := s.setResetCardVoided(ctx, p, false)
 		if err != nil || !restored {

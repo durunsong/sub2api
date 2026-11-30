@@ -144,9 +144,10 @@
                         <span :class="['shrink-0 rounded-md px-2 py-0.5 text-xs font-medium', platformBadgeLightClass(userFacingPlatform(sub.group?.platform || ''))]">{{ platformLabel(sub.group?.platform || '') }}</span>
                         <span class="font-bold text-gray-900 dark:text-white">{{ sub.group?.name ? userFacingPlatformText(sub.group.name) : t('payment.groupFallback', { id: sub.group_id }) }}</span>
                         <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ t('userSubscriptions.status.active') }}</span>
-                        <button class="btn btn-primary ml-auto px-3 py-1.5 text-xs" @click="router.push({ path: '/purchase', query: { tab: 'subscription', group: String(sub.group_id) } })">{{ t('payment.renewNow') }}</button>
+                        <button class="btn btn-primary ml-auto px-3 py-1.5 text-xs" @click="router.push({ path: '/purchase', query: { tab: 'subscription', group: String(sub.group_id) } })">{{ t(isTokenSubscription(sub) ? 'tokenQuota.buyMore' : 'payment.renewNow') }}</button>
                       </div>
-                      <div class="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-4 text-sm dark:bg-dark-700/50 sm:grid-cols-3">
+                      <TokenQuotaSummary v-if="isTokenSubscription(sub)" :config="sub.group?.token_quota" :subscription="sub" class="mt-4" />
+                      <div v-else class="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-4 text-sm dark:bg-dark-700/50 sm:grid-cols-3">
                         <div>
                           <p class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.dailyLimit') }}</p>
                           <p class="font-semibold text-gray-900 dark:text-gray-100">{{ sub.group?.daily_limit_usd == null ? t('payment.planCard.unlimited') : `$${sub.group.daily_limit_usd}` }}</p>
@@ -160,7 +161,7 @@
                           <p class="font-semibold text-gray-900 dark:text-gray-100">{{ sub.group?.monthly_limit_usd == null ? t('payment.planCard.unlimited') : `$${sub.group.monthly_limit_usd}` }}</p>
                         </div>
                       </div>
-                      <p v-if="sub.expires_at" class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">{{ t('userSubscriptions.daysRemaining', { days: getDaysRemaining(sub.expires_at) }) }}</p>
+                      <p v-if="!isTokenSubscription(sub) && sub.expires_at" class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">{{ t('userSubscriptions.daysRemaining', { days: getDaysRemaining(sub.expires_at) }) }}</p>
                     </div>
                   </div>
                 </section>
@@ -195,7 +196,8 @@
                   {{ userFacingPlatformText(selectedPlan.description) }}
                 </p>
                 <!-- Limits grid -->
-                <div class="mt-3 grid grid-cols-2 gap-3">
+                <TokenQuotaSummary v-if="selectedPlan.token_quota?.enabled" :config="selectedPlan.token_quota" class="mt-3" />
+                <div v-else class="mt-3 grid grid-cols-2 gap-3">
                   <div v-if="selectedPlan.daily_limit_usd != null">
                     <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.dailyLimit') }}</span>
                     <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">${{ selectedPlan.daily_limit_usd }}</div>
@@ -298,8 +300,9 @@
                         <span :class="['shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium', platformBadgeLightClass(userFacingPlatform(sub.group?.platform || ''))]">{{ platformLabel(sub.group?.platform || '') }}</span>
                       </div>
                       <div class="flex flex-wrap gap-x-3 text-[11px] text-gray-400 dark:text-gray-500">
-                        <span v-if="sub.group?.daily_limit_usd == null && sub.group?.weekly_limit_usd == null && sub.group?.monthly_limit_usd == null">{{ t('payment.planCard.quota') }}: {{ t('payment.planCard.unlimited') }}</span>
-                        <span v-if="sub.expires_at">{{ t('userSubscriptions.daysRemaining', { days: getDaysRemaining(sub.expires_at) }) }}</span>
+                        <span v-if="isTokenSubscription(sub)">{{ t('tokenQuota.remaining') }}: {{ formatQuotaTokens(sub.token_quota_remaining) }}</span>
+                        <span v-else-if="sub.group?.daily_limit_usd == null && sub.group?.weekly_limit_usd == null && sub.group?.monthly_limit_usd == null">{{ t('payment.planCard.quota') }}: {{ t('payment.planCard.unlimited') }}</span>
+                        <span v-if="!isTokenSubscription(sub) && sub.expires_at">{{ t('userSubscriptions.daysRemaining', { days: getDaysRemaining(sub.expires_at) }) }}</span>
                         <span v-else>{{ t('userSubscriptions.noExpiration') }}</span>
                       </div>
                     </div>
@@ -349,6 +352,8 @@
 </template>
 
 <script setup lang="ts">
+import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
+import { isTokenSubscription, formatQuotaTokens } from '@/utils/tokenQuota'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
@@ -646,7 +651,7 @@ const validAmount = computed(() => amount.value ?? 0)
 const RECHARGE_MAX_AMOUNT = 1000
 const ZHIPU_PLAN_FILTER = 'zhipu-glm'
 const CLAUDE_PLAN_FILTER = 'claude'
-type SubscriptionPlanDurationFilterKey = 'day' | 'week' | 'oneMonth' | 'threeMonths'
+type SubscriptionPlanDurationFilterKey = 'day' | 'week' | 'oneMonth' | 'threeMonths' | 'permanent'
 
 function isZhipuGlmPlan(plan: SubscriptionPlan): boolean {
   return plan.group_platform === 'openai'
@@ -654,6 +659,7 @@ function isZhipuGlmPlan(plan: SubscriptionPlan): boolean {
       .some(value => String(value || '').toLowerCase().includes('glm'))
 }
 const subscriptionPlanDurationFilters: Array<{ key: SubscriptionPlanDurationFilterKey; labelKey: string }> = [
+  { key: 'permanent', labelKey: 'tokenQuota.permanent' },
   { key: 'day', labelKey: 'payment.durationFilter.day' },
   { key: 'week', labelKey: 'payment.durationFilter.week' },
   { key: 'oneMonth', labelKey: 'payment.durationFilter.oneMonth' },
@@ -679,6 +685,7 @@ const planGridClass = computed(() => {
 })
 
 function subscriptionPlanDurationKey(plan: SubscriptionPlan): SubscriptionPlanDurationFilterKey | '' {
+  if (plan.token_quota?.enabled) return 'permanent'
   const amount = Number(plan.validity_days)
   if (!Number.isFinite(amount) || amount <= 0) return ''
 

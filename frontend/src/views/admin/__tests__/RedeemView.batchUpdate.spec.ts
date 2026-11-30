@@ -3,9 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import RedeemView from '../RedeemView.vue'
 
-const { listRedeemCodes, batchUpdateRedeemCodes, getAllGroups, showSuccess, showError, showInfo } =
+const { listRedeemCodes, generateCodes, batchUpdateRedeemCodes, getAllGroups, showSuccess, showError, showInfo } =
   vi.hoisted(() => ({
     listRedeemCodes: vi.fn(),
+    generateCodes: vi.fn(),
     batchUpdateRedeemCodes: vi.fn(),
     getAllGroups: vi.fn(),
     showSuccess: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock('@/api/admin', () => ({
   adminAPI: {
     redeem: {
       list: listRedeemCodes,
-      generate: vi.fn(),
+      generate: generateCodes,
       delete: vi.fn(),
       batchDelete: vi.fn(),
       batchUpdate: batchUpdateRedeemCodes,
@@ -143,6 +144,38 @@ describe('admin RedeemView batch update', () => {
     })
     batchUpdateRedeemCodes.mockResolvedValue({ updated: 1, message: 'ok' })
     getAllGroups.mockResolvedValue([])
+  })
+
+  it('generates permanent token codes with quota preview and no subscription days input', async () => {
+    const tokenQuota = { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } }
+    getAllGroups.mockResolvedValue([{ id: 42, name: 'Token pack', subscription_type: 'subscription', platform: 'gemini', token_quota: tokenQuota }])
+    listRedeemCodes.mockResolvedValue({ items: [{ id: 3, code: 'TOKEN-CODE', type: 'subscription', value: 60_000_000, validity_days: 30, status: 'unused', group: { id: 42, name: 'Token pack', token_quota: tokenQuota } }], total: 1, pages: 1 })
+    generateCodes.mockResolvedValue([])
+    const wrapper = mount(RedeemView, { global: { stubs: {
+      AppLayout: { template: '<div><slot /></div>' }, TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /></div>' },
+      BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' }, DataTable: DataTableStub,
+      Pagination: true, ConfirmDialog: true, Select: SelectStub, Icon: true, GroupBadge: true, GroupOptionItem: true,
+      RedeemEmailCampaignDialog: true, RedeemEmailBatchHistoryDialog: true, Teleport: true,
+    } } })
+    await flushPromises()
+    expect(wrapper.get('table').text()).toContain('60,000,000')
+    expect(wrapper.get('table').text()).toContain('tokenQuota.permanent')
+    expect(wrapper.get('table').text()).not.toContain('admin.redeem.days')
+    await wrapper.findAll('button').find(button => button.text() === 'admin.redeem.generateCodes')!.trigger('click')
+    let form = wrapper.get('form')
+    wrapper.findAllComponents(SelectStub).find(component => component.props('modelValue') === 'balance')!.vm.$emit('update:modelValue', 'subscription')
+    await flushPromises()
+    wrapper.findAllComponents(SelectStub).find(component => component.props('modelValue') === null)!.vm.$emit('update:modelValue', 42)
+    await flushPromises()
+    form = wrapper.get('form')
+    expect(form.text()).toContain('tokenQuota.permanent')
+    expect(form.text()).toContain('100,000,000')
+    expect(form.text()).toContain('tokenQuota.redeemHint')
+    expect(form.text()).not.toContain('admin.redeem.validityDays')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(generateCodes).toHaveBeenCalledWith(1, 'subscription', 10, 42, 30, undefined)
+    wrapper.unmount()
   })
 
   it('submits only checked fields for selected redeem codes', async () => {

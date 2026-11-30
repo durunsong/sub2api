@@ -139,6 +139,16 @@ function mountDialog({
 }
 
 describe('PlanEditDialog', () => {
+  it('previews a permanent token pack and removes validity and USD controls', async () => {
+    const wrapper = mountDialog({ groups: [groupFixture({ token_quota: { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } } })] })
+    await wrapper.get('select').setValue('1')
+    expect(wrapper.text()).toContain('tokenQuota.permanent')
+    expect(wrapper.text()).toContain('400,000,000')
+    expect(wrapper.text()).not.toContain('payment.admin.validity')
+    expect(wrapper.text()).not.toContain('payment.admin.dailyLimit')
+    wrapper.unmount()
+  })
+
   it('shows CNY channel charge using the configured subscription rate and fee', async () => {
     const wrapper = mountDialog({
       paymentConfig: {

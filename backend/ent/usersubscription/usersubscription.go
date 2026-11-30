@@ -43,6 +43,12 @@ const (
 	FieldWeeklyUsageUsd = "weekly_usage_usd"
 	// FieldMonthlyUsageUsd holds the string denoting the monthly_usage_usd field in the database.
 	FieldMonthlyUsageUsd = "monthly_usage_usd"
+	// FieldTokenQuotaEnabled holds the string denoting the token_quota_enabled field in the database.
+	FieldTokenQuotaEnabled = "token_quota_enabled"
+	// FieldTokenQuotaTotal holds the string denoting the token_quota_total field in the database.
+	FieldTokenQuotaTotal = "token_quota_total"
+	// FieldTokenQuotaUsed holds the string denoting the token_quota_used field in the database.
+	FieldTokenQuotaUsed = "token_quota_used"
 	// FieldDailyUsageTokens holds the string denoting the daily_usage_tokens field in the database.
 	FieldDailyUsageTokens = "daily_usage_tokens"
 	// FieldWeeklyUsageTokens holds the string denoting the weekly_usage_tokens field in the database.
@@ -114,6 +120,9 @@ var Columns = []string{
 	FieldDailyUsageUsd,
 	FieldWeeklyUsageUsd,
 	FieldMonthlyUsageUsd,
+	FieldTokenQuotaEnabled,
+	FieldTokenQuotaTotal,
+	FieldTokenQuotaUsed,
 	FieldDailyUsageTokens,
 	FieldWeeklyUsageTokens,
 	FieldMonthlyUsageTokens,
@@ -157,6 +166,12 @@ var (
 	DefaultWeeklyUsageUsd float64
 	// DefaultMonthlyUsageUsd holds the default value on creation for the "monthly_usage_usd" field.
 	DefaultMonthlyUsageUsd float64
+	// DefaultTokenQuotaEnabled holds the default value on creation for the "token_quota_enabled" field.
+	DefaultTokenQuotaEnabled bool
+	// DefaultTokenQuotaTotal holds the default value on creation for the "token_quota_total" field.
+	DefaultTokenQuotaTotal float64
+	// DefaultTokenQuotaUsed holds the default value on creation for the "token_quota_used" field.
+	DefaultTokenQuotaUsed float64
 	// DefaultDailyUsageTokens holds the default value on creation for the "daily_usage_tokens" field.
 	DefaultDailyUsageTokens int64
 	// DefaultWeeklyUsageTokens holds the default value on creation for the "weekly_usage_tokens" field.
@@ -247,6 +262,21 @@ func ByWeeklyUsageUsd(opts ...sql.OrderTermOption) OrderOption {
 // ByMonthlyUsageUsd orders the results by the monthly_usage_usd field.
 func ByMonthlyUsageUsd(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldMonthlyUsageUsd, opts...).ToFunc()
+}
+
+// ByTokenQuotaEnabled orders the results by the token_quota_enabled field.
+func ByTokenQuotaEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTokenQuotaEnabled, opts...).ToFunc()
+}
+
+// ByTokenQuotaTotal orders the results by the token_quota_total field.
+func ByTokenQuotaTotal(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTokenQuotaTotal, opts...).ToFunc()
+}
+
+// ByTokenQuotaUsed orders the results by the token_quota_used field.
+func ByTokenQuotaUsed(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTokenQuotaUsed, opts...).ToFunc()
 }
 
 // ByDailyUsageTokens orders the results by the daily_usage_tokens field.

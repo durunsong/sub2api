@@ -189,6 +189,48 @@ func (_c *UserSubscriptionCreate) SetNillableMonthlyUsageUsd(v *float64) *UserSu
 	return _c
 }
 
+// SetTokenQuotaEnabled sets the "token_quota_enabled" field.
+func (_c *UserSubscriptionCreate) SetTokenQuotaEnabled(v bool) *UserSubscriptionCreate {
+	_c.mutation.SetTokenQuotaEnabled(v)
+	return _c
+}
+
+// SetNillableTokenQuotaEnabled sets the "token_quota_enabled" field if the given value is not nil.
+func (_c *UserSubscriptionCreate) SetNillableTokenQuotaEnabled(v *bool) *UserSubscriptionCreate {
+	if v != nil {
+		_c.SetTokenQuotaEnabled(*v)
+	}
+	return _c
+}
+
+// SetTokenQuotaTotal sets the "token_quota_total" field.
+func (_c *UserSubscriptionCreate) SetTokenQuotaTotal(v float64) *UserSubscriptionCreate {
+	_c.mutation.SetTokenQuotaTotal(v)
+	return _c
+}
+
+// SetNillableTokenQuotaTotal sets the "token_quota_total" field if the given value is not nil.
+func (_c *UserSubscriptionCreate) SetNillableTokenQuotaTotal(v *float64) *UserSubscriptionCreate {
+	if v != nil {
+		_c.SetTokenQuotaTotal(*v)
+	}
+	return _c
+}
+
+// SetTokenQuotaUsed sets the "token_quota_used" field.
+func (_c *UserSubscriptionCreate) SetTokenQuotaUsed(v float64) *UserSubscriptionCreate {
+	_c.mutation.SetTokenQuotaUsed(v)
+	return _c
+}
+
+// SetNillableTokenQuotaUsed sets the "token_quota_used" field if the given value is not nil.
+func (_c *UserSubscriptionCreate) SetNillableTokenQuotaUsed(v *float64) *UserSubscriptionCreate {
+	if v != nil {
+		_c.SetTokenQuotaUsed(*v)
+	}
+	return _c
+}
+
 // SetDailyUsageTokens sets the "daily_usage_tokens" field.
 func (_c *UserSubscriptionCreate) SetDailyUsageTokens(v int64) *UserSubscriptionCreate {
 	_c.mutation.SetDailyUsageTokens(v)
@@ -398,6 +440,18 @@ func (_c *UserSubscriptionCreate) defaults() error {
 		v := usersubscription.DefaultMonthlyUsageUsd
 		_c.mutation.SetMonthlyUsageUsd(v)
 	}
+	if _, ok := _c.mutation.TokenQuotaEnabled(); !ok {
+		v := usersubscription.DefaultTokenQuotaEnabled
+		_c.mutation.SetTokenQuotaEnabled(v)
+	}
+	if _, ok := _c.mutation.TokenQuotaTotal(); !ok {
+		v := usersubscription.DefaultTokenQuotaTotal
+		_c.mutation.SetTokenQuotaTotal(v)
+	}
+	if _, ok := _c.mutation.TokenQuotaUsed(); !ok {
+		v := usersubscription.DefaultTokenQuotaUsed
+		_c.mutation.SetTokenQuotaUsed(v)
+	}
 	if _, ok := _c.mutation.DailyUsageTokens(); !ok {
 		v := usersubscription.DefaultDailyUsageTokens
 		_c.mutation.SetDailyUsageTokens(v)
@@ -460,6 +514,15 @@ func (_c *UserSubscriptionCreate) check() error {
 	}
 	if _, ok := _c.mutation.MonthlyUsageUsd(); !ok {
 		return &ValidationError{Name: "monthly_usage_usd", err: errors.New(`ent: missing required field "UserSubscription.monthly_usage_usd"`)}
+	}
+	if _, ok := _c.mutation.TokenQuotaEnabled(); !ok {
+		return &ValidationError{Name: "token_quota_enabled", err: errors.New(`ent: missing required field "UserSubscription.token_quota_enabled"`)}
+	}
+	if _, ok := _c.mutation.TokenQuotaTotal(); !ok {
+		return &ValidationError{Name: "token_quota_total", err: errors.New(`ent: missing required field "UserSubscription.token_quota_total"`)}
+	}
+	if _, ok := _c.mutation.TokenQuotaUsed(); !ok {
+		return &ValidationError{Name: "token_quota_used", err: errors.New(`ent: missing required field "UserSubscription.token_quota_used"`)}
 	}
 	if _, ok := _c.mutation.DailyUsageTokens(); !ok {
 		return &ValidationError{Name: "daily_usage_tokens", err: errors.New(`ent: missing required field "UserSubscription.daily_usage_tokens"`)}
@@ -561,6 +624,18 @@ func (_c *UserSubscriptionCreate) createSpec() (*UserSubscription, *sqlgraph.Cre
 	if value, ok := _c.mutation.MonthlyUsageUsd(); ok {
 		_spec.SetField(usersubscription.FieldMonthlyUsageUsd, field.TypeFloat64, value)
 		_node.MonthlyUsageUsd = value
+	}
+	if value, ok := _c.mutation.TokenQuotaEnabled(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaEnabled, field.TypeBool, value)
+		_node.TokenQuotaEnabled = value
+	}
+	if value, ok := _c.mutation.TokenQuotaTotal(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaTotal, field.TypeFloat64, value)
+		_node.TokenQuotaTotal = value
+	}
+	if value, ok := _c.mutation.TokenQuotaUsed(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaUsed, field.TypeFloat64, value)
+		_node.TokenQuotaUsed = value
 	}
 	if value, ok := _c.mutation.DailyUsageTokens(); ok {
 		_spec.SetField(usersubscription.FieldDailyUsageTokens, field.TypeInt64, value)
@@ -900,6 +975,54 @@ func (u *UserSubscriptionUpsert) UpdateMonthlyUsageUsd() *UserSubscriptionUpsert
 // AddMonthlyUsageUsd adds v to the "monthly_usage_usd" field.
 func (u *UserSubscriptionUpsert) AddMonthlyUsageUsd(v float64) *UserSubscriptionUpsert {
 	u.Add(usersubscription.FieldMonthlyUsageUsd, v)
+	return u
+}
+
+// SetTokenQuotaEnabled sets the "token_quota_enabled" field.
+func (u *UserSubscriptionUpsert) SetTokenQuotaEnabled(v bool) *UserSubscriptionUpsert {
+	u.Set(usersubscription.FieldTokenQuotaEnabled, v)
+	return u
+}
+
+// UpdateTokenQuotaEnabled sets the "token_quota_enabled" field to the value that was provided on create.
+func (u *UserSubscriptionUpsert) UpdateTokenQuotaEnabled() *UserSubscriptionUpsert {
+	u.SetExcluded(usersubscription.FieldTokenQuotaEnabled)
+	return u
+}
+
+// SetTokenQuotaTotal sets the "token_quota_total" field.
+func (u *UserSubscriptionUpsert) SetTokenQuotaTotal(v float64) *UserSubscriptionUpsert {
+	u.Set(usersubscription.FieldTokenQuotaTotal, v)
+	return u
+}
+
+// UpdateTokenQuotaTotal sets the "token_quota_total" field to the value that was provided on create.
+func (u *UserSubscriptionUpsert) UpdateTokenQuotaTotal() *UserSubscriptionUpsert {
+	u.SetExcluded(usersubscription.FieldTokenQuotaTotal)
+	return u
+}
+
+// AddTokenQuotaTotal adds v to the "token_quota_total" field.
+func (u *UserSubscriptionUpsert) AddTokenQuotaTotal(v float64) *UserSubscriptionUpsert {
+	u.Add(usersubscription.FieldTokenQuotaTotal, v)
+	return u
+}
+
+// SetTokenQuotaUsed sets the "token_quota_used" field.
+func (u *UserSubscriptionUpsert) SetTokenQuotaUsed(v float64) *UserSubscriptionUpsert {
+	u.Set(usersubscription.FieldTokenQuotaUsed, v)
+	return u
+}
+
+// UpdateTokenQuotaUsed sets the "token_quota_used" field to the value that was provided on create.
+func (u *UserSubscriptionUpsert) UpdateTokenQuotaUsed() *UserSubscriptionUpsert {
+	u.SetExcluded(usersubscription.FieldTokenQuotaUsed)
+	return u
+}
+
+// AddTokenQuotaUsed adds v to the "token_quota_used" field.
+func (u *UserSubscriptionUpsert) AddTokenQuotaUsed(v float64) *UserSubscriptionUpsert {
+	u.Add(usersubscription.FieldTokenQuotaUsed, v)
 	return u
 }
 
@@ -1296,6 +1419,62 @@ func (u *UserSubscriptionUpsertOne) AddMonthlyUsageUsd(v float64) *UserSubscript
 func (u *UserSubscriptionUpsertOne) UpdateMonthlyUsageUsd() *UserSubscriptionUpsertOne {
 	return u.Update(func(s *UserSubscriptionUpsert) {
 		s.UpdateMonthlyUsageUsd()
+	})
+}
+
+// SetTokenQuotaEnabled sets the "token_quota_enabled" field.
+func (u *UserSubscriptionUpsertOne) SetTokenQuotaEnabled(v bool) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetTokenQuotaEnabled(v)
+	})
+}
+
+// UpdateTokenQuotaEnabled sets the "token_quota_enabled" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertOne) UpdateTokenQuotaEnabled() *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateTokenQuotaEnabled()
+	})
+}
+
+// SetTokenQuotaTotal sets the "token_quota_total" field.
+func (u *UserSubscriptionUpsertOne) SetTokenQuotaTotal(v float64) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetTokenQuotaTotal(v)
+	})
+}
+
+// AddTokenQuotaTotal adds v to the "token_quota_total" field.
+func (u *UserSubscriptionUpsertOne) AddTokenQuotaTotal(v float64) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.AddTokenQuotaTotal(v)
+	})
+}
+
+// UpdateTokenQuotaTotal sets the "token_quota_total" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertOne) UpdateTokenQuotaTotal() *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateTokenQuotaTotal()
+	})
+}
+
+// SetTokenQuotaUsed sets the "token_quota_used" field.
+func (u *UserSubscriptionUpsertOne) SetTokenQuotaUsed(v float64) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetTokenQuotaUsed(v)
+	})
+}
+
+// AddTokenQuotaUsed adds v to the "token_quota_used" field.
+func (u *UserSubscriptionUpsertOne) AddTokenQuotaUsed(v float64) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.AddTokenQuotaUsed(v)
+	})
+}
+
+// UpdateTokenQuotaUsed sets the "token_quota_used" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertOne) UpdateTokenQuotaUsed() *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateTokenQuotaUsed()
 	})
 }
 
@@ -1878,6 +2057,62 @@ func (u *UserSubscriptionUpsertBulk) AddMonthlyUsageUsd(v float64) *UserSubscrip
 func (u *UserSubscriptionUpsertBulk) UpdateMonthlyUsageUsd() *UserSubscriptionUpsertBulk {
 	return u.Update(func(s *UserSubscriptionUpsert) {
 		s.UpdateMonthlyUsageUsd()
+	})
+}
+
+// SetTokenQuotaEnabled sets the "token_quota_enabled" field.
+func (u *UserSubscriptionUpsertBulk) SetTokenQuotaEnabled(v bool) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetTokenQuotaEnabled(v)
+	})
+}
+
+// UpdateTokenQuotaEnabled sets the "token_quota_enabled" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertBulk) UpdateTokenQuotaEnabled() *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateTokenQuotaEnabled()
+	})
+}
+
+// SetTokenQuotaTotal sets the "token_quota_total" field.
+func (u *UserSubscriptionUpsertBulk) SetTokenQuotaTotal(v float64) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetTokenQuotaTotal(v)
+	})
+}
+
+// AddTokenQuotaTotal adds v to the "token_quota_total" field.
+func (u *UserSubscriptionUpsertBulk) AddTokenQuotaTotal(v float64) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.AddTokenQuotaTotal(v)
+	})
+}
+
+// UpdateTokenQuotaTotal sets the "token_quota_total" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertBulk) UpdateTokenQuotaTotal() *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateTokenQuotaTotal()
+	})
+}
+
+// SetTokenQuotaUsed sets the "token_quota_used" field.
+func (u *UserSubscriptionUpsertBulk) SetTokenQuotaUsed(v float64) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetTokenQuotaUsed(v)
+	})
+}
+
+// AddTokenQuotaUsed adds v to the "token_quota_used" field.
+func (u *UserSubscriptionUpsertBulk) AddTokenQuotaUsed(v float64) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.AddTokenQuotaUsed(v)
+	})
+}
+
+// UpdateTokenQuotaUsed sets the "token_quota_used" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertBulk) UpdateTokenQuotaUsed() *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateTokenQuotaUsed()
 	})
 }
 

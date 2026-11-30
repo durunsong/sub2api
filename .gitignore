@@ -133,6 +133,7 @@ deploy/docker-compose.override.yml
 .gocache/
 vite.config.js
 docs/*
+!docs/TOKEN_QUOTA_SUBSCRIPTIONS.md
 !docs/IMAGE_STUDIO_SETUP.md
 !docs/VIDEO_STUDIO_UPSTREAM.md
 !docs/MUSE_MEDIA_SETUP.md

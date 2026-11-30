@@ -167,7 +167,12 @@
               </span>
               <!-- Subscription Limits - compact single line -->
               <div
-                v-if="row.subscription_type === 'subscription'"
+                v-if="row.token_quota?.enabled"
+                class="text-xs text-gray-700 dark:text-gray-300"
+              >{{ t("tokenQuota.permanent") }}<br />{{ formatQuotaTokens(row.token_quota.total_tokens) }}
+              </div>
+              <div
+                v-else-if="row.subscription_type === 'subscription'"
                 class="space-y-0.5 text-xs text-gray-500 dark:text-gray-400"
               >
                 <div
@@ -669,8 +674,9 @@
           </div>
 
           <!-- Subscription limits (only show when subscription type is selected) -->
+          <TokenQuotaEditor v-if="createForm.subscription_type === 'subscription'" v-model="createForm.token_quota" :group-id="0" :platform="createForm.platform" />
           <div
-            v-if="createForm.subscription_type === 'subscription'"
+            v-if="createForm.subscription_type === 'subscription' && !createForm.token_quota.enabled"
             class="space-y-4 border-l-2 border-primary-200 pl-4 dark:border-primary-800"
           >
             <div>
@@ -2355,8 +2361,9 @@
           </div>
 
           <!-- Subscription limits (only show when subscription type is selected) -->
+          <TokenQuotaEditor v-if="editForm.subscription_type === 'subscription'" v-model="editForm.token_quota" :group-id="editingGroup?.id ?? 0" :platform="editForm.platform" />
           <div
-            v-if="editForm.subscription_type === 'subscription'"
+            v-if="editForm.subscription_type === 'subscription' && !editForm.token_quota.enabled"
             class="space-y-4 border-l-2 border-primary-200 pl-4 dark:border-primary-800"
           >
             <div>
@@ -4322,6 +4329,8 @@
 </template>
 
 <script setup lang="ts">
+import TokenQuotaEditor from '@/components/subscription/TokenQuotaEditor.vue';
+import { cloneTokenQuota, validateTokenQuota, formatQuotaTokens } from '@/utils/tokenQuota';
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useAppStore } from "@/stores/app";
@@ -5033,6 +5042,7 @@ const createForm = reactive({
   platform: "anthropic" as GroupPlatform,
   rate_multiplier: 1.0,
   is_exclusive: false,
+  token_quota: cloneTokenQuota(),
   subscription_type: "standard" as SubscriptionType,
   daily_limit_usd: null as number | null,
   weekly_limit_usd: null as number | null,
@@ -5410,6 +5420,7 @@ const editForm = reactive({
   rate_multiplier: 1.0,
   is_exclusive: false,
   status: "active" as "active" | "inactive",
+  token_quota: cloneTokenQuota(),
   subscription_type: "standard" as SubscriptionType,
   daily_limit_usd: null as number | null,
   weekly_limit_usd: null as number | null,
@@ -5896,6 +5907,7 @@ const closeCreateModal = () => {
   createForm.platform = "anthropic";
   createForm.rate_multiplier = 1.0;
   createForm.is_exclusive = false;
+  createForm.token_quota = cloneTokenQuota();
   createForm.subscription_type = "standard";
   createForm.daily_limit_usd = null;
   createForm.weekly_limit_usd = null;
@@ -6040,6 +6052,11 @@ const validateGroupReasoningMultipliers = (pricing: PricingFormEntry[]): boolean
 };
 
 const handleCreateGroup = async () => {
+  const tokenQuotaError = validateTokenQuota(createForm.token_quota);
+  if (createForm.subscription_type === "subscription" && tokenQuotaError) {
+    appStore.showError(t(`tokenQuota.${tokenQuotaError}`));
+    return;
+  }
   if (!createForm.name.trim()) {
     appStore.showError(t("admin.groups.nameRequired"));
     return;
@@ -6075,6 +6092,7 @@ const handleCreateGroup = async () => {
     // 构建请求数据，包含模型路由配置
     const requestData = {
       ...createGroupForm,
+      token_quota: { ...cloneTokenQuota(createForm.token_quota), enabled: createForm.subscription_type === "subscription" && createForm.token_quota.enabled },
       force_openai_fast: normalizeGroupOpenAIFast(
         createForm.platform,
         createForm.force_openai_fast,
@@ -6091,13 +6109,13 @@ const handleCreateGroup = async () => {
         createForm.model_pricing,
         createForm.platform,
       ),
-      daily_limit_usd: normalizeOptionalLimit(
+      daily_limit_usd: createForm.token_quota.enabled ? null : normalizeOptionalLimit(
         createForm.daily_limit_usd as number | string | null,
       ),
-      weekly_limit_usd: normalizeOptionalLimit(
+      weekly_limit_usd: createForm.token_quota.enabled ? null : normalizeOptionalLimit(
         createForm.weekly_limit_usd as number | string | null,
       ),
-      monthly_limit_usd: normalizeOptionalLimit(
+      monthly_limit_usd: createForm.token_quota.enabled ? null : normalizeOptionalLimit(
         createForm.monthly_limit_usd as number | string | null,
       ),
       ...(Object.keys(videoModelPrices).length > 0
@@ -6239,6 +6257,7 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.rate_multiplier = group.rate_multiplier;
   editForm.is_exclusive = group.is_exclusive;
   editForm.status = group.status;
+  editForm.token_quota = cloneTokenQuota(group.token_quota);
   editForm.subscription_type = group.subscription_type || "standard";
   editForm.daily_limit_usd = group.daily_limit_usd;
   editForm.weekly_limit_usd = group.weekly_limit_usd;
@@ -6414,6 +6433,11 @@ const closeEditModal = () => {
 };
 
 const handleUpdateGroup = async () => {
+  const tokenQuotaError = validateTokenQuota(editForm.token_quota);
+  if (editForm.subscription_type === "subscription" && tokenQuotaError) {
+    appStore.showError(t(`tokenQuota.${tokenQuotaError}`));
+    return;
+  }
   if (!editingGroup.value) return;
   if (!editForm.name.trim()) {
     appStore.showError(t("admin.groups.nameRequired"));
@@ -6454,6 +6478,7 @@ const handleUpdateGroup = async () => {
     // 转换 fallback_group_id: null -> 0 (后端使用 0 表示清除)
     const payload = {
       ...editForm,
+      token_quota: { ...cloneTokenQuota(editForm.token_quota), enabled: editForm.subscription_type === "subscription" && editForm.token_quota.enabled },
       force_openai_fast: normalizeGroupOpenAIFast(
         editForm.platform,
         editForm.force_openai_fast,
@@ -6470,13 +6495,13 @@ const handleUpdateGroup = async () => {
         editForm.model_pricing,
         editForm.platform,
       ),
-      daily_limit_usd: normalizeOptionalLimit(
+      daily_limit_usd: editForm.token_quota.enabled ? null : normalizeOptionalLimit(
         editForm.daily_limit_usd as number | string | null,
       ),
-      weekly_limit_usd: normalizeOptionalLimit(
+      weekly_limit_usd: editForm.token_quota.enabled ? null : normalizeOptionalLimit(
         editForm.weekly_limit_usd as number | string | null,
       ),
-      monthly_limit_usd: normalizeOptionalLimit(
+      monthly_limit_usd: editForm.token_quota.enabled ? null : normalizeOptionalLimit(
         editForm.monthly_limit_usd as number | string | null,
       ),
       video_model_prices: serializeVideoModelPrices(
@@ -7103,5 +7128,19 @@ onUnmounted(() => {
   document.removeEventListener("click", handleClickOutside);
   accountSearchRunner.clearAll();
   clearAllAccountSearchState();
+});
+watch(() => createForm.token_quota.enabled, (enabled) => {
+  if (enabled) {
+    createForm.daily_limit_usd = null;
+    createForm.weekly_limit_usd = null;
+    createForm.monthly_limit_usd = null;
+  }
+});
+watch(() => editForm.token_quota.enabled, (enabled) => {
+  if (enabled) {
+    editForm.daily_limit_usd = null;
+    editForm.weekly_limit_usd = null;
+    editForm.monthly_limit_usd = null;
+  }
 });
 </script>

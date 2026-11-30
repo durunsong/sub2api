@@ -80,6 +80,10 @@ func (Group) Fields() []ent.Field {
 			Immutable().
 			Comment("内部幂等恢复标识，不对 API 暴露"),
 
+		field.JSON("token_quota", domain.TokenQuotaConfig{}).
+			Default(domain.TokenQuotaConfig{}).
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}),
+
 		// Subscription-related fields (added by migration 003)
 		field.String("platform").
 			MaxLen(50).

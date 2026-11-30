@@ -48,7 +48,8 @@
           </div>
         </template>
         <template #cell-validity_days="{ value, row }">
-          <span class="text-sm">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span>
+          <span v-if="row.token_quota?.enabled || getGroup(row.group_id)?.token_quota?.enabled" class="text-sm">{{ t('tokenQuota.permanent') }}</span>
+          <span v-else class="text-sm">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span>
         </template>
         <template #cell-for_sale="{ value, row }">
           <button

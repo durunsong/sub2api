@@ -56,6 +56,32 @@ func allowlistAPIKey(enabled bool, models ...string) *service.APIKey {
 	}
 }
 
+func TestTokenQuotaAdmissionRejectsMissingModelAndMedia(t *testing.T) {
+	key := allowlistAPIKey(false)
+	key.Group.TokenQuota = service.TokenQuotaConfig{Enabled: true, BaseModel: "glm", TotalTokens: 100, ModelMultipliers: map[string]float64{"glm": 1, "flash": 4}}
+	for _, tc := range []struct {
+		path, body string
+		status     int
+	}{
+		{"/v1/chat/completions", `{"model":"glm"}`, 200},
+		{"/v1/chat/completions", `{"model":"unknown"}`, 404},
+		{"/v1/chat/completions", `{"model":"GLM"}`, 404},
+		{"/v1/chat/completions", `{}`, 404},
+		{"/v1/chat/completions", `{"model":"flash","model":"glm"}`, 404},
+		{"/v1/images/edits", `{"model":"glm"}`, 403},
+		{"/v1/responses", `{"model":"glm","tools":[{"type":"image_generation"}]}`, 403},
+		{"/v1/responses", `{"model":"glm","tools":[{"type":"web_search"}]}`, 403},
+	} {
+		t.Run(tc.path+tc.body, func(t *testing.T) {
+			router, _ := newGroupModelAllowlistTestRouter(key, "/v1")
+			got := doJSON(t, router, http.MethodPost, tc.path, tc.body)
+			if got.Code != tc.status {
+				t.Fatalf("status=%d want=%d body=%s", got.Code, tc.status, got.Body.String())
+			}
+		})
+	}
+}
+
 func doJSON(t *testing.T, router *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))

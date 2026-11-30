@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminGroup } from "@/types";
 import GroupsView from "@/views/admin/GroupsView.vue";
+import TokenQuotaEditor from "@/components/subscription/TokenQuotaEditor.vue";
 
 const {
   listGroups,
@@ -244,6 +245,44 @@ describe("GroupsView OpenAI forced service tier", () => {
     getCapacitySummary.mockResolvedValue([]);
     getLiveCapability.mockResolvedValue({ supported: false });
     updateGroup.mockResolvedValue({});
+  });
+
+  it("creates a token group and resets the quota editor when creating another group", async () => {
+    listGroups.mockResolvedValue({ items: [], total: 0, pages: 0 });
+    createGroup.mockResolvedValue({});
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get('[data-tour="groups-create-btn"]').trigger('click');
+    const form = wrapper.get('#create-group-form');
+    await form.get('input[placeholder="admin.groups.enterGroupName"]').setValue('Token pack');
+    const subscriptionSelect = form.findAllComponents({ name: 'Select' }).find(component => component.props('modelValue') === 'standard')!;
+    subscriptionSelect.vm.$emit('update:modelValue', 'subscription');
+    await flushPromises();
+    const config = { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } };
+    wrapper.getComponent(TokenQuotaEditor).vm.$emit('update:modelValue', config);
+    await flushPromises();
+    await form.trigger('submit');
+    await flushPromises();
+    expect(createGroup).toHaveBeenCalledWith(expect.objectContaining({ token_quota: config, subscription_type: 'subscription', daily_limit_usd: null }));
+    await wrapper.get('[data-tour="groups-create-btn"]').trigger('click');
+    const nextSelect = wrapper.get('#create-group-form').findAllComponents({ name: 'Select' }).find(component => component.props('modelValue') === 'standard')!;
+    nextSelect.vm.$emit('update:modelValue', 'subscription');
+    await flushPromises();
+    expect(wrapper.getComponent(TokenQuotaEditor).props('modelValue')).toEqual({ enabled: false, total_tokens: 0, base_model: '', model_multipliers: {} });
+    wrapper.unmount();
+  });
+
+  it("preserves token pack settings through edit and serializes cleared USD limits", async () => {
+    const tokenQuota = { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } };
+    const wrapper = await openEditDialog({ ...sourceGroup, subscription_type: 'subscription', daily_limit_usd: 5, token_quota: tokenQuota });
+    expect(wrapper.text()).toContain('tokenQuota.enable');
+    expect(wrapper.text()).not.toContain('admin.groups.subscription.dailyLimit');
+    const payload = await submit(wrapper);
+    expect(payload.token_quota).toEqual(tokenQuota);
+    expect(payload.daily_limit_usd).toBeNull();
+    expect(payload.weekly_limit_usd).toBeNull();
+    expect(payload.monthly_limit_usd).toBeNull();
+    wrapper.unmount();
   });
 
   it("shows both switches off for a group that follows the client", async () => {

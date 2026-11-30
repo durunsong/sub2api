@@ -192,6 +192,7 @@ func GroupFromServiceAdmin(g *service.Group) *AdminGroup {
 
 func groupFromServiceBase(g *service.Group) Group {
 	return Group{
+		TokenQuota:                      g.TokenQuota,
 		ID:                              g.ID,
 		Name:                            g.Name,
 		Description:                     g.Description,
@@ -950,18 +951,23 @@ func userSubscriptionFromServiceBase(sub *service.UserSubscription) UserSubscrip
 		resetCards.Groups = append(resetCards.Groups, ResetCardGroup{ValidityDays: group.ValidityDays, Count: group.AvailableCount})
 	}
 	return UserSubscription{
-		ID:                 sub.ID,
-		UserID:             sub.UserID,
-		GroupID:            sub.GroupID,
-		StartsAt:           sub.StartsAt,
-		ExpiresAt:          sub.ExpiresAt,
-		Status:             sub.Status,
-		DailyWindowStart:   sub.DailyWindowStart,
-		WeeklyWindowStart:  sub.WeeklyWindowStart,
-		MonthlyWindowStart: sub.MonthlyWindowStart,
-		DailyUsageUSD:      sub.DailyUsageUSD,
-		WeeklyUsageUSD:     sub.WeeklyUsageUSD,
-		MonthlyUsageUSD:    sub.MonthlyUsageUSD,
+		ID:                  sub.ID,
+		UserID:              sub.UserID,
+		GroupID:             sub.GroupID,
+		StartsAt:            sub.StartsAt,
+		ExpiresAt:           sub.ExpiresAt,
+		Status:              sub.Status,
+		DailyWindowStart:    sub.DailyWindowStart,
+		WeeklyWindowStart:   sub.WeeklyWindowStart,
+		MonthlyWindowStart:  sub.MonthlyWindowStart,
+		DailyUsageUSD:       sub.DailyUsageUSD,
+		WeeklyUsageUSD:      sub.WeeklyUsageUSD,
+		MonthlyUsageUSD:     sub.MonthlyUsageUSD,
+		IsTokenQuota:        sub.IsTokenQuota(),
+		TokenQuotaTotal:     sub.TokenQuotaTotal,
+		TokenQuotaUsed:      sub.TokenQuotaUsed,
+		TokenQuotaRemaining: sub.TokenQuotaRemaining(),
+
 		DailyUsageTokens:   sub.DailyUsageTokens,
 		WeeklyUsageTokens:  sub.WeeklyUsageTokens,
 		MonthlyUsageTokens: sub.MonthlyUsageTokens,

@@ -106,6 +106,9 @@ func validateUsageBillingBatch(cmds []*service.UsageBillingCommand) (int64, erro
 			return 0, errUsageBillingBatchNilCommand
 		}
 		cmd.Normalize()
+		if cmd.SubscriptionTokens < 0 || math.IsNaN(cmd.SubscriptionTokens) || math.IsInf(cmd.SubscriptionTokens, 0) {
+			return 0, errUsageBillingBatchNonFiniteAmount
+		}
 		if cmd.RequestID == "" {
 			return 0, service.ErrUsageBillingRequestIDRequired
 		}
@@ -328,8 +331,9 @@ func applyUsageBillingBatchSubscriptions(ctx context.Context, tx *sql.Tx, cmds [
 	// Fork subscriptions meter raw tokens even when the request is free. Match
 	// the single-command path and keep the shared full-term quota update.
 	type subscriptionUsage struct {
-		cost   decimal.Decimal
-		tokens int64
+		cost     decimal.Decimal
+		tokens   int64
+		baseline decimal.Decimal
 	}
 	groups := make(map[int64]subscriptionUsage)
 	for i, cmd := range cmds {
@@ -337,13 +341,14 @@ func applyUsageBillingBatchSubscriptions(ctx context.Context, tx *sql.Tx, cmds [
 			continue
 		}
 		tokens := int64(cmd.InputTokens + cmd.OutputTokens + cmd.CacheCreationTokens + cmd.CacheReadTokens)
-		if cmd.SubscriptionCost <= 0 && tokens <= 0 {
+		if cmd.SubscriptionCost <= 0 && tokens <= 0 && cmd.SubscriptionTokens <= 0 {
 			continue
 		}
 		id := *cmd.SubscriptionID
 		usage := groups[id]
 		usage.cost = usage.cost.Add(usageBillingAmount(cmd.SubscriptionCost))
 		usage.tokens += tokens
+		usage.baseline = usage.baseline.Add(decimal.NewFromFloat(cmd.SubscriptionTokens))
 		groups[id] = usage
 	}
 	ids := make([]int64, 0, len(groups))
@@ -353,7 +358,7 @@ func applyUsageBillingBatchSubscriptions(ctx context.Context, tx *sql.Tx, cmds [
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	for _, id := range ids {
 		usage := groups[id]
-		if err := incrementUsageBillingSubscription(ctx, tx, id, usage.cost.InexactFloat64(), usage.tokens); err != nil {
+		if err := incrementUsageBillingSubscription(ctx, tx, id, usage.cost.InexactFloat64(), usage.tokens, usage.baseline.InexactFloat64()); err != nil {
 			return err
 		}
 	}

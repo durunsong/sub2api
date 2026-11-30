@@ -45,7 +45,8 @@
       </div>
 
       <!-- Group quota info (compact) -->
-      <div class="mb-5 grid grid-cols-2 gap-x-8 gap-y-4 text-sm">
+      <TokenQuotaSummary v-if="plan.token_quota?.enabled" :config="plan.token_quota" class="mb-5" />
+      <div v-else class="mb-5 grid grid-cols-2 gap-x-8 gap-y-4 text-sm">
         <div v-if="plan.daily_limit_usd != null">
           <span class="text-gray-400 dark:text-dark-500">{{ t('payment.planCard.dailyLimit') }}</span>
           <div class="mt-1 text-lg font-bold text-gray-900 dark:text-gray-100">${{ plan.daily_limit_usd }}</div>
@@ -92,13 +93,14 @@
         @click="emit('select', plan)"
       >
         <Icon name="bolt" size="sm" :stroke-width="2" />
-        {{ isRenewal ? t('payment.renewNow') : t('payment.subscribeNow') }}
+        {{ isRenewal ? t(plan.token_quota?.enabled ? 'tokenQuota.buyMore' : 'payment.renewNow') : t('payment.subscribeNow') }}
       </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'

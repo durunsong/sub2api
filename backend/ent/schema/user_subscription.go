@@ -69,6 +69,14 @@ func (UserSubscription) Fields() []ent.Field {
 			SchemaType(map[string]string{dialect.Postgres: "decimal(20,10)"}).
 			Default(0),
 
+		field.Bool("token_quota_enabled").Default(false),
+		field.Float("token_quota_total").
+			SchemaType(map[string]string{dialect.Postgres: "numeric(24,8)"}).
+			Default(0),
+		field.Float("token_quota_used").
+			SchemaType(map[string]string{dialect.Postgres: "numeric(24,8)"}).
+			Default(0),
+
 		// Raw token counters for this subscription instance. Incremented from
 		// usage_logs token fields (not USD / rate_multiplier), so admin multiplier
 		// changes do not rewrite historical consumption.

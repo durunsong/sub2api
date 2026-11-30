@@ -1080,6 +1080,23 @@ func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userI
 
 // checkSubscriptionEligibility 检查订阅模式资格
 func (s *BillingCacheService) checkSubscriptionEligibility(ctx context.Context, userID int64, group *Group, subscription *UserSubscription) error {
+	if subscription.IsTokenQuota() {
+		if s.subRepo == nil {
+			return ErrBillingServiceUnavailable
+		}
+		current, err := s.subRepo.GetByID(ctx, subscription.ID)
+		if err != nil || current == nil {
+			return ErrBillingServiceUnavailable
+		}
+		if current.UserID != userID || current.GroupID != group.ID || !current.IsTokenQuota() || current.Status != SubscriptionStatusActive || current.DeletedAt != nil {
+			return ErrSubscriptionInvalid
+		}
+		if current.TokenQuotaRemaining() <= 0 {
+			return ErrTokenQuotaExhausted
+		}
+		return nil
+	}
+
 	// 获取订阅缓存数据
 	subData, err := s.GetSubscriptionStatus(ctx, userID, group.ID)
 	if err != nil {

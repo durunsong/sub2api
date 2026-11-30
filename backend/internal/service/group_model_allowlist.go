@@ -16,6 +16,7 @@ import (
 type GroupModelAllowlist struct {
 	Enabled bool     `json:"enabled"`
 	Models  []string `json:"models,omitempty"`
+	exact   bool
 }
 
 // DomainGroupModelAllowlist 把 service 白名单转换为 ent 持久化使用的 domain 类型。
@@ -84,7 +85,25 @@ func normalizeGroupModelAllowlist(cfg GroupModelAllowlist) (GroupModelAllowlist,
 // ModelAllowlistEnabled 报告该分组是否启用了模型白名单。
 // 开启后所有携带模型的网关请求与模型列表接口都受白名单约束。
 func (g *Group) ModelAllowlistEnabled() bool {
-	return g != nil && g.ModelAllowlist.Enabled
+	return g != nil && (g.ModelAllowlist.Enabled || g.TokenQuota.Enabled)
+}
+
+// EffectiveModelAllowlist intersects subscription pricing with normal access rules.
+func (g *Group) EffectiveModelAllowlist() GroupModelAllowlist {
+	if g == nil {
+		return GroupModelAllowlist{}
+	}
+	if !g.TokenQuota.Enabled {
+		return g.ModelAllowlist
+	}
+	list := GroupModelAllowlist{Enabled: true, exact: true}
+	for model := range g.TokenQuota.ModelMultipliers {
+		if g.ModelAllowlist.Allows(model) {
+			list.Models = append(list.Models, model)
+		}
+	}
+	slices.Sort(list.Models)
+	return list
 }
 
 // Allows 判断客户端请求的模型是否命中白名单。
@@ -96,6 +115,9 @@ func (a GroupModelAllowlist) Allows(model string) bool {
 		return true
 	}
 	model = strings.TrimSpace(model)
+	if a.exact {
+		return slices.Contains(a.Models, model)
+	}
 	if model == "" {
 		return true
 	}

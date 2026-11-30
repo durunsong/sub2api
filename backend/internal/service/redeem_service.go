@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -260,7 +261,7 @@ func (s *RedeemService) CreateCode(ctx context.Context, code *RedeemCode) error 
 	if code.Type == "" {
 		code.Type = RedeemTypeBalance
 	}
-	if code.Type != RedeemTypeInvitation && code.Value == 0 {
+	if code.Type != RedeemTypeInvitation && code.Type != RedeemTypeSubscription && code.Value == 0 {
 		return errors.New("value must not be zero")
 	}
 	if code.Status == "" {
@@ -486,6 +487,14 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 		return nil, fmt.Errorf("mark code as used: %w", err)
 	}
 
+	// Re-read after the claim to use the immutable issuance snapshot inside this transaction.
+	if redeemCode.Type == RedeemTypeSubscription {
+		redeemCode, err = s.redeemRepo.GetByID(txCtx, redeemCode.ID)
+		if err != nil {
+			return nil, fmt.Errorf("load claimed subscription redeem code: %w", err)
+		}
+	}
+
 	// 执行兑换逻辑（兑换码已被锁定，此时可安全操作）
 	switch redeemCode.Type {
 	case RedeemTypeBalance:
@@ -515,6 +524,16 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 		}
 
 	case RedeemTypeSubscription:
+		quotaAmount := int64(0)
+		if redeemCode.Group != nil && redeemCode.Group.TokenQuota.Enabled {
+			if redeemCode.ValidityDays < 0 {
+				return nil, ErrTokenQuotaOperation
+			}
+			if redeemCode.Value <= 0 || redeemCode.Value > 1e12 || math.IsNaN(redeemCode.Value) || math.IsInf(redeemCode.Value, 0) || redeemCode.Value != math.Trunc(redeemCode.Value) {
+				return nil, infraerrors.BadRequest("REDEEM_CODE_INVALID", "token subscription redeem code requires a positive integer token snapshot")
+			}
+			quotaAmount = int64(redeemCode.Value)
+		}
 		validityDays := redeemCode.ValidityDays
 		if validityDays < 0 {
 			// 负数天数：缩短订阅，减到 0 则取消订阅
@@ -526,12 +545,13 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 				validityDays = 30
 			}
 			_, _, err := s.subscriptionService.AssignOrExtendSubscription(txCtx, &AssignSubscriptionInput{
-				UserID:         userID,
-				GroupID:        *redeemCode.GroupID,
-				ValidityDays:   validityDays,
-				AssignedBy:     0, // 系统分配
-				Notes:          fmt.Sprintf("通过兑换码 %s 兑换", redeemCode.Code),
-				PurchaseSource: &PurchaseSource{Type: PurchaseSourceRedeem, Reference: fmt.Sprintf("%d", redeemCode.ID)},
+				UserID:           userID,
+				TokenQuotaAmount: quotaAmount,
+				GroupID:          *redeemCode.GroupID,
+				ValidityDays:     validityDays,
+				AssignedBy:       0, // 系统分配
+				Notes:            fmt.Sprintf("通过兑换码 %s 兑换", redeemCode.Code),
+				PurchaseSource:   &PurchaseSource{Type: PurchaseSourceRedeem, Reference: fmt.Sprintf("%d", redeemCode.ID)},
 			})
 			if err != nil {
 				return nil, fmt.Errorf("assign or extend subscription: %w", err)
@@ -709,6 +729,9 @@ func (s *RedeemService) reduceOrCancelSubscription(ctx context.Context, userID, 
 	sub, err = s.subscriptionService.userSubRepo.GetByIDForUpdate(ctx, sub.ID)
 	if err != nil {
 		return fmt.Errorf("lock subscription for reduction: %w", err)
+	}
+	if sub.IsTokenQuota() {
+		return ErrTokenQuotaOperation
 	}
 
 	now := time.Now()

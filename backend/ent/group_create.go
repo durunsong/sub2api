@@ -210,6 +210,20 @@ func (_c *GroupCreate) SetNillableDuplicateOperationID(v *string) *GroupCreate {
 	return _c
 }
 
+// SetTokenQuota sets the "token_quota" field.
+func (_c *GroupCreate) SetTokenQuota(v domain.TokenQuotaConfig) *GroupCreate {
+	_c.mutation.SetTokenQuota(v)
+	return _c
+}
+
+// SetNillableTokenQuota sets the "token_quota" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableTokenQuota(v *domain.TokenQuotaConfig) *GroupCreate {
+	if v != nil {
+		_c.SetTokenQuota(*v)
+	}
+	return _c
+}
+
 // SetPlatform sets the "platform" field.
 func (_c *GroupCreate) SetPlatform(v string) *GroupCreate {
 	_c.mutation.SetPlatform(v)
@@ -1225,6 +1239,10 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.TokenQuota(); !ok {
+		v := group.DefaultTokenQuota
+		_c.mutation.SetTokenQuota(v)
+	}
 	if _, ok := _c.mutation.Platform(); !ok {
 		v := group.DefaultPlatform
 		_c.mutation.SetPlatform(v)
@@ -1463,6 +1481,9 @@ func (_c *GroupCreate) check() error {
 		if err := group.DuplicateOperationIDValidator(v); err != nil {
 			return &ValidationError{Name: "duplicate_operation_id", err: fmt.Errorf(`ent: validator failed for field "Group.duplicate_operation_id": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.TokenQuota(); !ok {
+		return &ValidationError{Name: "token_quota", err: errors.New(`ent: missing required field "Group.token_quota"`)}
 	}
 	if _, ok := _c.mutation.Platform(); !ok {
 		return &ValidationError{Name: "platform", err: errors.New(`ent: missing required field "Group.platform"`)}
@@ -1733,6 +1754,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.DuplicateOperationID(); ok {
 		_spec.SetField(group.FieldDuplicateOperationID, field.TypeString, value)
 		_node.DuplicateOperationID = &value
+	}
+	if value, ok := _c.mutation.TokenQuota(); ok {
+		_spec.SetField(group.FieldTokenQuota, field.TypeJSON, value)
+		_node.TokenQuota = value
 	}
 	if value, ok := _c.mutation.Platform(); ok {
 		_spec.SetField(group.FieldPlatform, field.TypeString, value)
@@ -2307,6 +2332,18 @@ func (u *GroupUpsert) SetStatus(v string) *GroupUpsert {
 // UpdateStatus sets the "status" field to the value that was provided on create.
 func (u *GroupUpsert) UpdateStatus() *GroupUpsert {
 	u.SetExcluded(group.FieldStatus)
+	return u
+}
+
+// SetTokenQuota sets the "token_quota" field.
+func (u *GroupUpsert) SetTokenQuota(v domain.TokenQuotaConfig) *GroupUpsert {
+	u.Set(group.FieldTokenQuota, v)
+	return u
+}
+
+// UpdateTokenQuota sets the "token_quota" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateTokenQuota() *GroupUpsert {
+	u.SetExcluded(group.FieldTokenQuota)
 	return u
 }
 
@@ -3595,6 +3632,20 @@ func (u *GroupUpsertOne) SetStatus(v string) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateStatus() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateStatus()
+	})
+}
+
+// SetTokenQuota sets the "token_quota" field.
+func (u *GroupUpsertOne) SetTokenQuota(v domain.TokenQuotaConfig) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetTokenQuota(v)
+	})
+}
+
+// UpdateTokenQuota sets the "token_quota" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateTokenQuota() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateTokenQuota()
 	})
 }
 
@@ -5223,6 +5274,20 @@ func (u *GroupUpsertBulk) SetStatus(v string) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateStatus() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateStatus()
+	})
+}
+
+// SetTokenQuota sets the "token_quota" field.
+func (u *GroupUpsertBulk) SetTokenQuota(v domain.TokenQuotaConfig) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetTokenQuota(v)
+	})
+}
+
+// UpdateTokenQuota sets the "token_quota" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateTokenQuota() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateTokenQuota()
 	})
 }
 

@@ -31,7 +31,27 @@ func (r *userSubscriptionRepository) Create(ctx context.Context, sub *service.Us
 		return service.ErrSubscriptionNilInput
 	}
 
+	if dbent.TxFromContext(ctx) == nil {
+		tx, err := r.client.Tx(ctx)
+		if err != nil && !errors.Is(err, dbent.ErrTxStarted) {
+			return err
+		}
+		if err == nil {
+			defer tx.Rollback()
+			if err := r.Create(dbent.NewTxContext(ctx, tx), sub); err != nil {
+				return err
+			}
+			return tx.Commit()
+		}
+	}
 	client := clientFromContext(ctx, r.client)
+	lockedGroup, err := client.Group.Query().Where(group.IDEQ(sub.GroupID)).ForShare().Only(ctx)
+	if err != nil {
+		return err
+	}
+	if lockedGroup.TokenQuota.Enabled != sub.TokenQuotaEnabled {
+		return service.ErrTokenQuotaOperation
+	}
 	builder := client.UserSubscription.Create().
 		SetUserID(sub.UserID).
 		SetGroupID(sub.GroupID).
@@ -42,6 +62,7 @@ func (r *userSubscriptionRepository) Create(ctx context.Context, sub *service.Us
 		SetDailyUsageUsd(sub.DailyUsageUSD).
 		SetWeeklyUsageUsd(sub.WeeklyUsageUSD).
 		SetMonthlyUsageUsd(sub.MonthlyUsageUSD).
+		SetTokenQuotaEnabled(sub.TokenQuotaEnabled).
 		SetManualResetCredits(sub.ManualResetCredits).
 		SetNillableAssignedBy(sub.AssignedBy)
 
@@ -126,7 +147,7 @@ func (r *userSubscriptionRepository) GetActiveByUserIDAndGroupID(ctx context.Con
 			usersubscription.UserIDEQ(userID),
 			usersubscription.GroupIDEQ(groupID),
 			usersubscription.StatusEQ(service.SubscriptionStatusActive),
-			usersubscription.ExpiresAtGT(time.Now()),
+			usersubscription.Or(usersubscription.TokenQuotaEnabledEQ(true), usersubscription.ExpiresAtGT(time.Now())),
 		).
 		WithGroup().
 		Only(ctx)
@@ -210,7 +231,7 @@ func (r *userSubscriptionRepository) ListActiveByUserID(ctx context.Context, use
 		Where(
 			usersubscription.UserIDEQ(userID),
 			usersubscription.StatusEQ(service.SubscriptionStatusActive),
-			usersubscription.ExpiresAtGT(time.Now()),
+			usersubscription.Or(usersubscription.TokenQuotaEnabledEQ(true), usersubscription.ExpiresAtGT(time.Now())),
 		).
 		WithGroup().
 		Order(dbent.Desc(usersubscription.FieldCreatedAt)).
@@ -269,7 +290,7 @@ func (r *userSubscriptionRepository) List(ctx context.Context, params pagination
 		// Active: status is active AND not yet expired
 		q = q.Where(
 			usersubscription.StatusEQ(service.SubscriptionStatusActive),
-			usersubscription.ExpiresAtGT(now),
+			usersubscription.Or(usersubscription.TokenQuotaEnabledEQ(true), usersubscription.ExpiresAtGT(now)),
 		)
 		if status == service.SubscriptionFilterActiveAvailable {
 			q = q.Where(activeSubscriptionWithQuotaRemaining(now))
@@ -281,6 +302,7 @@ func (r *userSubscriptionRepository) List(ctx context.Context, params pagination
 				usersubscription.StatusEQ(service.SubscriptionStatusExpired),
 				usersubscription.And(
 					usersubscription.StatusEQ(service.SubscriptionStatusActive),
+					usersubscription.TokenQuotaEnabledEQ(false),
 					usersubscription.ExpiresAtLTE(now),
 				),
 			),
@@ -371,7 +393,10 @@ func activeSubscriptionWithQuotaRemaining(now time.Time) predicate.UserSubscript
 					nil, // 周期额度在到期前不会自动重新发放。
 				),
 			))
-		subscription.Where(entsql.Exists(matchingGroup))
+		subscription.Where(entsql.Or(
+			entsql.And(entsql.EQ(subscription.C(usersubscription.FieldTokenQuotaEnabled), true), entsql.ColumnsLT(subscription.C(usersubscription.FieldTokenQuotaUsed), subscription.C(usersubscription.FieldTokenQuotaTotal))),
+			entsql.And(entsql.EQ(subscription.C(usersubscription.FieldTokenQuotaEnabled), false), entsql.Exists(matchingGroup)),
+		))
 	})
 }
 
@@ -501,7 +526,7 @@ func (r *userSubscriptionRepository) GrantResetCard(ctx context.Context, subscri
 const lockResetCardSubscriptionSQL = `
 	SELECT id
 	FROM user_subscriptions
-	WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL AND status IN ('active', 'expired')
+	WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL AND NOT token_quota_enabled AND status IN ('active', 'expired')
 	FOR UPDATE`
 
 func (r *userSubscriptionRepository) LockResetCardSubscription(ctx context.Context, subscriptionID, userID int64) error {
@@ -851,6 +876,7 @@ func (r *userSubscriptionRepository) BatchUpdateExpiredStatus(ctx context.Contex
 	n, err := client.UserSubscription.Update().
 		Where(
 			usersubscription.StatusEQ(service.SubscriptionStatusActive),
+			usersubscription.TokenQuotaEnabledEQ(false),
 			usersubscription.ExpiresAtLTE(time.Now()),
 		).
 		SetStatus(service.SubscriptionStatusExpired).
@@ -865,6 +891,7 @@ func (r *userSubscriptionRepository) ListExpired(ctx context.Context) ([]service
 	subs, err := client.UserSubscription.Query().
 		Where(
 			usersubscription.StatusEQ(service.SubscriptionStatusActive),
+			usersubscription.TokenQuotaEnabledEQ(false),
 			usersubscription.ExpiresAtLTE(time.Now()),
 		).
 		All(ctx)
@@ -886,7 +913,7 @@ func (r *userSubscriptionRepository) CountActiveByGroupID(ctx context.Context, g
 		Where(
 			usersubscription.GroupIDEQ(groupID),
 			usersubscription.StatusEQ(service.SubscriptionStatusActive),
-			usersubscription.ExpiresAtGT(time.Now()),
+			usersubscription.Or(usersubscription.TokenQuotaEnabledEQ(true), usersubscription.ExpiresAtGT(time.Now())),
 		).
 		Count(ctx)
 	return int64(count), err
@@ -1000,6 +1027,9 @@ func userSubscriptionEntityToServiceWithStatusMapping(m *dbent.UserSubscription,
 		DailyUsageTokens:   m.DailyUsageTokens,
 		WeeklyUsageTokens:  m.WeeklyUsageTokens,
 		MonthlyUsageTokens: m.MonthlyUsageTokens,
+		TokenQuotaEnabled:  m.TokenQuotaEnabled,
+		TokenQuotaTotal:    m.TokenQuotaTotal,
+		TokenQuotaUsed:     m.TokenQuotaUsed,
 		ManualResetCredits: m.ManualResetCredits,
 		AssignedBy:         m.AssignedBy,
 		AssignedAt:         m.AssignedAt,

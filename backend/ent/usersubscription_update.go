@@ -250,6 +250,62 @@ func (_u *UserSubscriptionUpdate) AddMonthlyUsageUsd(v float64) *UserSubscriptio
 	return _u
 }
 
+// SetTokenQuotaEnabled sets the "token_quota_enabled" field.
+func (_u *UserSubscriptionUpdate) SetTokenQuotaEnabled(v bool) *UserSubscriptionUpdate {
+	_u.mutation.SetTokenQuotaEnabled(v)
+	return _u
+}
+
+// SetNillableTokenQuotaEnabled sets the "token_quota_enabled" field if the given value is not nil.
+func (_u *UserSubscriptionUpdate) SetNillableTokenQuotaEnabled(v *bool) *UserSubscriptionUpdate {
+	if v != nil {
+		_u.SetTokenQuotaEnabled(*v)
+	}
+	return _u
+}
+
+// SetTokenQuotaTotal sets the "token_quota_total" field.
+func (_u *UserSubscriptionUpdate) SetTokenQuotaTotal(v float64) *UserSubscriptionUpdate {
+	_u.mutation.ResetTokenQuotaTotal()
+	_u.mutation.SetTokenQuotaTotal(v)
+	return _u
+}
+
+// SetNillableTokenQuotaTotal sets the "token_quota_total" field if the given value is not nil.
+func (_u *UserSubscriptionUpdate) SetNillableTokenQuotaTotal(v *float64) *UserSubscriptionUpdate {
+	if v != nil {
+		_u.SetTokenQuotaTotal(*v)
+	}
+	return _u
+}
+
+// AddTokenQuotaTotal adds value to the "token_quota_total" field.
+func (_u *UserSubscriptionUpdate) AddTokenQuotaTotal(v float64) *UserSubscriptionUpdate {
+	_u.mutation.AddTokenQuotaTotal(v)
+	return _u
+}
+
+// SetTokenQuotaUsed sets the "token_quota_used" field.
+func (_u *UserSubscriptionUpdate) SetTokenQuotaUsed(v float64) *UserSubscriptionUpdate {
+	_u.mutation.ResetTokenQuotaUsed()
+	_u.mutation.SetTokenQuotaUsed(v)
+	return _u
+}
+
+// SetNillableTokenQuotaUsed sets the "token_quota_used" field if the given value is not nil.
+func (_u *UserSubscriptionUpdate) SetNillableTokenQuotaUsed(v *float64) *UserSubscriptionUpdate {
+	if v != nil {
+		_u.SetTokenQuotaUsed(*v)
+	}
+	return _u
+}
+
+// AddTokenQuotaUsed adds value to the "token_quota_used" field.
+func (_u *UserSubscriptionUpdate) AddTokenQuotaUsed(v float64) *UserSubscriptionUpdate {
+	_u.mutation.AddTokenQuotaUsed(v)
+	return _u
+}
+
 // SetDailyUsageTokens sets the "daily_usage_tokens" field.
 func (_u *UserSubscriptionUpdate) SetDailyUsageTokens(v int64) *UserSubscriptionUpdate {
 	_u.mutation.ResetDailyUsageTokens()
@@ -604,6 +660,21 @@ func (_u *UserSubscriptionUpdate) sqlSave(ctx context.Context) (_node int, err e
 	}
 	if value, ok := _u.mutation.AddedMonthlyUsageUsd(); ok {
 		_spec.AddField(usersubscription.FieldMonthlyUsageUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.TokenQuotaEnabled(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.TokenQuotaTotal(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaTotal, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedTokenQuotaTotal(); ok {
+		_spec.AddField(usersubscription.FieldTokenQuotaTotal, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.TokenQuotaUsed(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaUsed, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedTokenQuotaUsed(); ok {
+		_spec.AddField(usersubscription.FieldTokenQuotaUsed, field.TypeFloat64, value)
 	}
 	if value, ok := _u.mutation.DailyUsageTokens(); ok {
 		_spec.SetField(usersubscription.FieldDailyUsageTokens, field.TypeInt64, value)
@@ -1009,6 +1080,62 @@ func (_u *UserSubscriptionUpdateOne) AddMonthlyUsageUsd(v float64) *UserSubscrip
 	return _u
 }
 
+// SetTokenQuotaEnabled sets the "token_quota_enabled" field.
+func (_u *UserSubscriptionUpdateOne) SetTokenQuotaEnabled(v bool) *UserSubscriptionUpdateOne {
+	_u.mutation.SetTokenQuotaEnabled(v)
+	return _u
+}
+
+// SetNillableTokenQuotaEnabled sets the "token_quota_enabled" field if the given value is not nil.
+func (_u *UserSubscriptionUpdateOne) SetNillableTokenQuotaEnabled(v *bool) *UserSubscriptionUpdateOne {
+	if v != nil {
+		_u.SetTokenQuotaEnabled(*v)
+	}
+	return _u
+}
+
+// SetTokenQuotaTotal sets the "token_quota_total" field.
+func (_u *UserSubscriptionUpdateOne) SetTokenQuotaTotal(v float64) *UserSubscriptionUpdateOne {
+	_u.mutation.ResetTokenQuotaTotal()
+	_u.mutation.SetTokenQuotaTotal(v)
+	return _u
+}
+
+// SetNillableTokenQuotaTotal sets the "token_quota_total" field if the given value is not nil.
+func (_u *UserSubscriptionUpdateOne) SetNillableTokenQuotaTotal(v *float64) *UserSubscriptionUpdateOne {
+	if v != nil {
+		_u.SetTokenQuotaTotal(*v)
+	}
+	return _u
+}
+
+// AddTokenQuotaTotal adds value to the "token_quota_total" field.
+func (_u *UserSubscriptionUpdateOne) AddTokenQuotaTotal(v float64) *UserSubscriptionUpdateOne {
+	_u.mutation.AddTokenQuotaTotal(v)
+	return _u
+}
+
+// SetTokenQuotaUsed sets the "token_quota_used" field.
+func (_u *UserSubscriptionUpdateOne) SetTokenQuotaUsed(v float64) *UserSubscriptionUpdateOne {
+	_u.mutation.ResetTokenQuotaUsed()
+	_u.mutation.SetTokenQuotaUsed(v)
+	return _u
+}
+
+// SetNillableTokenQuotaUsed sets the "token_quota_used" field if the given value is not nil.
+func (_u *UserSubscriptionUpdateOne) SetNillableTokenQuotaUsed(v *float64) *UserSubscriptionUpdateOne {
+	if v != nil {
+		_u.SetTokenQuotaUsed(*v)
+	}
+	return _u
+}
+
+// AddTokenQuotaUsed adds value to the "token_quota_used" field.
+func (_u *UserSubscriptionUpdateOne) AddTokenQuotaUsed(v float64) *UserSubscriptionUpdateOne {
+	_u.mutation.AddTokenQuotaUsed(v)
+	return _u
+}
+
 // SetDailyUsageTokens sets the "daily_usage_tokens" field.
 func (_u *UserSubscriptionUpdateOne) SetDailyUsageTokens(v int64) *UserSubscriptionUpdateOne {
 	_u.mutation.ResetDailyUsageTokens()
@@ -1393,6 +1520,21 @@ func (_u *UserSubscriptionUpdateOne) sqlSave(ctx context.Context) (_node *UserSu
 	}
 	if value, ok := _u.mutation.AddedMonthlyUsageUsd(); ok {
 		_spec.AddField(usersubscription.FieldMonthlyUsageUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.TokenQuotaEnabled(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.TokenQuotaTotal(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaTotal, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedTokenQuotaTotal(); ok {
+		_spec.AddField(usersubscription.FieldTokenQuotaTotal, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.TokenQuotaUsed(); ok {
+		_spec.SetField(usersubscription.FieldTokenQuotaUsed, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedTokenQuotaUsed(); ok {
+		_spec.AddField(usersubscription.FieldTokenQuotaUsed, field.TypeFloat64, value)
 	}
 	if value, ok := _u.mutation.DailyUsageTokens(); ok {
 		_spec.SetField(usersubscription.FieldDailyUsageTokens, field.TypeInt64, value)

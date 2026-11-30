@@ -307,6 +307,23 @@ async function mountSubscriptionList(plans: SubscriptionPlan[]) {
 }
 
 describe('PaymentView subscription filters', () => {
+  it('separates permanent token plans from duration filters and shows permanent purchase confirmation', async () => {
+    const basePlan = checkoutInfoWithPlansFixture().data.plans[0]
+    const tokenPlan: SubscriptionPlan = { ...basePlan, id: 2, name: 'Permanent pack', token_quota: { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } } }
+    const wrapper = await mountSubscriptionList([{ ...basePlan, name: 'Monthly plan' }, tokenPlan])
+    await wrapper.findAll('button').find(button => button.text() === '1月卡')!.trigger('click')
+    expect(wrapper.text()).toContain('Monthly plan')
+    expect(wrapper.text()).not.toContain('Permanent pack')
+    await wrapper.findAll('button').find(button => button.text() === 'tokenQuota.permanent')!.trigger('click')
+    expect(wrapper.text()).toContain('Permanent pack')
+    expect(wrapper.text()).not.toContain('Monthly plan')
+    wrapper.getComponent(SubscriptionPlanCard).vm.$emit('select', tokenPlan)
+    await flushPromises()
+    expect(wrapper.text()).toContain('tokenQuota.permanent')
+    expect(wrapper.text()).not.toContain('payment.planCard.unlimited')
+    wrapper.unmount()
+  })
+
   it('shows custom labels and switches between platform and duration filters', async () => {
     const basePlan = checkoutInfoWithPlansFixture().data.plans[0]
     const plans: SubscriptionPlan[] = [

@@ -49,7 +49,7 @@
                 {{ subscription.group?.name || `Group #${subscription.group_id}` }}
               </span>
               <span
-                v-if="subscription.expires_at"
+                v-if="!isTokenSubscription(subscription) && subscription.expires_at"
                 class="text-xs"
                 :class="getDaysRemainingClass(subscription.expires_at)"
               >
@@ -58,7 +58,8 @@
             </div>
 
             <!-- Progress bars or Unlimited badge -->
-            <div class="space-y-1.5">
+            <TokenQuotaSummary v-if="isTokenSubscription(subscription)" :config="subscription.group?.token_quota" :subscription="subscription" />
+            <div v-else class="space-y-1.5">
               <!-- Unlimited subscription badge -->
               <div
                 v-if="isUnlimited(subscription)"
@@ -178,6 +179,8 @@
 </template>
 
 <script setup lang="ts">
+import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
+import { isTokenSubscription } from '@/utils/tokenQuota'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
@@ -209,6 +212,7 @@ const displaySubscriptions = computed(() => {
 })
 
 function getMaxUsagePercentage(sub: UserSubscription): number {
+  if (isTokenSubscription(sub)) return sub.token_quota_total ? (sub.token_quota_used ?? 0) / sub.token_quota_total * 100 : 100
   const percentages: number[] = []
   if (sub.group?.daily_limit_usd) {
     percentages.push(((sub.daily_usage_usd || 0) / sub.group.daily_limit_usd) * 100)
@@ -223,6 +227,7 @@ function getMaxUsagePercentage(sub: UserSubscription): number {
 }
 
 function isUnlimited(sub: UserSubscription): boolean {
+  if (isTokenSubscription(sub)) return false
   return (
     !sub.group?.daily_limit_usd &&
     !sub.group?.weekly_limit_usd &&

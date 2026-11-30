@@ -12,6 +12,7 @@ import (
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
 	"github.com/Wei-Shaw/sub2api/internal/payment/provider"
@@ -181,6 +182,19 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 		return nil, err
 	}
 	providerSnapshot := buildPaymentOrderProviderSnapshot(sel, req)
+	if plan != nil {
+		quotaGroup, err := tx.Group.Query().Where(group.IDEQ(plan.GroupID)).ForShare().Only(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("load subscription quota snapshot: %w", err)
+		}
+		if quotaGroup.TokenQuota.Enabled {
+			if providerSnapshot == nil {
+				providerSnapshot = make(map[string]any)
+			}
+			providerSnapshot["subscription_token_quota_total"] = quotaGroup.TokenQuota.TotalTokens
+		}
+	}
+
 	selectedInstanceID := ""
 	selectedProviderKey := ""
 	if sel != nil {

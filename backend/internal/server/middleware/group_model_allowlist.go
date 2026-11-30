@@ -35,7 +35,12 @@ func GroupModelAllowlist() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		allowlist := apiKey.Group.ModelAllowlist
+		allowlist := apiKey.Group.EffectiveModelAllowlist()
+		if apiKey.Group.TokenQuota.Enabled && (apiKey.Group.FallbackGroupID != nil || apiKey.Group.FallbackGroupIDOnInvalidRequest != nil) {
+			groupModelAllowlistErrorWriter(c)(c, http.StatusForbidden, "Token subscriptions cannot fall back to wallet groups")
+			c.Abort()
+			return
+		}
 		if c.Request == nil {
 			c.Next()
 			return
@@ -44,6 +49,26 @@ func GroupModelAllowlist() gin.HandlerFunc {
 		if isResponsesWebSocketRoute(c) {
 			// Responses WS 长连接由 ResponsesWebSocket 校验首帧与每个 response.create。
 			c.Next()
+			return
+		}
+		if apiKey.Group.TokenQuota.Enabled && c.Request.Method != http.MethodGet {
+			body, err := httputil.ReadRequestBodyWithPrealloc(c.Request)
+			if err != nil {
+				if !RejectRequestBodyReadError(c, "middleware.group_model_allowlist", err) {
+					AbortWithRequestBodyReadFailure(c, "middleware.group_model_allowlist", err)
+				}
+				return
+			}
+			requestmodel.ResetRequestBody(c.Request, body)
+			if !service.TokenQuotaTextRequestSupported(c.Request.URL.Path, body) {
+				groupModelAllowlistErrorWriter(c)(c, http.StatusForbidden, "Token subscriptions support text token requests only")
+				c.Abort()
+				return
+			}
+		}
+		if apiKey.Group.TokenQuota.Enabled && c.Request.Method == http.MethodGet && (strings.HasSuffix(c.Request.URL.Path, "/realtime") || strings.HasSuffix(c.Request.URL.Path, "/live")) {
+			groupModelAllowlistErrorWriter(c)(c, http.StatusForbidden, "Token subscriptions support text token requests only")
+			c.Abort()
 			return
 		}
 		// models 收集该请求全部可被下游解析器绑定到的模型值（路径参数/查询参数
@@ -70,13 +95,25 @@ func GroupModelAllowlist() gin.HandlerFunc {
 		}
 
 		blocked := ""
+		if apiKey.Group.TokenQuota.Enabled && len(models) == 0 && c.Request.Method == http.MethodPost {
+			blocked = "(missing model)"
+		}
 		for _, candidate := range models {
-			if !allowlist.Allows(candidate) {
+			if !allowlist.Allows(candidate) || (apiKey.Group.TokenQuota.Enabled && strings.TrimSpace(candidate) != strings.TrimSpace(models[0])) {
 				blocked = candidate
 				break
 			}
 		}
 		if blocked == "" {
+			if apiKey.Group.TokenQuota.Enabled && len(models) > 0 {
+				ctx, err := service.WithTokenQuotaModel(c.Request.Context(), apiKey.Group, models[0])
+				if err != nil {
+					groupModelAllowlistErrorWriter(c)(c, http.StatusNotFound, err.Error())
+					c.Abort()
+					return
+				}
+				c.Request = c.Request.WithContext(ctx)
+			}
 			c.Next()
 			return
 		}

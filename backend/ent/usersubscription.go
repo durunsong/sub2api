@@ -47,6 +47,12 @@ type UserSubscription struct {
 	WeeklyUsageUsd float64 `json:"weekly_usage_usd,omitempty"`
 	// MonthlyUsageUsd holds the value of the "monthly_usage_usd" field.
 	MonthlyUsageUsd float64 `json:"monthly_usage_usd,omitempty"`
+	// TokenQuotaEnabled holds the value of the "token_quota_enabled" field.
+	TokenQuotaEnabled bool `json:"token_quota_enabled,omitempty"`
+	// TokenQuotaTotal holds the value of the "token_quota_total" field.
+	TokenQuotaTotal float64 `json:"token_quota_total,omitempty"`
+	// TokenQuotaUsed holds the value of the "token_quota_used" field.
+	TokenQuotaUsed float64 `json:"token_quota_used,omitempty"`
 	// DailyUsageTokens holds the value of the "daily_usage_tokens" field.
 	DailyUsageTokens int64 `json:"daily_usage_tokens,omitempty"`
 	// WeeklyUsageTokens holds the value of the "weekly_usage_tokens" field.
@@ -129,7 +135,9 @@ func (*UserSubscription) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case usersubscription.FieldDailyUsageUsd, usersubscription.FieldWeeklyUsageUsd, usersubscription.FieldMonthlyUsageUsd:
+		case usersubscription.FieldTokenQuotaEnabled:
+			values[i] = new(sql.NullBool)
+		case usersubscription.FieldDailyUsageUsd, usersubscription.FieldWeeklyUsageUsd, usersubscription.FieldMonthlyUsageUsd, usersubscription.FieldTokenQuotaTotal, usersubscription.FieldTokenQuotaUsed:
 			values[i] = new(sql.NullFloat64)
 		case usersubscription.FieldID, usersubscription.FieldUserID, usersubscription.FieldGroupID, usersubscription.FieldDailyUsageTokens, usersubscription.FieldWeeklyUsageTokens, usersubscription.FieldMonthlyUsageTokens, usersubscription.FieldManualResetCredits, usersubscription.FieldAssignedBy:
 			values[i] = new(sql.NullInt64)
@@ -245,6 +253,24 @@ func (_m *UserSubscription) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field monthly_usage_usd", values[i])
 			} else if value.Valid {
 				_m.MonthlyUsageUsd = value.Float64
+			}
+		case usersubscription.FieldTokenQuotaEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field token_quota_enabled", values[i])
+			} else if value.Valid {
+				_m.TokenQuotaEnabled = value.Bool
+			}
+		case usersubscription.FieldTokenQuotaTotal:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field token_quota_total", values[i])
+			} else if value.Valid {
+				_m.TokenQuotaTotal = value.Float64
+			}
+		case usersubscription.FieldTokenQuotaUsed:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field token_quota_used", values[i])
+			} else if value.Valid {
+				_m.TokenQuotaUsed = value.Float64
 			}
 		case usersubscription.FieldDailyUsageTokens:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -395,6 +421,15 @@ func (_m *UserSubscription) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("monthly_usage_usd=")
 	builder.WriteString(fmt.Sprintf("%v", _m.MonthlyUsageUsd))
+	builder.WriteString(", ")
+	builder.WriteString("token_quota_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.TokenQuotaEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("token_quota_total=")
+	builder.WriteString(fmt.Sprintf("%v", _m.TokenQuotaTotal))
+	builder.WriteString(", ")
+	builder.WriteString("token_quota_used=")
+	builder.WriteString(fmt.Sprintf("%v", _m.TokenQuotaUsed))
 	builder.WriteString(", ")
 	builder.WriteString("daily_usage_tokens=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DailyUsageTokens))

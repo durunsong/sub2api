@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"strings"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -30,6 +31,9 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 	cmd.Normalize()
 	if cmd.RequestID == "" {
 		return nil, service.ErrUsageBillingRequestIDRequired
+	}
+	if cmd.SubscriptionTokens < 0 || math.IsNaN(cmd.SubscriptionTokens) || math.IsInf(cmd.SubscriptionTokens, 0) {
+		return nil, errors.New("invalid subscription token debit")
 	}
 
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -178,8 +182,8 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 	}
 	// Increment when there is USD cost and/or raw tokens. Free-multiplier
 	// subscriptions (ActualCost == 0) still need token counters updated.
-	if cmd.SubscriptionID != nil && (cmd.SubscriptionCost > 0 || tokens > 0) {
-		if err := incrementUsageBillingSubscription(ctx, tx, *cmd.SubscriptionID, cmd.SubscriptionCost, tokens); err != nil {
+	if cmd.SubscriptionID != nil && (cmd.SubscriptionCost > 0 || tokens > 0 || cmd.SubscriptionTokens > 0) {
+		if err := incrementUsageBillingSubscription(ctx, tx, *cmd.SubscriptionID, cmd.SubscriptionCost, tokens, cmd.SubscriptionTokens); err != nil {
 			return err
 		}
 	}
@@ -224,7 +228,7 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 	return nil
 }
 
-func incrementUsageBillingSubscription(ctx context.Context, tx *sql.Tx, subscriptionID int64, costUSD float64, tokens int64) error {
+func incrementUsageBillingSubscription(ctx context.Context, tx *sql.Tx, subscriptionID int64, costUSD float64, tokens int64, baselineTokens ...float64) error {
 	const updateSQL = `
 		UPDATE user_subscriptions us
 		SET
@@ -241,7 +245,14 @@ func incrementUsageBillingSubscription(ctx context.Context, tx *sql.Tx, subscrip
 			AND us.group_id = g.id
 			AND g.deleted_at IS NULL
 	`
-	res, err := tx.ExecContext(ctx, updateSQL, costUSD, tokens, subscriptionID)
+	query := updateSQL
+	args := []any{costUSD, tokens, subscriptionID}
+	if len(baselineTokens) > 0 && baselineTokens[0] > 0 {
+		// Admitted requests retain complete raw usage, but never create token debt.
+		query = strings.Replace(query, "updated_at = NOW()", "token_quota_used = LEAST(us.token_quota_total, us.token_quota_used + $4), updated_at = NOW()", 1)
+		args = append(args, baselineTokens[0])
+	}
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

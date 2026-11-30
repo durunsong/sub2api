@@ -125,6 +125,21 @@ func MonthlyUsageUsd(v float64) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldEQ(FieldMonthlyUsageUsd, v))
 }
 
+// TokenQuotaEnabled applies equality check predicate on the "token_quota_enabled" field. It's identical to TokenQuotaEnabledEQ.
+func TokenQuotaEnabled(v bool) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldTokenQuotaEnabled, v))
+}
+
+// TokenQuotaTotal applies equality check predicate on the "token_quota_total" field. It's identical to TokenQuotaTotalEQ.
+func TokenQuotaTotal(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldTokenQuotaTotal, v))
+}
+
+// TokenQuotaUsed applies equality check predicate on the "token_quota_used" field. It's identical to TokenQuotaUsedEQ.
+func TokenQuotaUsed(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldTokenQuotaUsed, v))
+}
+
 // DailyUsageTokens applies equality check predicate on the "daily_usage_tokens" field. It's identical to DailyUsageTokensEQ.
 func DailyUsageTokens(v int64) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldEQ(FieldDailyUsageTokens, v))
@@ -743,6 +758,96 @@ func MonthlyUsageUsdLT(v float64) predicate.UserSubscription {
 // MonthlyUsageUsdLTE applies the LTE predicate on the "monthly_usage_usd" field.
 func MonthlyUsageUsdLTE(v float64) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldLTE(FieldMonthlyUsageUsd, v))
+}
+
+// TokenQuotaEnabledEQ applies the EQ predicate on the "token_quota_enabled" field.
+func TokenQuotaEnabledEQ(v bool) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldTokenQuotaEnabled, v))
+}
+
+// TokenQuotaEnabledNEQ applies the NEQ predicate on the "token_quota_enabled" field.
+func TokenQuotaEnabledNEQ(v bool) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNEQ(FieldTokenQuotaEnabled, v))
+}
+
+// TokenQuotaTotalEQ applies the EQ predicate on the "token_quota_total" field.
+func TokenQuotaTotalEQ(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldTokenQuotaTotal, v))
+}
+
+// TokenQuotaTotalNEQ applies the NEQ predicate on the "token_quota_total" field.
+func TokenQuotaTotalNEQ(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNEQ(FieldTokenQuotaTotal, v))
+}
+
+// TokenQuotaTotalIn applies the In predicate on the "token_quota_total" field.
+func TokenQuotaTotalIn(vs ...float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldIn(FieldTokenQuotaTotal, vs...))
+}
+
+// TokenQuotaTotalNotIn applies the NotIn predicate on the "token_quota_total" field.
+func TokenQuotaTotalNotIn(vs ...float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNotIn(FieldTokenQuotaTotal, vs...))
+}
+
+// TokenQuotaTotalGT applies the GT predicate on the "token_quota_total" field.
+func TokenQuotaTotalGT(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldGT(FieldTokenQuotaTotal, v))
+}
+
+// TokenQuotaTotalGTE applies the GTE predicate on the "token_quota_total" field.
+func TokenQuotaTotalGTE(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldGTE(FieldTokenQuotaTotal, v))
+}
+
+// TokenQuotaTotalLT applies the LT predicate on the "token_quota_total" field.
+func TokenQuotaTotalLT(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldLT(FieldTokenQuotaTotal, v))
+}
+
+// TokenQuotaTotalLTE applies the LTE predicate on the "token_quota_total" field.
+func TokenQuotaTotalLTE(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldLTE(FieldTokenQuotaTotal, v))
+}
+
+// TokenQuotaUsedEQ applies the EQ predicate on the "token_quota_used" field.
+func TokenQuotaUsedEQ(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldTokenQuotaUsed, v))
+}
+
+// TokenQuotaUsedNEQ applies the NEQ predicate on the "token_quota_used" field.
+func TokenQuotaUsedNEQ(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNEQ(FieldTokenQuotaUsed, v))
+}
+
+// TokenQuotaUsedIn applies the In predicate on the "token_quota_used" field.
+func TokenQuotaUsedIn(vs ...float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldIn(FieldTokenQuotaUsed, vs...))
+}
+
+// TokenQuotaUsedNotIn applies the NotIn predicate on the "token_quota_used" field.
+func TokenQuotaUsedNotIn(vs ...float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNotIn(FieldTokenQuotaUsed, vs...))
+}
+
+// TokenQuotaUsedGT applies the GT predicate on the "token_quota_used" field.
+func TokenQuotaUsedGT(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldGT(FieldTokenQuotaUsed, v))
+}
+
+// TokenQuotaUsedGTE applies the GTE predicate on the "token_quota_used" field.
+func TokenQuotaUsedGTE(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldGTE(FieldTokenQuotaUsed, v))
+}
+
+// TokenQuotaUsedLT applies the LT predicate on the "token_quota_used" field.
+func TokenQuotaUsedLT(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldLT(FieldTokenQuotaUsed, v))
+}
+
+// TokenQuotaUsedLTE applies the LTE predicate on the "token_quota_used" field.
+func TokenQuotaUsedLTE(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldLTE(FieldTokenQuotaUsed, v))
 }
 
 // DailyUsageTokensEQ applies the EQ predicate on the "daily_usage_tokens" field.

@@ -77,12 +77,12 @@ func TestCreateAndRedeem_SubscriptionRequiresGroupID(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, code)
 }
 
-func TestCreateAndRedeem_SubscriptionRequiresNonZeroValidityDays(t *testing.T) {
+func TestCreateAndRedeem_SubscriptionValidityDependsOnGroupMode(t *testing.T) {
 	groupID := int64(5)
 	h := newCreateAndRedeemHandler()
 
-	// zero should be rejected
-	t.Run("zero", func(t *testing.T) {
+	// Permanent token subscriptions use zero days; the repository validates the group mode.
+	t.Run("zero_reaches_group_validation", func(t *testing.T) {
 		code := postCreateAndRedeemValidation(t, h, map[string]any{
 			"code":          "test-sub-bad-days-zero",
 			"type":          "subscription",
@@ -92,7 +92,7 @@ func TestCreateAndRedeem_SubscriptionRequiresNonZeroValidityDays(t *testing.T) {
 			"validity_days": 0,
 		})
 
-		assert.Equal(t, http.StatusBadRequest, code)
+		assert.NotEqual(t, http.StatusBadRequest, code)
 	})
 
 	// negative should pass validation (used for refund/reduction)

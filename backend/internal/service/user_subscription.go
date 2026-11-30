@@ -1,6 +1,7 @@
 package service
 
 import (
+	"math"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -60,6 +61,10 @@ type UserSubscription struct {
 	WeeklyUsageUSD  float64
 	MonthlyUsageUSD float64
 
+	TokenQuotaEnabled bool
+	TokenQuotaTotal   float64
+	TokenQuotaUsed    float64
+
 	DailyUsageTokens   int64
 	WeeklyUsageTokens  int64
 	MonthlyUsageTokens int64
@@ -81,12 +86,17 @@ type UserSubscription struct {
 	AssignedByUser *User
 }
 
+func (s *UserSubscription) IsTokenQuota() bool { return s != nil && s.TokenQuotaEnabled }
+func (s *UserSubscription) TokenQuotaRemaining() float64 {
+	return math.Max(0, s.TokenQuotaTotal-s.TokenQuotaUsed)
+}
+
 func (s *UserSubscription) IsActive() bool {
-	return s.Status == SubscriptionStatusActive && time.Now().Before(s.ExpiresAt)
+	return s.Status == SubscriptionStatusActive && (s.IsTokenQuota() || time.Now().Before(s.ExpiresAt))
 }
 
 func (s *UserSubscription) IsExpired() bool {
-	return time.Now().After(s.ExpiresAt)
+	return !s.IsTokenQuota() && time.Now().After(s.ExpiresAt)
 }
 
 func (s *UserSubscription) DaysRemaining() int {
@@ -131,6 +141,9 @@ func (s *UserSubscription) NeedsWeeklyReset() bool {
 }
 
 func (s *UserSubscription) NeedsWeeklyResetAt(now time.Time) bool {
+	if s.IsTokenQuota() {
+		return false
+	}
 	if s.WeeklyWindowStart == nil {
 		return false
 	}
@@ -142,6 +155,9 @@ func (s *UserSubscription) NeedsMonthlyReset() bool {
 }
 
 func (s *UserSubscription) NeedsMonthlyResetAt(now time.Time) bool {
+	if s.IsTokenQuota() {
+		return false
+	}
 	if s.MonthlyWindowStart == nil {
 		return false
 	}
@@ -158,6 +174,9 @@ func (s *UserSubscription) canAutomaticallyResetDailyAt(now time.Time) bool {
 // 的窗口起点落在更早的日历日，就允许推进到今天 0 点。手动重置、激活等写入的任何
 // 非 0 点锚点都会在下一个 0 点被拉回日历日边界，不会永久漂移刷新时刻。
 func (s *UserSubscription) automaticDailyWindowStartAt(now time.Time) (time.Time, bool) {
+	if s.IsTokenQuota() {
+		return time.Time{}, false
+	}
 	if s.DailyWindowStart == nil {
 		return time.Time{}, false
 	}
@@ -195,6 +214,9 @@ func (s *UserSubscription) windowResetAnchor(previous time.Time) time.Time {
 // 窗口从锚点按整数个 period 步进，且不越过订阅到期时间，避免最后一个不完整
 // 周期重复发放额度（issue #5051）。日窗口不走此函数，见 automaticDailyWindowStartAt。
 func (s *UserSubscription) automaticWindowStartAt(previous *time.Time, period time.Duration, now time.Time) (time.Time, bool) {
+	if s.IsTokenQuota() {
+		return time.Time{}, false
+	}
 	if previous == nil {
 		return time.Time{}, false
 	}
@@ -214,6 +236,9 @@ func (s *UserSubscription) automaticWindowStartAt(previous *time.Time, period ti
 }
 
 func (s *UserSubscription) DailyResetTime() *time.Time {
+	if s.IsTokenQuota() {
+		return nil
+	}
 	if s.DailyWindowStart == nil {
 		return nil
 	}
@@ -227,6 +252,9 @@ func (s *UserSubscription) DailyResetTime() *time.Time {
 }
 
 func (s *UserSubscription) WeeklyResetTime() *time.Time {
+	if s.IsTokenQuota() {
+		return nil
+	}
 	if s.WeeklyWindowStart == nil {
 		return nil
 	}
@@ -235,6 +263,9 @@ func (s *UserSubscription) WeeklyResetTime() *time.Time {
 }
 
 func (s *UserSubscription) MonthlyResetTime() *time.Time {
+	if s.IsTokenQuota() {
+		return nil
+	}
 	if s.MonthlyWindowStart == nil || s.ExpiresAt.IsZero() {
 		return nil
 	}

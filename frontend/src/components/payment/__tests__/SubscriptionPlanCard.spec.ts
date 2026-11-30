@@ -61,6 +61,16 @@ const mountPlanCard = (groupPlatform: string, overrides: Partial<SubscriptionPla
   });
 
 describe("SubscriptionPlanCard", () => {
+  it('shows token packs as permanent quota with additive repurchases', () => {
+    const wrapper = mountPlanCard('gemini', { token_quota: { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } } })
+    expect(wrapper.text()).toContain('tokenQuota.permanent')
+    expect(wrapper.text()).toContain('100,000,000')
+    expect(wrapper.text()).toContain('400,000,000')
+    expect(wrapper.text()).toContain('tokenQuota.repurchaseHint')
+    expect(wrapper.text()).not.toContain('Unlimited')
+    expect(wrapper.text()).not.toContain('30天')
+  })
+
   it("shows Claude Max for Anthropic plans", () => {
     const text = mountPlanCard("anthropic").text();
 

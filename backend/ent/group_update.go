@@ -215,6 +215,20 @@ func (_u *GroupUpdate) SetNillableStatus(v *string) *GroupUpdate {
 	return _u
 }
 
+// SetTokenQuota sets the "token_quota" field.
+func (_u *GroupUpdate) SetTokenQuota(v domain.TokenQuotaConfig) *GroupUpdate {
+	_u.mutation.SetTokenQuota(v)
+	return _u
+}
+
+// SetNillableTokenQuota sets the "token_quota" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableTokenQuota(v *domain.TokenQuotaConfig) *GroupUpdate {
+	if v != nil {
+		_u.SetTokenQuota(*v)
+	}
+	return _u
+}
+
 // SetPlatform sets the "platform" field.
 func (_u *GroupUpdate) SetPlatform(v string) *GroupUpdate {
 	_u.mutation.SetPlatform(v)
@@ -1798,6 +1812,9 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.DuplicateOperationIDCleared() {
 		_spec.ClearField(group.FieldDuplicateOperationID, field.TypeString)
 	}
+	if value, ok := _u.mutation.TokenQuota(); ok {
+		_spec.SetField(group.FieldTokenQuota, field.TypeJSON, value)
+	}
 	if value, ok := _u.mutation.Platform(); ok {
 		_spec.SetField(group.FieldPlatform, field.TypeString, value)
 	}
@@ -2634,6 +2651,20 @@ func (_u *GroupUpdateOne) SetStatus(v string) *GroupUpdateOne {
 func (_u *GroupUpdateOne) SetNillableStatus(v *string) *GroupUpdateOne {
 	if v != nil {
 		_u.SetStatus(*v)
+	}
+	return _u
+}
+
+// SetTokenQuota sets the "token_quota" field.
+func (_u *GroupUpdateOne) SetTokenQuota(v domain.TokenQuotaConfig) *GroupUpdateOne {
+	_u.mutation.SetTokenQuota(v)
+	return _u
+}
+
+// SetNillableTokenQuota sets the "token_quota" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableTokenQuota(v *domain.TokenQuotaConfig) *GroupUpdateOne {
+	if v != nil {
+		_u.SetTokenQuota(*v)
 	}
 	return _u
 }
@@ -4250,6 +4281,9 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if _u.mutation.DuplicateOperationIDCleared() {
 		_spec.ClearField(group.FieldDuplicateOperationID, field.TypeString)
+	}
+	if value, ok := _u.mutation.TokenQuota(); ok {
+		_spec.SetField(group.FieldTokenQuota, field.TypeJSON, value)
 	}
 	if value, ok := _u.mutation.Platform(); ok {
 		_spec.SetField(group.FieldPlatform, field.TypeString, value)

@@ -91,13 +91,14 @@ type APIKey struct {
 }
 
 type Group struct {
-	ID             int64   `json:"id"`
-	Name           string  `json:"name"`
-	Description    string  `json:"description"`
-	Platform       string  `json:"platform"`
-	RateMultiplier float64 `json:"rate_multiplier"`
-	IsExclusive    bool    `json:"is_exclusive"`
-	Status         string  `json:"status"`
+	TokenQuota     service.TokenQuotaConfig `json:"token_quota"`
+	ID             int64                    `json:"id"`
+	Name           string                   `json:"name"`
+	Description    string                   `json:"description"`
+	Platform       string                   `json:"platform"`
+	RateMultiplier float64                  `json:"rate_multiplier"`
+	IsExclusive    bool                     `json:"is_exclusive"`
+	Status         string                   `json:"status"`
 
 	// I18n 名称与描述的各语言译文。只有管理端输出；用户侧接口经 Localized 把
 	// name/description 换成请求语言的版本后清空本字段。
@@ -814,6 +815,11 @@ type UserSubscription struct {
 	DailyUsageUSD   float64 `json:"daily_usage_usd"`
 	WeeklyUsageUSD  float64 `json:"weekly_usage_usd"`
 	MonthlyUsageUSD float64 `json:"monthly_usage_usd"`
+
+	IsTokenQuota        bool    `json:"is_token_quota"`
+	TokenQuotaTotal     float64 `json:"token_quota_total"`
+	TokenQuotaUsed      float64 `json:"token_quota_used"`
+	TokenQuotaRemaining float64 `json:"token_quota_remaining"`
 
 	DailyUsageTokens   int64 `json:"daily_usage_tokens"`
 	WeeklyUsageTokens  int64 `json:"weekly_usage_tokens"`

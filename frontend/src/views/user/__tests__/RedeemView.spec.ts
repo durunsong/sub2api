@@ -55,6 +55,31 @@ describe('RedeemView refresh after redemption', () => {
     vi.restoreAllMocks()
   })
 
+  it('shows permanent token redemption and history without the compatibility term', async () => {
+    const item = { id: 1, code: 'TOKEN-CODE', type: 'subscription', value: 60_000_000, validity_days: 30, used_at: '2026-11-30T00:00:00Z', group: { id: 42, name: 'Token pack', token_quota: { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } } } }
+    redeem.mockResolvedValue(item)
+    getHistory.mockResolvedValue({ items: [item], total: 1 })
+    const wrapper = await submitCode()
+    expect(wrapper.text()).toContain('tokenQuota.permanent')
+    expect(wrapper.text()).toContain('tokenQuota.redeemHint')
+    expect(wrapper.text()).toContain('60,000,000')
+    expect(wrapper.text()).not.toContain('100,000,000')
+    expect(wrapper.text()).not.toContain('redeem.subscriptionDays')
+    expect(wrapper.text()).not.toContain('30redeem.days')
+    wrapper.unmount()
+  })
+
+  it('keeps fixed-term redemption days for legacy subscription codes', async () => {
+    const item = { id: 1, code: 'TERM-CODE', type: 'subscription', value: 30, validity_days: 30, used_at: '2026-11-30T00:00:00Z', group: { id: 42, name: 'Term pack' } }
+    redeem.mockResolvedValue({ ...item, message: 'Code applied' })
+    getHistory.mockResolvedValue({ items: [item], total: 1 })
+    const wrapper = await submitCode()
+    expect(wrapper.text()).toContain('redeem.subscriptionDays')
+    expect(wrapper.text()).toContain('30redeem.days')
+    expect(wrapper.text()).not.toContain('tokenQuota.permanent')
+    wrapper.unmount()
+  })
+
   it.each(['balance', 'concurrency', 'subscription'])(
     'keeps a successful %s redemption when profile refresh fails', async (type) => {
       redeem.mockResolvedValue({ type, value: 20, message: 'Code applied' })

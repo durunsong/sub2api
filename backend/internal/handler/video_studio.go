@@ -205,7 +205,7 @@ func (h *ImageStudioHandler) videoCatalog(ctx context.Context, userID int64, adm
 			models = defaultModelIDsForPlatform(g.Platform)
 		}
 		for _, name := range models {
-			if !g.ModelAllowlist.Allows(name) || strings.ContainsAny(name, "\\?#\r\n\x00*") {
+			if !g.EffectiveModelAllowlist().Allows(name) || strings.ContainsAny(name, "\\?#\r\n\x00*") {
 				continue
 			}
 			id := studioModelID(g.ID, name)

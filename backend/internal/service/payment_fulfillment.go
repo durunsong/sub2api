@@ -613,6 +613,9 @@ func (s *PaymentService) doSub(ctx context.Context, o *dbent.PaymentOrder, lease
 }
 
 func (s *PaymentService) ensurePaymentSubscriptionAssigned(ctx context.Context, o *dbent.PaymentOrder, groupID int64, days int) error {
+	if _, tokenOrder := o.ProviderSnapshot["subscription_token_quota_total"]; tokenOrder && paymentOrderTokenQuotaAmount(o) == 0 {
+		return errors.New("invalid token quota order snapshot")
+	}
 	if s.subscriptionSvc == nil {
 		return errors.New("subscription service is unavailable")
 	}
@@ -641,12 +644,13 @@ func (s *PaymentService) ensurePaymentSubscriptionAssigned(ctx context.Context, 
 			return fmt.Errorf("check existing subscription assignment: %w", lookupErr)
 		default:
 			if _, _, err := s.subscriptionSvc.assignOrExtendSubscription(txCtx, &AssignSubscriptionInput{
-				UserID:         o.UserID,
-				GroupID:        groupID,
-				ValidityDays:   days,
-				AssignedBy:     0,
-				Notes:          orderNote,
-				PurchaseSource: &PurchaseSource{Type: PurchaseSourcePayment, Reference: strconv.FormatInt(o.ID, 10)},
+				UserID:           o.UserID,
+				GroupID:          groupID,
+				ValidityDays:     days,
+				TokenQuotaAmount: paymentOrderTokenQuotaAmount(o),
+				AssignedBy:       0,
+				Notes:            orderNote,
+				PurchaseSource:   &PurchaseSource{Type: PurchaseSourcePayment, Reference: strconv.FormatInt(o.ID, 10)},
 			}, true); err != nil {
 				return fmt.Errorf("assign subscription: %w", err)
 			}

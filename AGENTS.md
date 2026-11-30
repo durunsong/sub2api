@@ -286,3 +286,7 @@ v0.2.25 已整合：请求头身份变量及错误详情、上游分组名称/�
 ---
 
 _维护：Fork 差异变更时同步更新 `docs/FORK_VS_UPSTREAM.md` 与本文件。_
+
+## 永久 Token 总量订阅（2026-11-30）
+
+迁移 `255_weighted_token_subscriptions.sql` 增加按公开请求模型倍率折算的永久额度与幂等发放/退款台账。基准倍率 1，其余倍率表示可用 Token 倍数；再次购买/兑换追加额度，不发重置卡，不按日期过期，不受美元周期额度影响。请求时固定倍率，单笔/批量结算均扣量；耗尽后拒绝后续请求，已放行超额不转为新购买欠额。已有承诺后不能更改计量模式与基准，旧定期订阅保持原行为。详情见 [docs/TOKEN_QUOTA_SUBSCRIPTIONS.md](docs/TOKEN_QUOTA_SUBSCRIPTIONS.md)。

@@ -22099,6 +22099,7 @@ type GroupMutation struct {
 	is_exclusive                            *bool
 	status                                  *string
 	duplicate_operation_id                  *string
+	token_quota                             *domain.TokenQuotaConfig
 	platform                                *string
 	subscription_type                       *string
 	daily_limit_usd                         *float64
@@ -22897,6 +22898,42 @@ func (m *GroupMutation) DuplicateOperationIDCleared() bool {
 func (m *GroupMutation) ResetDuplicateOperationID() {
 	m.duplicate_operation_id = nil
 	delete(m.clearedFields, group.FieldDuplicateOperationID)
+}
+
+// SetTokenQuota sets the "token_quota" field.
+func (m *GroupMutation) SetTokenQuota(dqc domain.TokenQuotaConfig) {
+	m.token_quota = &dqc
+}
+
+// TokenQuota returns the value of the "token_quota" field in the mutation.
+func (m *GroupMutation) TokenQuota() (r domain.TokenQuotaConfig, exists bool) {
+	v := m.token_quota
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTokenQuota returns the old "token_quota" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldTokenQuota(ctx context.Context) (v domain.TokenQuotaConfig, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTokenQuota is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTokenQuota requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTokenQuota: %w", err)
+	}
+	return oldValue.TokenQuota, nil
+}
+
+// ResetTokenQuota resets all changes to the "token_quota" field.
+func (m *GroupMutation) ResetTokenQuota() {
+	m.token_quota = nil
 }
 
 // SetPlatform sets the "platform" field.
@@ -26414,7 +26451,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 77)
+	fields := make([]string, 0, 78)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -26456,6 +26493,9 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.duplicate_operation_id != nil {
 		fields = append(fields, group.FieldDuplicateOperationID)
+	}
+	if m.token_quota != nil {
+		fields = append(fields, group.FieldTokenQuota)
 	}
 	if m.platform != nil {
 		fields = append(fields, group.FieldPlatform)
@@ -26682,6 +26722,8 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case group.FieldDuplicateOperationID:
 		return m.DuplicateOperationID()
+	case group.FieldTokenQuota:
+		return m.TokenQuota()
 	case group.FieldPlatform:
 		return m.Platform()
 	case group.FieldSubscriptionType:
@@ -26845,6 +26887,8 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldStatus(ctx)
 	case group.FieldDuplicateOperationID:
 		return m.OldDuplicateOperationID(ctx)
+	case group.FieldTokenQuota:
+		return m.OldTokenQuota(ctx)
 	case group.FieldPlatform:
 		return m.OldPlatform(ctx)
 	case group.FieldSubscriptionType:
@@ -27077,6 +27121,13 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDuplicateOperationID(v)
+		return nil
+	case group.FieldTokenQuota:
+		v, ok := value.(domain.TokenQuotaConfig)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTokenQuota(v)
 		return nil
 	case group.FieldPlatform:
 		v, ok := value.(string)
@@ -28119,6 +28170,9 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldDuplicateOperationID:
 		m.ResetDuplicateOperationID()
+		return nil
+	case group.FieldTokenQuota:
+		m.ResetTokenQuota()
 		return nil
 	case group.FieldPlatform:
 		m.ResetPlatform()
@@ -57533,6 +57587,11 @@ type UserSubscriptionMutation struct {
 	addweekly_usage_usd     *float64
 	monthly_usage_usd       *float64
 	addmonthly_usage_usd    *float64
+	token_quota_enabled     *bool
+	token_quota_total       *float64
+	addtoken_quota_total    *float64
+	token_quota_used        *float64
+	addtoken_quota_used     *float64
 	daily_usage_tokens      *int64
 	adddaily_usage_tokens   *int64
 	weekly_usage_tokens     *int64
@@ -58272,6 +58331,154 @@ func (m *UserSubscriptionMutation) ResetMonthlyUsageUsd() {
 	m.addmonthly_usage_usd = nil
 }
 
+// SetTokenQuotaEnabled sets the "token_quota_enabled" field.
+func (m *UserSubscriptionMutation) SetTokenQuotaEnabled(b bool) {
+	m.token_quota_enabled = &b
+}
+
+// TokenQuotaEnabled returns the value of the "token_quota_enabled" field in the mutation.
+func (m *UserSubscriptionMutation) TokenQuotaEnabled() (r bool, exists bool) {
+	v := m.token_quota_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTokenQuotaEnabled returns the old "token_quota_enabled" field's value of the UserSubscription entity.
+// If the UserSubscription object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserSubscriptionMutation) OldTokenQuotaEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTokenQuotaEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTokenQuotaEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTokenQuotaEnabled: %w", err)
+	}
+	return oldValue.TokenQuotaEnabled, nil
+}
+
+// ResetTokenQuotaEnabled resets all changes to the "token_quota_enabled" field.
+func (m *UserSubscriptionMutation) ResetTokenQuotaEnabled() {
+	m.token_quota_enabled = nil
+}
+
+// SetTokenQuotaTotal sets the "token_quota_total" field.
+func (m *UserSubscriptionMutation) SetTokenQuotaTotal(f float64) {
+	m.token_quota_total = &f
+	m.addtoken_quota_total = nil
+}
+
+// TokenQuotaTotal returns the value of the "token_quota_total" field in the mutation.
+func (m *UserSubscriptionMutation) TokenQuotaTotal() (r float64, exists bool) {
+	v := m.token_quota_total
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTokenQuotaTotal returns the old "token_quota_total" field's value of the UserSubscription entity.
+// If the UserSubscription object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserSubscriptionMutation) OldTokenQuotaTotal(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTokenQuotaTotal is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTokenQuotaTotal requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTokenQuotaTotal: %w", err)
+	}
+	return oldValue.TokenQuotaTotal, nil
+}
+
+// AddTokenQuotaTotal adds f to the "token_quota_total" field.
+func (m *UserSubscriptionMutation) AddTokenQuotaTotal(f float64) {
+	if m.addtoken_quota_total != nil {
+		*m.addtoken_quota_total += f
+	} else {
+		m.addtoken_quota_total = &f
+	}
+}
+
+// AddedTokenQuotaTotal returns the value that was added to the "token_quota_total" field in this mutation.
+func (m *UserSubscriptionMutation) AddedTokenQuotaTotal() (r float64, exists bool) {
+	v := m.addtoken_quota_total
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTokenQuotaTotal resets all changes to the "token_quota_total" field.
+func (m *UserSubscriptionMutation) ResetTokenQuotaTotal() {
+	m.token_quota_total = nil
+	m.addtoken_quota_total = nil
+}
+
+// SetTokenQuotaUsed sets the "token_quota_used" field.
+func (m *UserSubscriptionMutation) SetTokenQuotaUsed(f float64) {
+	m.token_quota_used = &f
+	m.addtoken_quota_used = nil
+}
+
+// TokenQuotaUsed returns the value of the "token_quota_used" field in the mutation.
+func (m *UserSubscriptionMutation) TokenQuotaUsed() (r float64, exists bool) {
+	v := m.token_quota_used
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTokenQuotaUsed returns the old "token_quota_used" field's value of the UserSubscription entity.
+// If the UserSubscription object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserSubscriptionMutation) OldTokenQuotaUsed(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTokenQuotaUsed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTokenQuotaUsed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTokenQuotaUsed: %w", err)
+	}
+	return oldValue.TokenQuotaUsed, nil
+}
+
+// AddTokenQuotaUsed adds f to the "token_quota_used" field.
+func (m *UserSubscriptionMutation) AddTokenQuotaUsed(f float64) {
+	if m.addtoken_quota_used != nil {
+		*m.addtoken_quota_used += f
+	} else {
+		m.addtoken_quota_used = &f
+	}
+}
+
+// AddedTokenQuotaUsed returns the value that was added to the "token_quota_used" field in this mutation.
+func (m *UserSubscriptionMutation) AddedTokenQuotaUsed() (r float64, exists bool) {
+	v := m.addtoken_quota_used
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTokenQuotaUsed resets all changes to the "token_quota_used" field.
+func (m *UserSubscriptionMutation) ResetTokenQuotaUsed() {
+	m.token_quota_used = nil
+	m.addtoken_quota_used = nil
+}
+
 // SetDailyUsageTokens sets the "daily_usage_tokens" field.
 func (m *UserSubscriptionMutation) SetDailyUsageTokens(i int64) {
 	m.daily_usage_tokens = &i
@@ -58812,7 +59019,7 @@ func (m *UserSubscriptionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserSubscriptionMutation) Fields() []string {
-	fields := make([]string, 0, 21)
+	fields := make([]string, 0, 24)
 	if m.created_at != nil {
 		fields = append(fields, usersubscription.FieldCreatedAt)
 	}
@@ -58854,6 +59061,15 @@ func (m *UserSubscriptionMutation) Fields() []string {
 	}
 	if m.monthly_usage_usd != nil {
 		fields = append(fields, usersubscription.FieldMonthlyUsageUsd)
+	}
+	if m.token_quota_enabled != nil {
+		fields = append(fields, usersubscription.FieldTokenQuotaEnabled)
+	}
+	if m.token_quota_total != nil {
+		fields = append(fields, usersubscription.FieldTokenQuotaTotal)
+	}
+	if m.token_quota_used != nil {
+		fields = append(fields, usersubscription.FieldTokenQuotaUsed)
 	}
 	if m.daily_usage_tokens != nil {
 		fields = append(fields, usersubscription.FieldDailyUsageTokens)
@@ -58912,6 +59128,12 @@ func (m *UserSubscriptionMutation) Field(name string) (ent.Value, bool) {
 		return m.WeeklyUsageUsd()
 	case usersubscription.FieldMonthlyUsageUsd:
 		return m.MonthlyUsageUsd()
+	case usersubscription.FieldTokenQuotaEnabled:
+		return m.TokenQuotaEnabled()
+	case usersubscription.FieldTokenQuotaTotal:
+		return m.TokenQuotaTotal()
+	case usersubscription.FieldTokenQuotaUsed:
+		return m.TokenQuotaUsed()
 	case usersubscription.FieldDailyUsageTokens:
 		return m.DailyUsageTokens()
 	case usersubscription.FieldWeeklyUsageTokens:
@@ -58963,6 +59185,12 @@ func (m *UserSubscriptionMutation) OldField(ctx context.Context, name string) (e
 		return m.OldWeeklyUsageUsd(ctx)
 	case usersubscription.FieldMonthlyUsageUsd:
 		return m.OldMonthlyUsageUsd(ctx)
+	case usersubscription.FieldTokenQuotaEnabled:
+		return m.OldTokenQuotaEnabled(ctx)
+	case usersubscription.FieldTokenQuotaTotal:
+		return m.OldTokenQuotaTotal(ctx)
+	case usersubscription.FieldTokenQuotaUsed:
+		return m.OldTokenQuotaUsed(ctx)
 	case usersubscription.FieldDailyUsageTokens:
 		return m.OldDailyUsageTokens(ctx)
 	case usersubscription.FieldWeeklyUsageTokens:
@@ -59084,6 +59312,27 @@ func (m *UserSubscriptionMutation) SetField(name string, value ent.Value) error 
 		}
 		m.SetMonthlyUsageUsd(v)
 		return nil
+	case usersubscription.FieldTokenQuotaEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTokenQuotaEnabled(v)
+		return nil
+	case usersubscription.FieldTokenQuotaTotal:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTokenQuotaTotal(v)
+		return nil
+	case usersubscription.FieldTokenQuotaUsed:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTokenQuotaUsed(v)
+		return nil
 	case usersubscription.FieldDailyUsageTokens:
 		v, ok := value.(int64)
 		if !ok {
@@ -59150,6 +59399,12 @@ func (m *UserSubscriptionMutation) AddedFields() []string {
 	if m.addmonthly_usage_usd != nil {
 		fields = append(fields, usersubscription.FieldMonthlyUsageUsd)
 	}
+	if m.addtoken_quota_total != nil {
+		fields = append(fields, usersubscription.FieldTokenQuotaTotal)
+	}
+	if m.addtoken_quota_used != nil {
+		fields = append(fields, usersubscription.FieldTokenQuotaUsed)
+	}
 	if m.adddaily_usage_tokens != nil {
 		fields = append(fields, usersubscription.FieldDailyUsageTokens)
 	}
@@ -59176,6 +59431,10 @@ func (m *UserSubscriptionMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedWeeklyUsageUsd()
 	case usersubscription.FieldMonthlyUsageUsd:
 		return m.AddedMonthlyUsageUsd()
+	case usersubscription.FieldTokenQuotaTotal:
+		return m.AddedTokenQuotaTotal()
+	case usersubscription.FieldTokenQuotaUsed:
+		return m.AddedTokenQuotaUsed()
 	case usersubscription.FieldDailyUsageTokens:
 		return m.AddedDailyUsageTokens()
 	case usersubscription.FieldWeeklyUsageTokens:
@@ -59213,6 +59472,20 @@ func (m *UserSubscriptionMutation) AddField(name string, value ent.Value) error 
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddMonthlyUsageUsd(v)
+		return nil
+	case usersubscription.FieldTokenQuotaTotal:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTokenQuotaTotal(v)
+		return nil
+	case usersubscription.FieldTokenQuotaUsed:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTokenQuotaUsed(v)
 		return nil
 	case usersubscription.FieldDailyUsageTokens:
 		v, ok := value.(int64)
@@ -59349,6 +59622,15 @@ func (m *UserSubscriptionMutation) ResetField(name string) error {
 		return nil
 	case usersubscription.FieldMonthlyUsageUsd:
 		m.ResetMonthlyUsageUsd()
+		return nil
+	case usersubscription.FieldTokenQuotaEnabled:
+		m.ResetTokenQuotaEnabled()
+		return nil
+	case usersubscription.FieldTokenQuotaTotal:
+		m.ResetTokenQuotaTotal()
+		return nil
+	case usersubscription.FieldTokenQuotaUsed:
+		m.ResetTokenQuotaUsed()
 		return nil
 	case usersubscription.FieldDailyUsageTokens:
 		m.ResetDailyUsageTokens()

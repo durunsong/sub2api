@@ -48,6 +48,21 @@ function cardButtons(wrapper: Awaited<ReturnType<typeof mountView>>) {
 }
 
 describe('SubscriptionsView reset cards', () => {
+  it('shows permanent normalized quota and model equivalents without reset actions or USD limits', async () => {
+    const wrapper = await mountView([subscription({
+      is_token_quota: true, token_quota_total: 100_000_000, token_quota_used: 80_000_000, token_quota_remaining: 20_000_000,
+      group: { ...subscription().group!, token_quota: { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } } },
+    })])
+    expect(wrapper.text()).toContain('tokenQuota.permanent')
+    expect(wrapper.text()).toContain('20,000,000')
+    expect(wrapper.text()).toContain('80,000,000')
+    expect(wrapper.text()).toContain('flash')
+    expect(wrapper.text()).not.toContain('$')
+    expect(wrapper.find('[data-test=reset-history]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=reset-cards]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=reset-card-notice]').exists()).toBe(false)
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     getMySubscriptions.mockReset()

@@ -1304,6 +1304,9 @@ func (s *adminServiceImpl) GenerateRedeemCodes(ctx context.Context, input *Gener
 		if !group.IsSubscriptionType() {
 			return nil, errors.New("group must be subscription type")
 		}
+		if group.TokenQuota.Enabled && input.ValidityDays < 0 {
+			return nil, ErrTokenQuotaOperation
+		}
 	}
 
 	codes := make([]RedeemCode, 0, input.Count)

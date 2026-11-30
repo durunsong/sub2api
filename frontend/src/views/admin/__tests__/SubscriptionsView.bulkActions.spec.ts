@@ -62,6 +62,17 @@ async function select(ids: number[]) {
 }
 
 describe('subscription bulk operations', () => {
+  it('excludes permanent token subscriptions from extension and resets while retaining revocation', async () => {
+    wrapper.unmount()
+    list.mockResolvedValueOnce({ items: [{ ...rows[0], is_token_quota: true }], total: 1, pages: 1 })
+    wrapper = mountView()
+    await flushPromises()
+    await select([1])
+    expect(wrapper.get('[data-test="bulk-extend"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="bulk-reset_quota"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="bulk-revoke"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('uses eligible selected rows and retains failures and untouched selections after a partial result', async () => {
     bulkAction.mockResolvedValue({ success_count: 1, failed_count: 1, results: [
       { subscription_id: 1, success: true },

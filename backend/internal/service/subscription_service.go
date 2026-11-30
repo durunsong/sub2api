@@ -28,6 +28,8 @@ var MaxExpiresAt = time.Date(2099, 12, 31, 23, 59, 59, 0, time.UTC)
 const MaxValidityDays = 36500
 
 var (
+	ErrTokenQuotaExhausted             = infraerrors.TooManyRequests("TOKEN_QUOTA_EXHAUSTED", "subscription token quota exhausted")
+	ErrTokenQuotaOperation             = infraerrors.BadRequest("TOKEN_QUOTA_OPERATION_NOT_ALLOWED", "permanent token subscriptions cannot be reset or extended; assign a token pack to add quota")
 	ErrSubscriptionNotFound            = infraerrors.NotFound("SUBSCRIPTION_NOT_FOUND", "subscription not found")
 	ErrSubscriptionExpired             = infraerrors.Forbidden("SUBSCRIPTION_EXPIRED", "subscription has expired")
 	ErrSubscriptionSuspended           = infraerrors.Forbidden("SUBSCRIPTION_SUSPENDED", "subscription is suspended")
@@ -202,12 +204,14 @@ func (s *SubscriptionService) invalidateSubscriptionCaches(userID, groupID int64
 
 // AssignSubscriptionInput 分配订阅输入
 type AssignSubscriptionInput struct {
-	UserID         int64
-	GroupID        int64
-	ValidityDays   int
-	AssignedBy     int64
-	Notes          string
-	PurchaseSource *PurchaseSource
+	// TokenQuotaAmount is an internal purchase snapshot; zero uses the current pack.
+	TokenQuotaAmount int64
+	UserID           int64
+	GroupID          int64
+	ValidityDays     int
+	AssignedBy       int64
+	Notes            string
+	PurchaseSource   *PurchaseSource
 }
 
 // AssignSubscription 分配订阅给用户。
@@ -238,6 +242,25 @@ func (s *SubscriptionService) assignOrExtendSubscription(ctx context.Context, in
 	}
 	if !group.IsSubscriptionType() {
 		return nil, false, ErrGroupNotSubscriptionType
+	}
+
+	if group.TokenQuota.Enabled {
+		granter, ok := s.userSubRepo.(interface {
+			GrantTokenQuota(context.Context, *AssignSubscriptionInput, PurchaseSource) (*UserSubscription, bool, error)
+		})
+		if !ok {
+			return nil, false, errors.New("subscription repository does not support token quota")
+		}
+		snapshot := *input
+		if snapshot.TokenQuotaAmount == 0 {
+			snapshot.TokenQuotaAmount = group.TokenQuota.TotalTokens
+		}
+		source := resolveResetCardSource(input.PurchaseSource, input.UserID, time.Now())
+		sub, reused, err := granter.GrantTokenQuota(ctx, &snapshot, source)
+		if err == nil {
+			s.maybeInvalidateAssignmentCaches(input.UserID, input.GroupID, deferCacheInvalidation)
+		}
+		return sub, reused, err
 	}
 
 	// 查询是否已有订阅
@@ -487,6 +510,9 @@ func (s *SubscriptionService) UserResetDailyQuota(ctx context.Context, userID, s
 }
 
 func classifyManualDailyResetSubscription(sub *UserSubscription, request ManualDailyResetRequest) error {
+	if sub.IsTokenQuota() {
+		return ErrTokenQuotaOperation
+	}
 	if sub == nil || sub.UserID != request.UserID || sub.DeletedAt != nil {
 		return ErrSubscriptionNotFound
 	}
@@ -825,7 +851,7 @@ func (s *SubscriptionService) RestoreSubscription(ctx context.Context, subscript
 
 	restoredStatus := sub.Status
 	now := time.Now()
-	if restoredStatus == SubscriptionStatusActive && !sub.ExpiresAt.After(now) {
+	if restoredStatus == SubscriptionStatusActive && !sub.IsTokenQuota() && !sub.ExpiresAt.After(now) {
 		restoredStatus = SubscriptionStatusExpired
 	}
 
@@ -853,6 +879,10 @@ func (s *SubscriptionService) AdjustSubscription(ctx context.Context, subscripti
 		sub, err := s.userSubRepo.GetByIDForUpdate(txCtx, subscriptionID)
 		if err != nil {
 			return ErrSubscriptionNotFound
+		}
+
+		if sub.IsTokenQuota() {
+			return ErrTokenQuotaOperation
 		}
 
 		// 限制调整天数范围
@@ -938,7 +968,7 @@ func (s *SubscriptionService) GetActiveSubscription(ctx context.Context, userID,
 	// L1 缓存命中：返回浅拷贝
 	if s.subCacheL1 != nil {
 		if v, ok := s.subCacheL1.Get(key); ok {
-			if sub, ok := v.(*UserSubscription); ok {
+			if sub, ok := v.(*UserSubscription); ok && !sub.IsTokenQuota() {
 				cp := *sub
 				return &cp, nil
 			}
@@ -952,7 +982,7 @@ func (s *SubscriptionService) GetActiveSubscription(ctx context.Context, userID,
 			return nil, err // 直接透传 repo 已翻译的错误（NotFound → ErrSubscriptionNotFound，其他错误原样返回）
 		}
 		// 写入 L1 缓存
-		if s.subCacheL1 != nil {
+		if s.subCacheL1 != nil && !sub.IsTokenQuota() {
 			_ = s.subCacheL1.SetWithTTL(key, sub, 1, s.jitteredTTL(s.subCacheTTL))
 		}
 		return sub, nil
@@ -1096,7 +1126,7 @@ func normalizeSubscriptionStatus(subs []UserSubscription) {
 	now := time.Now()
 	for i := range subs {
 		sub := &subs[i]
-		if sub.Status == SubscriptionStatusActive && !sub.ExpiresAt.After(now) {
+		if sub.Status == SubscriptionStatusActive && !sub.IsTokenQuota() && !sub.ExpiresAt.After(now) {
 			sub.Status = SubscriptionStatusExpired
 		}
 	}
@@ -1113,7 +1143,7 @@ func (s *SubscriptionService) CheckAndActivateWindow(ctx context.Context, sub *U
 }
 
 func (s *SubscriptionService) checkAndActivateWindowAt(ctx context.Context, sub *UserSubscription, now time.Time) error {
-	if sub.IsWindowActivated() {
+	if sub.IsTokenQuota() || sub.IsWindowActivated() {
 		return nil
 	}
 
@@ -1130,6 +1160,9 @@ func (s *SubscriptionService) AdminResetQuota(ctx context.Context, subscriptionI
 	sub, err := s.userSubRepo.GetByID(ctx, subscriptionID)
 	if err != nil {
 		return nil, err
+	}
+	if sub.IsTokenQuota() {
+		return nil, ErrTokenQuotaOperation
 	}
 	now := s.now()
 	// 日窗口锚点取当天 0 点：手动重置只清空用量，不改变“每天 0 点刷新”的节奏。
@@ -1217,6 +1250,12 @@ func (s *SubscriptionService) EnsureWindowMaintenance(ctx context.Context, sub *
 // CheckUsageLimits 检查使用限额（返回错误如果超限）
 // 用于中间件的快速预检查，additionalCost 通常为 0
 func (s *SubscriptionService) CheckUsageLimits(ctx context.Context, sub *UserSubscription, group *Group, additionalCost float64) error {
+	if sub.IsTokenQuota() {
+		if sub.TokenQuotaRemaining() <= 0 {
+			return ErrTokenQuotaExhausted
+		}
+		return nil
+	}
 	if !sub.CheckDailyLimit(group, additionalCost) {
 		return ErrDailyLimitExceeded
 	}
@@ -1241,10 +1280,16 @@ func (s *SubscriptionService) ValidateAndCheckLimits(sub *UserSubscription, grou
 	if sub.Status == SubscriptionStatusSuspended {
 		return false, ErrSubscriptionSuspended
 	}
-	if !sub.ExpiresAt.After(now) {
+	if !sub.IsTokenQuota() && !sub.ExpiresAt.After(now) {
 		return false, ErrSubscriptionExpired
 	}
 
+	if sub.IsTokenQuota() {
+		if sub.TokenQuotaRemaining() <= 0 {
+			return false, ErrTokenQuotaExhausted
+		}
+		return false, nil
+	}
 	// 2. 内存中修正过期窗口的用量，确保预检查不会误拒绝用户。
 	//    调用方随后同步推进 DB 窗口，并用回读快照重新校验。
 	if sub.canAutomaticallyResetDailyAt(now) {
@@ -1322,13 +1367,17 @@ func (s *SubscriptionService) RecordUsage(ctx context.Context, subscriptionID in
 
 // SubscriptionProgress 订阅进度
 type SubscriptionProgress struct {
-	ID            int64                `json:"id"`
-	GroupName     string               `json:"group_name"`
-	ExpiresAt     time.Time            `json:"expires_at"`
-	ExpiresInDays int                  `json:"expires_in_days"`
-	Daily         *UsageWindowProgress `json:"daily,omitempty"`
-	Weekly        *UsageWindowProgress `json:"weekly,omitempty"`
-	Monthly       *UsageWindowProgress `json:"monthly,omitempty"`
+	IsTokenQuota        bool                 `json:"is_token_quota"`
+	TokenQuotaTotal     float64              `json:"token_quota_total"`
+	TokenQuotaUsed      float64              `json:"token_quota_used"`
+	TokenQuotaRemaining float64              `json:"token_quota_remaining"`
+	ID                  int64                `json:"id"`
+	GroupName           string               `json:"group_name"`
+	ExpiresAt           time.Time            `json:"expires_at"`
+	ExpiresInDays       int                  `json:"expires_in_days"`
+	Daily               *UsageWindowProgress `json:"daily,omitempty"`
+	Weekly              *UsageWindowProgress `json:"weekly,omitempty"`
+	Monthly             *UsageWindowProgress `json:"monthly,omitempty"`
 }
 
 // UsageWindowProgress 使用窗口进度
@@ -1369,6 +1418,14 @@ func (s *SubscriptionService) calculateProgress(sub *UserSubscription, group *Gr
 		ExpiresInDays: sub.DaysRemaining(),
 	}
 
+	if sub.IsTokenQuota() {
+		progress.IsTokenQuota = true
+		progress.TokenQuotaTotal = sub.TokenQuotaTotal
+		progress.TokenQuotaUsed = sub.TokenQuotaUsed
+		progress.TokenQuotaRemaining = sub.TokenQuotaRemaining()
+		progress.ExpiresInDays = 0
+		return progress
+	}
 	// 日进度
 	if group.HasDailyLimit() && sub.DailyWindowStart != nil {
 		limit := *group.DailyLimitUSD

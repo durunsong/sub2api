@@ -164,3 +164,31 @@ func TestScopedAdminQuotaResetRequiresReadToReturnUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestScopedAdminTokenSubscriptionRequiresReadToReturnQuota(t *testing.T) {
+	for _, readable := range []bool{false, true} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("GET", "/", nil)
+		permissions := []string{"subscriptions.write"}
+		if readable {
+			permissions = append(permissions, "subscriptions.read")
+		}
+		c.Request = c.Request.WithContext(adminaccess.WithPrincipal(c.Request.Context(), &adminaccess.Principal{Policy: adminaccess.Policy{GlobalPermissions: permissions}}))
+		sub, _ := (&scopedSubscriptionRepo{}).GetByID(context.Background(), 1)
+		sub.TokenQuotaEnabled, sub.TokenQuotaTotal, sub.TokenQuotaUsed = true, 100000000, 80000000
+		raw, err := json.Marshal(adminSubscriptionResponse(c, dto.UserSubscriptionFromServiceAdmin(sub)))
+		require.NoError(t, err)
+		var got map[string]any
+		require.NoError(t, json.Unmarshal(raw, &got))
+		if readable {
+			require.Equal(t, true, got["is_token_quota"])
+			require.Equal(t, float64(100000000), got["token_quota_total"])
+			require.Equal(t, float64(80000000), got["token_quota_used"])
+			require.Equal(t, float64(20000000), got["token_quota_remaining"])
+		} else {
+			require.Equal(t, map[string]any{"id": float64(1)}, got)
+		}
+		require.NotContains(t, got, "group")
+		require.NotContains(t, got, "user")
+	}
+}

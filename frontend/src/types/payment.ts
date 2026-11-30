@@ -1,3 +1,5 @@
+import type { TokenQuotaConfig } from '@/types'
+
 /**
  * Payment System Type Definitions
  */
@@ -123,6 +125,7 @@ export interface PaymentOrder {
 // ==================== Plans & Channels ====================
 
 export interface SubscriptionPlan {
+  token_quota?: TokenQuotaConfig | null
   id: number
   group_id: number
   group_platform?: string

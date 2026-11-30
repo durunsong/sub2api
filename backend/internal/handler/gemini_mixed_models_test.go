@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/gemini"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -239,4 +240,35 @@ func TestGeminiNativeModelsUnmappedAccountKeepsUpstream(t *testing.T) {
 	rec := f.get("gemini-2.5-pro")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Equal(t, 2, f.upstream.calls)
+}
+
+func TestGeminiNativeModelsTokenQuotaExactIDs(t *testing.T) {
+	for _, forced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("forced=%t", forced), func(t *testing.T) {
+			id := int64(46)
+			repo := &geminiAllowlistAccountRepoStub{gatewayModelsAccountRepoStub: gatewayModelsAccountRepoStub{byGroup: map[int64][]service.Account{id: {
+				{ID: 1, Platform: service.PlatformGemini, Type: service.AccountTypeAPIKey, Credentials: map[string]any{"api_key": "test"}},
+				{ID: 2, Platform: service.PlatformAntigravity, Extra: map[string]any{"mixed_scheduling": true}, Credentials: map[string]any{"model_mapping": map[string]any{"gemini-synced-custom": "gemini-3.8-flash-high"}}},
+			}}}}
+			upstream := &geminiMixedModelsUpstream{status: 200, body: `{"models":[{"name":"models/gemini-native"},{"name":"models/gemini-unconfigured"}],"nextPageToken":"next"}`}
+			h := &GatewayHandler{geminiCompatService: service.NewGeminiMessagesCompatService(repo, nil, nil, nil, nil, nil, upstream, nil, &config.Config{})}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodGet, "/v1beta/models", nil)
+			c.Set(string(middleware.ContextKeyAPIKey), &service.APIKey{GroupID: &id, Group: &service.Group{ID: id, Platform: service.PlatformGemini, TokenQuota: service.TokenQuotaConfig{
+				Enabled: true, BaseModel: "gemini-native", TotalTokens: 100, ModelMultipliers: map[string]float64{"gemini-native": 1, "gemini-synced-custom": 4},
+			}}})
+			if forced {
+				c.Set(string(middleware.ContextKeyForcePlatform), service.PlatformAntigravity)
+			}
+			h.GeminiV1BetaListModels(c)
+			require.Equal(t, 200, rec.Code, rec.Body.String())
+			require.Contains(t, rec.Body.String(), "models/gemini-synced-custom")
+			require.NotContains(t, rec.Body.String(), "gemini-unconfigured")
+			if !forced {
+				require.Contains(t, rec.Body.String(), "models/gemini-native")
+				require.Contains(t, rec.Body.String(), `"nextPageToken":"next"`)
+			}
+		})
+	}
 }

@@ -573,7 +573,15 @@ export interface GroupLocaleText {
 export type GroupI18n = Record<string, GroupLocaleText>
 
 // 用户侧接口返回的 name / description 已由后端按请求语言（Accept-Language）选好
+export interface TokenQuotaConfig {
+  enabled: boolean
+  total_tokens: number
+  base_model: string
+  model_multipliers: Record<string, number>
+}
+
 export interface Group {
+  token_quota?: TokenQuotaConfig | null
   id: number
   name: string
   description: string | null
@@ -812,6 +820,7 @@ export interface UpdateApiKeyRequest {
 }
 
 export interface CreateGroupRequest {
+  token_quota?: TokenQuotaConfig | null
   name: string
   description?: string | null
   i18n?: GroupI18n
@@ -888,6 +897,7 @@ export interface CreateGroupRequest {
 }
 
 export interface UpdateGroupRequest {
+  token_quota?: TokenQuotaConfig | null
   name?: string
   description?: string | null
   i18n?: GroupI18n
@@ -2366,6 +2376,10 @@ export interface SubscriptionResetHistory {
 }
 
 export interface UserSubscription {
+  is_token_quota?: boolean
+  token_quota_total?: number
+  token_quota_used?: number
+  token_quota_remaining?: number
   id: number
   user_id: number
   group_id: number

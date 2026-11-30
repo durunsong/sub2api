@@ -246,7 +246,7 @@
           </template>
 
           <template #cell-reset_cards="{ row }">
-            <div v-if="row.reset_cards?.total > 0" data-test="admin-reset-cards" class="min-w-32 space-y-1">
+            <div v-if="!isTokenSubscription(row) && row.reset_cards?.total > 0" data-test="admin-reset-cards" class="min-w-32 space-y-1">
               <span class="badge badge-success">
                 {{ t('userSubscriptions.resetCards.title', { count: row.reset_cards.total }) }}
               </span>
@@ -259,7 +259,8 @@
           </template>
 
           <template #cell-usage="{ row }">
-            <div class="min-w-[280px] space-y-2">
+            <TokenQuotaSummary v-if="isTokenSubscription(row)" :config="row.group?.token_quota" :subscription="row" />
+            <div v-else class="min-w-[280px] space-y-2">
               <!-- Daily Usage -->
               <div v-if="row.group?.daily_limit_usd" class="usage-row">
                 <div class="flex items-center gap-2">
@@ -424,8 +425,9 @@
             </div>
           </template>
 
-          <template #cell-expires_at="{ value }">
-            <div v-if="value">
+          <template #cell-expires_at="{ value, row }">
+            <span v-if="isTokenSubscription(row)" class="text-sm">{{ t('tokenQuota.permanent') }}</span>
+            <div v-else-if="value">
               <span
                 class="text-sm"
                 :class="
@@ -469,6 +471,7 @@
             <div class="flex flex-wrap items-center gap-1">
               <button
                 type="button"
+                v-if="!isTokenSubscription(row)"
                 data-test="reset-history"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-primary-50 hover:text-primary-600 dark:hover:bg-primary-900/20 dark:hover:text-primary-400"
                 @click="historySubscription = row"
@@ -477,7 +480,7 @@
                 <span class="text-xs">{{ t('userSubscriptions.resetHistory.title') }}</span>
               </button>
               <button
-                v-if="row.status === 'active' || row.status === 'expired'"
+                v-if="!isTokenSubscription(row) && (row.status === 'active' || row.status === 'expired')"
                 @click="handleExtend(row)"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
               >
@@ -485,7 +488,7 @@
                 <span class="text-xs">{{ t('admin.subscriptions.adjust') }}</span>
               </button>
               <button
-                v-if="row.status === 'active'"
+                v-if="!isTokenSubscription(row) && row.status === 'active'"
                 @click="handleResetQuota(row)"
                 :disabled="resettingQuota && resettingSubscription?.id === row.id"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-orange-50 hover:text-orange-600 dark:hover:bg-orange-900/20 dark:hover:text-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
@@ -664,7 +667,8 @@
           </Select>
           <p class="input-hint">{{ t('admin.subscriptions.groupHint') }}</p>
         </div>
-        <div>
+        <TokenQuotaSummary v-if="groups.find(group => group.id === assignForm.group_id)?.token_quota?.enabled" :config="groups.find(group => group.id === assignForm.group_id)?.token_quota" />
+        <div v-else>
           <label class="input-label">{{ t('admin.subscriptions.form.validityDays') }}</label>
           <input v-model.number="assignForm.validity_days" type="number" min="1" max="36500" step="1" :disabled="submitting" class="input" />
           <p class="input-hint">{{ t('admin.subscriptions.validityHint') }}</p>
@@ -907,6 +911,8 @@
 </template>
 
 <script setup lang="ts">
+import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
+import { isTokenSubscription } from '@/utils/tokenQuota'
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -1093,8 +1099,8 @@ const bulkSubscriptions = ref<UserSubscription[]>([])
 const bulkTargets = computed(() => {
   const selected = subscriptions.value.filter((subscription) => selectedIds.value.includes(subscription.id))
   return {
-    extend: selected.filter((subscription) => ['active', 'expired'].includes(subscription.status)),
-    reset_quota: selected.filter((subscription) => subscription.status === 'active'),
+    extend: selected.filter((subscription) => !isTokenSubscription(subscription) && ['active', 'expired'].includes(subscription.status)),
+    reset_quota: selected.filter((subscription) => !isTokenSubscription(subscription) && subscription.status === 'active'),
     revoke: selected.filter((subscription) => subscription.status === 'active'),
     restore: selected.filter((subscription) => subscription.status === 'revoked')
   }
@@ -1423,7 +1429,7 @@ const handleAssignSubscription = async () => {
     appStore.showError(t('admin.subscriptions.pleaseSelectGroup'))
     return
   }
-  if (!Number.isInteger(assignForm.validity_days) || assignForm.validity_days < 1 || assignForm.validity_days > 36500) {
+  if (!groups.value.find(group => group.id === assignForm.group_id)?.token_quota?.enabled && (!Number.isInteger(assignForm.validity_days) || assignForm.validity_days < 1 || assignForm.validity_days > 36500)) {
     appStore.showError(t('admin.subscriptions.validityDaysRequired'))
     return
   }
@@ -1434,7 +1440,7 @@ const handleAssignSubscription = async () => {
       batchAssignResult.value = await adminAPI.subscriptions.bulkAssign({
         user_ids: assignUsers.value.map((user) => user.id),
         group_id: assignForm.group_id,
-        validity_days: assignForm.validity_days
+        validity_days: groups.value.find(group => group.id === assignForm.group_id)?.token_quota?.enabled ? undefined : assignForm.validity_days
       })
       const result = batchAssignResult.value
       const successIds = new Set(result.subscriptions.map((subscription) => subscription.user_id))
@@ -1448,7 +1454,7 @@ const handleAssignSubscription = async () => {
     await adminAPI.subscriptions.assign({
       user_id: assignForm.user_id!,
       group_id: assignForm.group_id,
-      validity_days: assignForm.validity_days
+      validity_days: groups.value.find(group => group.id === assignForm.group_id)?.token_quota?.enabled ? undefined : assignForm.validity_days
     })
     appStore.showSuccess(t('admin.subscriptions.subscriptionAssigned'))
     submitting.value = false

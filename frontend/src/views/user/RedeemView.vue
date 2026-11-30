@@ -119,14 +119,9 @@
                       {{ t('redeem.concurrentRequests') }}
                     </p>
                     <p v-else-if="redeemResult.type === 'subscription'" class="font-medium">
-                      {{ t('redeem.subscriptionAssigned') }}
-                      <span v-if="redeemResult.group_name"> - {{ redeemResult.group_name }}</span>
-                      <span v-if="redeemResult.validity_days">
-                        ({{
-                          t('redeem.subscriptionDays', { days: redeemResult.validity_days })
-                        }})</span
-                      >
+                      {{ addedLabel(redeemResult) }}
                     </p>
+                    <p v-if="redeemResult.group?.token_quota?.enabled">{{ t('tokenQuota.redeemHint') }}</p>
                     <p v-if="redeemResult.new_balance !== undefined">
                       {{ t('redeem.newBalance') }}:
                       <span class="font-semibold">${{ redeemResult.new_balance.toFixed(2) }}</span>
@@ -419,6 +414,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatQuotaTokens } from '@/utils/tokenQuota'
+import type { RedeemResult } from '@/api/redeem'
 import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -437,16 +434,6 @@ const subscriptionStore = useSubscriptionStore()
 
 const user = computed(() => authStore.user)
 
-type RedeemResult = {
-  message: string
-  type: string
-  value: number
-  new_balance?: number
-  new_concurrency?: number
-  group_name?: string
-  validity_days?: number
-  group?: { name?: string }
-}
 
 type BatchOutcome = {
   code: string
@@ -511,7 +498,9 @@ const formatHistoryValue = (item: RedeemHistoryItem) => {
     const sign = item.value >= 0 ? '+' : ''
     return `${sign}$${item.value.toFixed(2)}`
   } else if (isSubscriptionType(item.type)) {
-    // 订阅类型显示有效天数和分组名称
+    if (item.group?.token_quota?.enabled) {
+      return `${formatQuotaTokens(item.value)} ${t('tokenQuota.baselineTokens')} · ${t('tokenQuota.permanent')} - ${item.group.name}`
+    }
     const days = item.validity_days || Math.round(item.value)
     const groupName = item.group?.name || ''
     return groupName ? `${days}${t('redeem.days')} - ${groupName}` : `${days}${t('redeem.days')}`
@@ -563,10 +552,12 @@ const addedLabel = (result: RedeemResult) => {
   }
   if (result.type === 'subscription') {
     const name = result.group_name || result.group?.name
-    const days = result.validity_days ? t('redeem.subscriptionDays', { days: result.validity_days }) : ''
+    const days = result.group?.token_quota?.enabled
+      ? `${formatQuotaTokens(result.value)} ${t('tokenQuota.baselineTokens')} · ${t('tokenQuota.permanent')}`
+      : result.validity_days ? t('redeem.subscriptionDays', { days: result.validity_days }) : ''
     return [t('redeem.subscriptionAssigned'), name ? `- ${name}` : '', days].filter(Boolean).join(' ')
   }
-  return result.message
+  return result.message || t('redeem.codeRedeemSuccess')
 }
 
 const handleRedeem = async () => {
@@ -598,7 +589,7 @@ const handleRedeem = async () => {
       try {
         const result = await redeemAPI.redeem(code)
         if (generation !== redeemGeneration) return
-        outcomes.push({ code, status: 'success', message: result.message, result })
+        outcomes.push({ code, status: 'success', message: result.message || t('redeem.codeRedeemSuccess'), result })
       } catch (error: any) {
         if (generation !== redeemGeneration) return
         outcomes.push({ code, status: 'failed', message: redeemErrorText(error) })

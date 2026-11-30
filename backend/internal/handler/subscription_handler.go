@@ -19,17 +19,21 @@ import (
 
 // SubscriptionSummaryItem represents a subscription item in summary
 type SubscriptionSummaryItem struct {
-	ID              int64   `json:"id"`
-	GroupID         int64   `json:"group_id"`
-	GroupName       string  `json:"group_name"`
-	Status          string  `json:"status"`
-	DailyUsedUSD    float64 `json:"daily_used_usd,omitempty"`
-	DailyLimitUSD   float64 `json:"daily_limit_usd,omitempty"`
-	WeeklyUsedUSD   float64 `json:"weekly_used_usd,omitempty"`
-	WeeklyLimitUSD  float64 `json:"weekly_limit_usd,omitempty"`
-	MonthlyUsedUSD  float64 `json:"monthly_used_usd,omitempty"`
-	MonthlyLimitUSD float64 `json:"monthly_limit_usd,omitempty"`
-	ExpiresAt       *string `json:"expires_at,omitempty"`
+	IsTokenQuota        bool    `json:"is_token_quota"`
+	TokenQuotaTotal     float64 `json:"token_quota_total"`
+	TokenQuotaUsed      float64 `json:"token_quota_used"`
+	TokenQuotaRemaining float64 `json:"token_quota_remaining"`
+	ID                  int64   `json:"id"`
+	GroupID             int64   `json:"group_id"`
+	GroupName           string  `json:"group_name"`
+	Status              string  `json:"status"`
+	DailyUsedUSD        float64 `json:"daily_used_usd,omitempty"`
+	DailyLimitUSD       float64 `json:"daily_limit_usd,omitempty"`
+	WeeklyUsedUSD       float64 `json:"weekly_used_usd,omitempty"`
+	WeeklyLimitUSD      float64 `json:"weekly_limit_usd,omitempty"`
+	MonthlyUsedUSD      float64 `json:"monthly_used_usd,omitempty"`
+	MonthlyLimitUSD     float64 `json:"monthly_limit_usd,omitempty"`
+	ExpiresAt           *string `json:"expires_at,omitempty"`
 }
 
 // SubscriptionProgressInfo represents subscription with progress info
@@ -179,6 +183,7 @@ func (h *SubscriptionHandler) GetSummary(c *gin.Context) {
 			DailyUsedUSD:   sub.DailyUsageUSD,
 			WeeklyUsedUSD:  sub.WeeklyUsageUSD,
 			MonthlyUsedUSD: sub.MonthlyUsageUSD,
+			IsTokenQuota:   sub.IsTokenQuota(), TokenQuotaTotal: sub.TokenQuotaTotal, TokenQuotaUsed: sub.TokenQuotaUsed, TokenQuotaRemaining: sub.TokenQuotaRemaining(),
 		}
 
 		// Add group info if preloaded
@@ -196,7 +201,7 @@ func (h *SubscriptionHandler) GetSummary(c *gin.Context) {
 		}
 
 		// Format expiration time
-		if !sub.ExpiresAt.IsZero() {
+		if !sub.IsTokenQuota() && !sub.ExpiresAt.IsZero() {
 			formatted := sub.ExpiresAt.Format("2006-01-02T15:04:05Z07:00")
 			item.ExpiresAt = &formatted
 		}
