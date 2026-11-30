@@ -60,3 +60,12 @@ New groups only receive platform default candidates before accounts can be linke
 RED: the new real-dropdown cases failed on the original editor because no searchable/custom entry was available with small, empty or failed candidate lists; invalid manual IDs also lacked feedback. GREEN: all 8 editor tests passed. The group creation regression now configures the editor controls and verifies the submitted 100,000,000-token GLM pack with multipliers 1/5/2/6, then verifies the next create dialog resets the configuration. Both focused suites passed (17 tests).
 
 Frontend `pnpm run test:run` passed 451 suites / 3765 tests. Explicit ESLint over the five changed Vue/TypeScript files passed. `pnpm run build` passed locale completeness checks, vue-tsc and Vite production compilation. Existing Browserslist age, mixed import and chunk-size warnings were non-blocking. All nine changed text files passed strict UTF-8 decoding, BOM and replacement-character checks; `git diff --check` passed. No live upstream credentials or production deployment were used; upstream model availability still depends on the linked account and mappings.
+
+
+## Dropdown dismissal inside dialogs (2026-12-01)
+
+The shared Select listened for outside clicks during bubbling, but BaseDialog and teleported dropdowns stop that propagation. Clicking dialog content or another selector therefore left the previous dropdown open. Registering and removing the same listener in capture phase fixes dismissal without changing dialog propagation, option selection, search or billing.
+
+A new integration suite uses real BaseDialog and Select components. Before the fix, both outside-click and switching-selector checks reproduced an expanded dropdown instead of a closed one. Afterward, all four cases passed, including search/selection and Escape closing the dropdown before the dialog. Tests target the focused search input to avoid querying a prior dropdown still finishing its leave transition.
+
+Verification: focused Vitest run passed 5 suites / 29 tests; `pnpm run test:run` passed 452 suites / 3769 tests, including the final four dialog cases. `pnpm run build` passed locale completeness, vue-tsc and Vite compilation; existing Browserslist, mixed-import and chunk-size warnings remain non-blocking. Explicit ESLint on the component and new test passed. Final five-file UTF-8/BOM/replacement-character checks and `git diff --check` passed. No deployment or live browser session was performed.
