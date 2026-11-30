@@ -5,13 +5,18 @@ import { imageToDataURL } from '@/features/image-studio/api';
 import { videoStudioAPI } from './api';
 import { createVideoStudioDB, type VideoStudioDB } from './storage';
 import { groupSessions, normalizeParameters, normalizeModelParameters } from './parameters';
-import { followVideo } from './tasks';
+import { followVideo, type VideoRetrievalStage } from './tasks';
 import type { VideoAsset, VideoDraft, VideoModel, VideoParameters, VideoPrompt, VideoRecord, VideoReference } from './types';
 function requestMessage(err: unknown): string | undefined {
     // Only server/client API errors are displayable; native errors may be i18n keys.
     if (!err || typeof err !== 'object' || !('status' in err) || typeof err.status !== 'number') return undefined;
     const message = extractApiErrorMessage(err, '');
     return typeof message === 'string' && message ? message : undefined;
+}
+function retrievalError(err: unknown, stage: VideoRetrievalStage): string {
+    // Translate only our own error keys; arbitrary native diagnostics stay private.
+    if (err instanceof Error && ['videoStudio.invalidResponse', 'videoStudio.invalidVideo', 'videoStudio.metadataFailed', 'videoStudio.metadataTimeout'].includes(err.message)) return err.message;
+    return { status: 'videoStudio.statusFailed', download: 'videoStudio.downloadFailed', metadata: 'videoStudio.metadataFailed' }[stage];
 }
 export function useVideoStudio() {
     const auth = useAuthStore(), models = ref<VideoModel[]>([]), enabled = ref(true), loading = ref(true), error = ref(''), storageError = ref(''), notice = ref('');
@@ -69,10 +74,11 @@ export function useVideoStudio() {
         if (!db || !row.taskID || controllers.has(row.id))
             return;
         const local = db, version = epoch, abort = new AbortController();
+        let stage: VideoRetrievalStage = 'status';
         controllers.set(row.id, abort);
         active.value = [...controllers.keys()];
         try {
-            const result = await followVideo(row, { signal: abort.signal, status: () => videoStudioAPI.status(row.model.group_id, row.taskID!, abort.signal), content: () => videoStudioAPI.content(row.model.group_id, row.taskID!, abort.signal), update: patch => local.updateRecord(row.id, row.generationId, patch), onChange: () => { if (version === epoch) {
+            const result = await followVideo(row, { signal: abort.signal, onStage: next => { stage = next; }, status: () => videoStudioAPI.status(row.model.group_id, row.taskID!, abort.signal), content: () => videoStudioAPI.content(row.model.group_id, row.taskID!, abort.signal), update: patch => local.updateRecord(row.id, row.generationId, patch), onChange: () => { if (version === epoch) {
                     void refresh();
                     announce();
                 } } });
@@ -89,7 +95,7 @@ export function useVideoStudio() {
         catch (err) {
             if (version !== epoch)
                 return;
-            const message = abort.signal.aborted ? 'videoStudio.paused' : 'videoStudio.lookupFailed';
+            const message = abort.signal.aborted ? 'videoStudio.paused' : retrievalError(err, stage);
             try {
                 await local.updateRecord(row.id, row.generationId, { error: message, upstreamMessage: abort.signal.aborted ? undefined : requestMessage(err) });
             }

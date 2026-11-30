@@ -57,7 +57,7 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 
 - **AI图片/视频工作台**：`/image-studio` 与 `/admin/image-studio` 保持原路由并用 Tab 切换。视频移植 basketikun/infinite-canvas 新版统一创作页，代码在独立 `features/video-studio`，数据按用户保存在独立 IndexedDB；管理员使用独立 `video_studio_config`。只接通已有 Grok/聚合视频网关，分组媒体开关、审核（含尾帧）、任务归属及结算不可绕过；刷新只查原任务，不自动重发付费生成。不得为视频更新改动图片生成/存储/遮罩/工作流逻辑。上游基线与维护映射见 `docs/VIDEO_STUDIO_UPSTREAM.md`。
 
-- **视频错误透传**：Muse 的 `error/message/msg/detail/last_error` 经网址和凭据过滤后返回请求方，以纯文本保存在浏览器 IndexedDB。直接 API 与工作台均遵守 `NoContentPersistence`，不得把创作错误正文写入 Ops。状态 GET 最多连续重试三次，不自动重发创建或确认。Muse2API 当前视频协议无会话接续确认接口，不得伪造二次确认能力。
+- **视频错误透传**：Muse 的 `error/message/msg/detail/last_error` 经网址和凭据过滤后返回请求方，以纯文本保存在浏览器 IndexedDB。直接 API 与工作台均遵守 `NoContentPersistence`，不得把创作错误正文写入 Ops。状态 GET 最多连续重试三次；已完成任务的内容 GET 对网络/超时/临时 HTTP 错误最多重试两次，取消立即停止。查询、下载、解析失败及解析超时分别提示，保留原任务与安全上游原因；不自动重发创建或确认。Muse2API 当前视频协议无会话接续确认接口，不得伪造二次确认能力。
   部署中的 Muse 使用 `in_progress` 表示生成中，适配器必须归一为 `processing` 并继续查询；不能按未知状态返回 502 或提前结束任务。
 
 - **手机图片导入**：参考图上传/粘贴/拖拽与素材导入统一按真实签名在浏览器解码。支持 HEIC/HEIF、JPEG/PNG/WebP/AVIF/GIF/BMP/TIFF/ICO；输出 JPEG/PNG≤10MiB，保留透明与方向，原图≤32MiB、解码≤64Mi像素，输出长边≤4096。HEIC/TIFF 解码器按需独立分包，沿用已有 CSP；转换中禁用生成，账号/草稿切换丢弃旧结果。RAW/PSD/SVG 明确提示先导出；不改视频、后端协议、遮罩和隐私边界。

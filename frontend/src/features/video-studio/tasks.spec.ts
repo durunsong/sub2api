@@ -6,9 +6,11 @@ const record: VideoRecord = { id: 'r', generationId: 'g', sessionId: 's', create
 describe('video task recovery', () => {
     it('resumes status and saves output without another create', async () => {
         const blob = new Blob(['video'], { type: 'video/mp4' }), updates: Partial<VideoRecord>[] = [];
-        const result = await followVideo(record, { signal: new AbortController().signal, status: async () => ({ id: 'task', status: 'completed' }), content: async () => blob, update: async (patch) => { updates.push(patch); return true; }, onChange: () => { } });
+        const stages: string[] = [];
+        const result = await followVideo(record, { signal: new AbortController().signal, onStage: stage => stages.push(stage), status: async () => ({ id: 'task', status: 'completed' }), content: async () => blob, update: async (patch) => { updates.push(patch); return true; }, onChange: () => { } });
         expect(result?.video).toBe(blob);
         expect(updates.at(-1)).toMatchObject({ status: 'success', video: blob, width: 320, height: 180, videoDurationMs: 1000 });
+        expect(stages).toEqual(['status', 'download', 'metadata']);
     });
     it('does not fetch output or resurrect a deleted record', async () => {
         const content = vi.fn();
@@ -75,5 +77,53 @@ it('cancels while waiting to recover a transient status failure', async () => {
   await vi.advanceTimersByTimeAsync(0); abort.abort(); await vi.runAllTimersAsync();
   expect(await outcome).toMatchObject({ name: 'AbortError' });
   expect(status).toHaveBeenCalledTimes(1);
+ } finally { vi.useRealTimers(); }
+});
+
+it.each([0, 408, 429, 500, 502, 503, 504])('recovers download status %s without querying or creating another task', async code => {
+ vi.useFakeTimers();
+ try {
+  const video = new Blob(['video'], { type: 'video/mp4' });
+  const status = vi.fn().mockResolvedValue({ id: 'task', status: 'completed' });
+  const content = vi.fn().mockRejectedValueOnce({ status: code }).mockResolvedValue(video);
+  const updates: Partial<VideoRecord>[] = [];
+  const outcome = followVideo(record, { signal: new AbortController().signal, status, content, update: async patch => { updates.push(patch); return true; }, onChange() {} }).catch(error => ({ error }));
+  await vi.runAllTimersAsync();
+  expect(await outcome).toMatchObject({ video, unsaved: false });
+  expect(content).toHaveBeenCalledTimes(2);
+  expect(status).toHaveBeenCalledTimes(1);
+  expect(updates.at(-1)).toMatchObject({ status: 'success', video });
+ } finally { vi.useRealTimers(); }
+});
+
+it('bounds download retries and leaves the original task recoverable', async () => {
+ vi.useFakeTimers();
+ try {
+  const error = { status: 502, message: '结果暂不可用' }, content = vi.fn().mockRejectedValue(error);
+  const updates: Partial<VideoRecord>[] = [];
+  const outcome = followVideo(record, { signal: new AbortController().signal, status: async () => ({ id: 'task', status: 'completed' }), content, update: async patch => { updates.push(patch); return true; }, onChange() {} }).catch(err => err);
+  await vi.runAllTimersAsync();
+  expect(await outcome).toBe(error);
+  expect(content).toHaveBeenCalledTimes(3);
+  expect(updates.every(patch => patch.status !== 'success' && patch.taskID === undefined)).toBe(true);
+ } finally { vi.useRealTimers(); }
+});
+
+it.each([401, 403, 404, 422])('does not retry permanent download status %s', async code => {
+ const error = { status: code }, content = vi.fn().mockRejectedValue(error);
+ await expect(followVideo(record, { signal: new AbortController().signal, status: async () => ({ id: 'task', status: 'completed' }), content, update: async () => true, onChange() {} })).rejects.toBe(error);
+ expect(content).toHaveBeenCalledTimes(1);
+});
+
+it('cancels a pending download retry without starting another request', async () => {
+ vi.useFakeTimers();
+ try {
+  const abort = new AbortController(), content = vi.fn().mockRejectedValue({ status: 0 });
+  const outcome = followVideo(record, { signal: abort.signal, status: async () => ({ id: 'task', status: 'completed' }), content, update: async () => true, onChange() {} }).catch(err => err);
+  await vi.advanceTimersByTimeAsync(0);
+  abort.abort();
+  await vi.runAllTimersAsync();
+  expect(await outcome).toMatchObject({ name: 'AbortError' });
+  expect(content).toHaveBeenCalledTimes(1);
  } finally { vi.useRealTimers(); }
 });

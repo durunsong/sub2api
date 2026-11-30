@@ -16,9 +16,9 @@ export function readVideoMetadata(blob: Blob, signal?: AbortSignal): Promise<Vid
             video.load();
             URL.revokeObjectURL(url);
         };
-        const fail = () => { cleanup(); reject(new Error('videoStudio.invalidVideo')); };
+        const fail = () => { cleanup(); reject(new Error('videoStudio.metadataFailed')); };
         const abort = () => { cleanup(); reject(new DOMException('Aborted', 'AbortError')); };
-        const timer = setTimeout(fail, 15000);
+        const timer = setTimeout(() => { cleanup(); reject(new Error('videoStudio.metadataTimeout')); }, 15000);
         video.onloadedmetadata = () => {
             const result = { width: video.videoWidth, height: video.videoHeight, videoDurationMs: Math.round(video.duration * 1000) };
             if (!result.width || !result.height || !Number.isFinite(result.videoDurationMs) || result.videoDurationMs <= 0) {

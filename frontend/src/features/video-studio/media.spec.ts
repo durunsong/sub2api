@@ -30,8 +30,19 @@ it('rejects undecodable output rather than persisting it as a successful video',
   const video = fixture(0, NaN)
   const result = readVideoMetadata(new Blob(['invalid']))
   video.dispatchEvent(new Event('loadedmetadata'))
-  await expect(result).rejects.toThrow('videoStudio.invalidVideo')
+  await expect(result).rejects.toThrow('videoStudio.metadataFailed')
   expect(URL.revokeObjectURL).toHaveBeenCalled()
+})
+
+it('distinguishes a metadata timeout and releases browser resources', async () => {
+  vi.useFakeTimers()
+  try {
+    fixture(320, 1)
+    const result = readVideoMetadata(new Blob(['video'])).catch(error => error)
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(await result).toMatchObject({ message: 'videoStudio.metadataTimeout' })
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test')
+  } finally { vi.useRealTimers() }
 })
 
 it('releases the URL when account switching aborts inspection', async () => {

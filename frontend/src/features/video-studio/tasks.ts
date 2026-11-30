@@ -1,11 +1,17 @@
 import type { VideoRecord, VideoTaskStatus } from './types';
 import { readVideoMetadata, type VideoMetadata } from './media';
+export type VideoRetrievalStage = 'status' | 'download' | 'metadata';
 interface TaskDependencies {
     signal: AbortSignal;
     status: () => Promise<VideoTaskStatus>;
     content: () => Promise<Blob>;
     update: (patch: Partial<VideoRecord>) => Promise<boolean>;
     onChange: () => void;
+    onStage?: (stage: VideoRetrievalStage) => void;
+}
+function transientFailure(err: unknown): boolean {
+    return !!err && typeof err === 'object' && 'status' in err
+        && typeof err.status === 'number' && [0, 408, 429, 500, 502, 503, 504].includes(err.status);
 }
 function delay(signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -15,6 +21,19 @@ function delay(signal: AbortSignal): Promise<void> {
         if (signal.aborted)
             abort();
     });
+}
+async function downloadVideo(deps: TaskDependencies): Promise<Blob> {
+    for (let attempt = 0; ; attempt++) {
+        deps.signal.throwIfAborted();
+        try {
+            return await deps.content();
+        } catch (err) {
+            deps.signal.throwIfAborted();
+            // Retry only retrieval of the completed task, never a paid generation.
+            if (!transientFailure(err) || attempt >= 2) throw err;
+            await delay(deps.signal);
+        }
+    }
 }
 export async function followVideo(record: VideoRecord, deps: TaskDependencies): Promise<VideoMetadata & {
     video: Blob;
@@ -26,12 +45,12 @@ export async function followVideo(record: VideoRecord, deps: TaskDependencies): 
         deps.signal.throwIfAborted();
         let task: VideoTaskStatus;
         try {
+            deps.onStage?.('status');
             task = await deps.status();
             statusFailures = 0;
         } catch (err) {
             deps.signal.throwIfAborted();
-            const status = err && typeof err === 'object' && 'status' in err ? err.status : undefined;
-            if (![0, 408, 429, 500, 502, 503, 504].includes(Number(status)) || status === undefined || ++statusFailures > 3)
+            if (!transientFailure(err) || ++statusFailures > 3)
                 throw err;
             await delay(deps.signal);
             continue;
@@ -46,8 +65,10 @@ export async function followVideo(record: VideoRecord, deps: TaskDependencies): 
             return;
         }
         if (task.status === 'completed') {
-            const video = await deps.content();
+            deps.onStage?.('download');
+            const video = await downloadVideo(deps);
             deps.signal.throwIfAborted();
+            deps.onStage?.('metadata');
             const metadata = await readVideoMetadata(video, deps.signal);
             deps.signal.throwIfAborted();
             const durationMs = Date.now() - record.createdAt;

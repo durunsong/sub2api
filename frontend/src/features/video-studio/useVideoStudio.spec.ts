@@ -159,7 +159,25 @@ it('keeps the final lookup error for original-task recovery', async () => {
  const record = { id: 'r', generationId: 'g', taskID: 'task', model: { group_id: 7 } } as VideoRecord;
  mocks.follow.mockRejectedValue({ status: 502, message: '暂时不可用，请稍后查询' });
  await studio.resume(record);
- expect(mocks.updateRecord).toHaveBeenCalledWith('r', 'g', expect.objectContaining({ error: 'videoStudio.lookupFailed', upstreamMessage: '暂时不可用，请稍后查询' }));
+ expect(mocks.updateRecord).toHaveBeenCalledWith('r', 'g', expect.objectContaining({ error: 'videoStudio.statusFailed', upstreamMessage: '暂时不可用，请稍后查询' }));
+ expect(mocks.generate).not.toHaveBeenCalled();
+ wrapper.unmount();
+});
+
+it.each([
+ ['status', { status: 502, message: '查询暂不可用' }, 'videoStudio.statusFailed', '查询暂不可用'],
+ ['download', { status: 502, message: '下载暂不可用' }, 'videoStudio.downloadFailed', '下载暂不可用'],
+ ['download', new Error('videoStudio.invalidVideo'), 'videoStudio.invalidVideo', undefined],
+ ['metadata', new Error('videoStudio.metadataFailed'), 'videoStudio.metadataFailed', undefined],
+ ['metadata', new Error('videoStudio.metadataTimeout'), 'videoStudio.metadataTimeout', undefined],
+ ['metadata', new Error('native diagnostic with private data'), 'videoStudio.metadataFailed', undefined],
+ ['status', new Error('videoStudio.invalidResponse'), 'videoStudio.invalidResponse', undefined],
+])('preserves the %s failure stage and only displayable details', async (stage, error, key, detail) => {
+ const { studio, wrapper } = start(); await flushPromises();
+ const record = { id: 'r', generationId: 'g', taskID: 'task', model: { group_id: 7 } } as VideoRecord;
+ mocks.follow.mockImplementation(async (_record, deps) => { deps.onStage?.(stage); throw error; });
+ await studio.resume(record);
+ expect(mocks.updateRecord).toHaveBeenCalledWith('r', 'g', { error: key, upstreamMessage: detail });
  expect(mocks.generate).not.toHaveBeenCalled();
  wrapper.unmount();
 });
