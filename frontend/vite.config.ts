@@ -110,6 +110,10 @@ export default defineConfig(({ mode }) => {
          */
         manualChunks(id: string) {
           if (id.includes('node_modules')) {
+            // Import decoders load only for HEIC/TIFF, never with the shared app bundle.
+            if (id.includes('/heic-to/')) return 'image-import-heic'
+            if (id.includes('/utif2/') || id.includes('/pako/')) return 'image-import-tiff'
+
             // Vue 核心库
             if (
               id.includes('/vue/') ||

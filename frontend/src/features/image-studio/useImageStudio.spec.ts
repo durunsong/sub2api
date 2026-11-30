@@ -3,9 +3,10 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useImageStudio } from './useImageStudio'
 
-const mocks = vi.hoisted(() => ({ generate: vi.fn(), catalog: vi.fn(), activeOwners: vi.fn(), releaseOwner: vi.fn(), db: {} as Record<string, ReturnType<typeof vi.fn>>, user: { user: { id: 7 } } }))
+const mocks = vi.hoisted(() => ({ prepare: vi.fn(), generate: vi.fn(), catalog: vi.fn(), activeOwners: vi.fn(), releaseOwner: vi.fn(), db: {} as Record<string, ReturnType<typeof vi.fn>>, user: { user: { id: 7 } } }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => mocks.user }))
 vi.mock('./api', () => ({ imageStudioAPI: { catalog: mocks.catalog }, generateImages: mocks.generate, imageToDataURL: async () => 'data:image/png;base64,YQ==' }))
+vi.mock('./imageImport', () => ({ prepareImageImport: mocks.prepare }))
 vi.mock('./taskOwner', () => ({ createTaskOwner: () => ({ id: 'current-owner', ready: Promise.resolve(), release: mocks.releaseOwner, activeOwners: mocks.activeOwners }) }))
 vi.mock('./storage', () => ({ createImageStudioDB: () => mocks.db }))
 let studio: ReturnType<typeof useImageStudio>
@@ -17,17 +18,73 @@ async function setup() {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.prepare.mockImplementation(async (image: Blob) => image)
   mocks.activeOwners.mockResolvedValue(new Set(['current-owner']))
   mocks.user = reactive({ user: { id: 7 } })
   mocks.catalog.mockResolvedValue({ enabled: true, models: [model] })
   for (const name of ['listHistory','listAssets','listCategories','listTasks','listPrompts']) mocks.db[name] = vi.fn().mockResolvedValue([])
   mocks.db.getDraft = vi.fn().mockResolvedValue(null)
-  for (const name of ['saveHistory','saveTask','deleteTask','saveDraft','close']) mocks.db[name] = vi.fn().mockResolvedValue(undefined)
+  for (const name of ['saveAsset','saveHistory','saveTask','deleteTask','saveDraft','close']) mocks.db[name] = vi.fn().mockResolvedValue(undefined)
   mocks.generate.mockResolvedValue({ images: [new Blob(['png'], { type: 'image/png' })] })
 })
 afterEach(() => { wrapper?.unmount(); vi.useRealTimers() })
 
 describe('image studio task lifecycle', () => {
+  it('normalizes imported references and assets before storing them', async () => {
+    await setup()
+    const source = new Blob(['heic'], { type: 'image/heic' })
+    const normalized = new Blob(['jpeg'], { type: 'image/jpeg' })
+    mocks.prepare.mockResolvedValue(normalized)
+    await studio.addReferences([source])
+    expect(studio.references.value[0]).toBe(normalized)
+    await studio.saveAsset(source, 'phone.heic')
+    expect(mocks.db.saveAsset.mock.calls[0][0].image).toBe(normalized)
+  })
+  it('shows import progress and blocks generation until conversion completes', async () => {
+    await setup()
+    studio.prompt.value = 'portrait'
+    let finish!: (image: Blob) => void
+    mocks.prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const pending = studio.addReferences([new Blob(['heic'])])
+    expect(studio.importing.value).toBe(true)
+    expect(studio.canGenerate.value).toBe(false)
+    await studio.submit()
+    expect(mocks.generate).not.toHaveBeenCalled()
+    finish(new Blob(['jpeg'], { type: 'image/jpeg' }))
+    await pending
+    expect(studio.importing.value).toBe(false)
+    expect(studio.canGenerate.value).toBe(true)
+  })
+  it('does not import converted references into a new draft', async () => {
+    await setup()
+    let finish!: (image: Blob) => void
+    mocks.prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const pending = studio.addReferences([new Blob(['heic'])])
+    studio.newDraft()
+    finish(new Blob(['jpeg'], { type: 'image/jpeg' }))
+    await pending
+    expect(studio.references.value).toEqual([])
+  })
+  it('does not save a converted asset into a different account', async () => {
+    await setup()
+    let finish!: (image: Blob) => void
+    mocks.prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const pending = studio.saveAsset(new Blob(['heic']))
+    mocks.user.user.id = 8
+    await flushPromises()
+    finish(new Blob(['jpeg'], { type: 'image/jpeg' }))
+    await pending
+    expect(mocks.db.saveAsset).not.toHaveBeenCalled()
+    expect(studio.importing.value).toBe(false)
+  })
+  it('leaves references intact and reports an import error when any file cannot be decoded', async () => {
+    await setup()
+    mocks.prepare.mockRejectedValueOnce(new Error('imageStudio.errors.importDecode'))
+    await studio.addReferences([new Blob(['broken'])])
+    expect(studio.references.value).toEqual([])
+    expect(studio.error.value).toBe('imageStudio.errors.importDecode')
+    expect(studio.importing.value).toBe(false)
+  })
   it('sends and persists an edit mask with the original image, retries it, and isolates ordinary generation', async () => {
     mocks.catalog.mockResolvedValue({ enabled: true, models: [{ ...model, supports_mask: true }] })
     await setup()

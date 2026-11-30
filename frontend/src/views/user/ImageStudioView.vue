@@ -12,6 +12,7 @@ import Icon from '@/components/icons/Icon.vue'
 import ImagePreview from '@/features/image-studio/components/ImagePreview.vue'
 import ResultBatch from '@/features/image-studio/components/ResultBatch.vue'
 import { prepareImageDownload } from '@/features/image-studio/download'
+import { IMAGE_IMPORT_ACCEPT, isImageImportFile } from '@/features/image-studio/imageImport'
 import { groupResults } from '@/features/image-studio/batches'
 import GenerationPending from '@/features/image-studio/components/GenerationPending.vue'
 import BlobImage from '@/features/image-studio/components/BlobImage.vue'
@@ -251,9 +252,9 @@ async function pasteImages() {
 function transferImages(data: DataTransfer | null): File[] {
   if (!data) return []
   const images = Array.from(data.items || [])
-    .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
-    .map(item => item.getAsFile()).filter((file): file is File => file !== null)
-  return images.length ? images : Array.from(data.files || []).filter(file => file.type.startsWith('image/'))
+    .filter(item => item.kind === 'file')
+    .map(item => item.getAsFile()).filter((file): file is File => file !== null && isImageImportFile(file))
+  return images.length ? images : Array.from(data.files || []).filter(isImageImportFile)
 }
 function pasteReference(event: ClipboardEvent) {
   if (props.inactive) return
@@ -411,6 +412,7 @@ function previewHistory(item: ImageHistory) {
                 </div>
                 <button v-if="!studio.references.length" type="button" class="w-full py-3 text-xs leading-5 text-gray-500 dark:text-dark-300" :disabled="!studio.selectedModel?.max_references" @click="uploadInput?.click()">{{ studio.selectedModel?.max_references ? t('imageStudio.referenceHint') : t('imageStudio.noReferencesSupported') }}</button>
               </div>
+              <p v-if="studio.importing" role="status" aria-live="polite" class="mt-2 text-xs text-primary-600 dark:text-primary-300">{{ t('imageStudio.importing') }}</p>
               <p id="studio-reference-help" class="mt-2 text-xs leading-5 text-gray-500 dark:text-dark-300">{{ t('imageStudio.referencePasteHint') }}</p>
             </section>
           </div>
@@ -496,13 +498,15 @@ function previewHistory(item: ImageHistory) {
         <button type="button" data-generate class="btn btn-primary min-h-11 shrink-0 px-4 sm:px-6" :disabled="!studio.canGenerate || Boolean(customSizeError)" @click="generateFromDock"><Icon name="sparkles" size="sm" />{{ generateLabel }}</button>
       </div>
     </div>
-    <input ref="uploadInput" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="upload($event)" />
+    <input ref="uploadInput" type="file" :accept="IMAGE_IMPORT_ACCEPT" multiple class="hidden" @change="upload($event)" />
     <input ref="importInput" type="file" accept="application/json,.json" class="hidden" @change="importBackup" />
-    <input ref="assetUploadInput" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="upload($event, true)" />
+    <input ref="assetUploadInput" type="file" :accept="IMAGE_IMPORT_ACCEPT" multiple class="hidden" @change="upload($event, true)" />
     <WorkflowLibrary :key="auth.user?.id" :show="libraryOpen" :initial-tab="libraryTab" :prompts="studio.prompts" :initial-prompt="studio.prompt" :references="studio.references" :can-run="studio.enabled && Boolean(studio.selectedModel) && !customSizeError" @close="libraryOpen = false" @save="studio.savePrompt" @delete="studio.deletePrompt" @use="studio.prompt = $event" @run="generate" />
     <MaskEditor v-if="maskImage" :show="Boolean(maskImage)" :blob="maskImage" :native-mask="maskNative" @close="maskImage = null" @confirm="submitEdit" />
     <BaseDialog close-tooltip :show="assetsOpen" :title="t('imageStudio.assets')" width="wide" @close="assetsOpen = false">
       <div class="mb-4 flex flex-wrap gap-3"><input v-model="assetSearch" class="input min-w-0 flex-1" :aria-label="t('imageStudio.searchAssets')" :placeholder="t('imageStudio.searchAssets')" /><button class="btn btn-primary" @click="assetUploadInput?.click()">{{ t('imageStudio.uploadAsset') }}</button></div>
+      <p v-if="studio.importing" role="status" aria-live="polite" class="mb-3 text-sm text-primary-600 dark:text-primary-300">{{ t('imageStudio.importing') }}</p>
+      <p v-if="studio.error" role="alert" class="mb-3 text-sm text-red-600 dark:text-red-300">{{ formatError(studio.error) }}</p>
       <div v-if="filteredAssets.length" class="grid grid-cols-2 gap-4 sm:grid-cols-3"><article v-for="asset in filteredAssets" :key="asset.id" class="overflow-hidden rounded-lg border border-gray-200 dark:border-dark-700"><button v-tooltip type="button" data-preview-asset class="preview-trigger" :aria-label="t('imageStudio.previewAsset', { name: asset.name })" @click="setPreview(filteredAssets.map(item => item.image), filteredAssets.map(item => item.name), filteredAssets.findIndex(item => item.id === asset.id))"><BlobImage :blob="asset.image" :alt="asset.name" class="aspect-square w-full object-cover" /><span class="preview-cue"><Icon name="eye" size="xs" />{{ t('imageStudio.previewImage') }}</span></button><div class="flex items-center justify-between gap-2 p-2"><div class="min-w-0"><p class="truncate text-xs">{{ asset.name }}</p><button type="button" class="text-button mt-1 min-h-11" :disabled="!studio.selectedModel?.max_references" @click="studio.addReferences([asset.image]); assetsOpen = false">{{ t('imageStudio.useReference') }}</button></div><button v-tooltip class="icon-button shrink-0" :aria-label="t('imageStudio.deleteAsset')" @click="confirm('imageStudio.deleteAsset', t('imageStudio.deleteAssetConfirm'), () => studio.deleteAsset(asset.id), true)"><Icon name="trash" size="sm" /></button></div></article></div><p v-else class="py-16 text-center text-sm text-gray-500 dark:text-dark-300">{{ assetSearch ? t('imageStudio.noMatches') : t('imageStudio.noAssets') }}</p>
     </BaseDialog>
     <ImagePreview :show="Boolean(preview)" :images="preview?.images || []" :captions="preview?.captions || []" :initial-index="preview?.index || 0" @close="preview = null" @download="downloadImage" />

@@ -2,6 +2,7 @@
 // Browser integration against Vite, with deterministic HTTP fixtures and real IndexedDB.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const path = require('node:path')
 const { chromium } = require('playwright')
 const base = process.env.STUDIO_TEST_URL || 'http://127.0.0.1:5179'
 const output = process.env.STUDIO_SCREENSHOT_DIR || '/tmp/sub2api-image-studio-ui'
@@ -68,6 +69,13 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: '图像创作', mo
     await page.goto(`${base}/image-studio`)
     await page.getByRole('main').getByRole('tab',{name:'图片创作',exact:true}).waitFor()
     fixture = await page.evaluate(() => { const canvas=document.createElement('canvas');canvas.width=600;canvas.height=400;const ctx=canvas.getContext('2d');ctx.fillStyle='#e8dfd0';ctx.fillRect(0,0,600,400);ctx.fillStyle='#4b5e45';ctx.beginPath();ctx.moveTo(0,350);ctx.lineTo(240,80);ctx.lineTo(400,300);ctx.lineTo(500,140);ctx.lineTo(600,400);ctx.fill();return canvas.toDataURL('image/png').split(',')[1] })
+    // A real phone-format upload must become a compatible local reference before any generation.
+    await page.locator('input[type="file"][accept*=".heic"]').first().setInputFiles(path.join(__dirname, 'fixtures/image-import/color-halves.heic'))
+    await page.getByRole('button', { name: '移除参考图 1', exact: true }).waitFor()
+    const importedType = await page.locator('[data-reference-dropzone] img').first().evaluate(async image => (await (await fetch(image.src)).blob()).type)
+    assert.equal(importedType, 'image/jpeg')
+    assert.equal(generation, 0)
+    await page.getByRole('button', { name: '移除参考图 1', exact: true }).click()
     // Exercise clipboard/drag payloads without touching the host clipboard.
     await page.locator('[data-reference-dropzone]').focus()
     const pasted = await page.evaluate(async encoded => {

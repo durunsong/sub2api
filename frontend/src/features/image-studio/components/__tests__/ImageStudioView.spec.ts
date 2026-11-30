@@ -205,6 +205,15 @@ describe('ImageStudioView', () => {
     wrapper.unmount()
   })
 
+  it('accepts phone images with missing MIME through both upload selectors and drop', async () => {
+    const wrapper = render()
+    const selectors = wrapper.findAll('input[type="file"]').filter(input => input.attributes('accept')?.includes('image/'))
+    expect(selectors).toHaveLength(2)
+    expect(selectors.every(input => input.attributes('accept')?.includes('.heic'))).toBe(true)
+    const image = new File(['heic'], 'IMG_0001.HEIC')
+    await wrapper.get('[data-reference-dropzone]').trigger('drop', { dataTransfer: { types: ['Files'], files: [image] } })
+    expect(fixture.state.addReferences).toHaveBeenCalledWith([image])
+  })
   it('highlights file drag within the reference zone and adds dropped images once', async () => {
     const wrapper = render()
     const image = new File(['image'], 'drop.png', { type: 'image/png' })
