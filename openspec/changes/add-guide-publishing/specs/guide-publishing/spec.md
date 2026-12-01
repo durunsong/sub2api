@@ -49,3 +49,12 @@ Administrators SHALL be able to insert multiple screenshot URLs and formatted in
 - **WHEN** a reader clicks or presses Enter/Space on an unlinked image
 - **THEN** a focus-contained preview opens, Escape closes it and focus returns to the image
 - **AND** linked images retain their link behavior
+
+### Requirement: Copy code examples
+Readers and administrators previewing a guide SHALL be able to copy each nonempty code block independently.
+
+#### Scenario: Copy code
+- **WHEN** a user activates a code block copy button with a pointer or keyboard
+- **THEN** the exact code text, including indentation and line breaks, is copied without UI labels or search markup
+- **AND** the button reports success only after a successful copy, or reports failure and permits retry
+- **AND** navigating away cleans up that block's controls and feedback timers

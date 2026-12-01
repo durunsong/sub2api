@@ -6,3 +6,4 @@
 - [x] 5. Verify published text search, highlighted excerpts, keyboard navigation and back-to-top on the live reader.
 
 - [x] 6. Verify screenshot template insertion, shared responsive layout, image preview keyboard behavior and a live desktop/mobile example.
+- [x] 7. Verify per-block clipboard controls in reader and admin preview, including formatting, failure/retry and navigation cleanup.

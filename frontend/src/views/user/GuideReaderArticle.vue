@@ -6,6 +6,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import { Icon } from '@/components/icons'
 import type { GuideArticle } from '@/api/guides'
 import { renderGuideMarkdown } from '@/utils/guideMarkdown'
+import { useGuideCodeCopy } from '@/composables/useGuideCodeCopy'
 import '@/styles/announcement-markdown.css'
 import '@/styles/guide-markdown.css'
 
@@ -37,6 +38,8 @@ function openImage(event: MouseEvent | KeyboardEvent) {
   imageFailed.value = false
   previewImage.value = { src: img.src, alt: img.alt }
 }
+
+useGuideCodeCopy(body, () => rendered.value.html)
 
 const activeHeading = ref('')
 watch([body, rendered], (_, __, cleanup) => {

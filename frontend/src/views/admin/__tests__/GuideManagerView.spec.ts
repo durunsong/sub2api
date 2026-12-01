@@ -6,6 +6,7 @@ import GuideManagerView from '../GuideManagerView.vue'
 import messages from '@/i18n/locales/en/guideManager'
 import { guideAdminAPI, type GuideDraft } from '@/api/guides'
 
+vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn().mockResolvedValue(true) }) }))
 vi.mock('@/api/guides', () => ({ guideAdminAPI: {
   list: vi.fn(), create: vi.fn(), update: vi.fn(), publish: vi.fn(), unpublish: vi.fn(), remove: vi.fn()
 } }))

@@ -18,7 +18,7 @@ const content = [
 async function run() {
   const browser = await chromium.launch({ headless: true, channel: 'chrome' })
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 800 } })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] })
     const user = { id: 984001, role: 'user', username: 'Reader', email: 'reader@example.invalid', status: 'active' }
     await context.addInitScript(user => {
       localStorage.setItem('auth_token', 'guide-test-token')
@@ -44,6 +44,12 @@ async function run() {
       const el = document.getElementById(id)
       return el && Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)) < 3
     }, id)
+    await page.goto(`${base}/guides/intro`)
+    const copyButton = page.locator('.guide-code-copy').first()
+    await copyButton.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('.guide-code-copy')?.textContent === 'Copied')
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), longText + '\n', 'Copies the exact code using the keyboard')
     await page.goto(`${base}/guides/intro#section-2`)
     await atHeading('section-2')
     const rail = await toc.boundingBox()

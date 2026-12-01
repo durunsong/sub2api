@@ -11,6 +11,7 @@ const { list, get, store } = vi.hoisted(() => ({
     cachedPublicSettings: { custom_menu_items: [] as { id: string; label: string; visibility: string }[] }, docUrl: '',
   },
 }))
+vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn().mockResolvedValue(true) }) }))
 vi.mock('@/api/guides', () => ({ guideAPI: { list, get } }))
 vi.mock('@/stores', () => ({ useAppStore: () => store }))
 vi.mock('@/components/layout/AppLayout.vue', () => ({ default: { template: '<div><slot /></div>' } }))

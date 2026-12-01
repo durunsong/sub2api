@@ -64,7 +64,7 @@
               </div>
               <GuideMarkdownEditor v-if="editorMode === 'write'" :key="selected?.id" v-model="form.content" :invalid="!validContent" />
               <div v-else class="min-h-64 overflow-x-auto rounded-lg border border-gray-200 p-4 dark:border-dark-700">
-                <div v-if="hasBody" class="guide-markdown markdown-body break-words" v-html="previewHtml" />
+                <div v-if="hasBody" ref="previewBody" class="guide-markdown markdown-body break-words" v-html="previewHtml" />
                 <p v-else class="text-sm text-gray-500 dark:text-gray-400">{{ t('guideManager.emptyPreview') }}</p>
               </div>
               <p id="guide-content-limit" class="mt-1 text-xs" :class="limitStyle(!validContent)">
@@ -96,6 +96,7 @@ import { guideAdminAPI, type GuideDraft } from '@/api/guides'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { renderGuideMarkdown } from '@/utils/guideMarkdown'
+import { useGuideCodeCopy } from '@/composables/useGuideCodeCopy'
 import '@/styles/announcement-markdown.css'
 import '@/styles/guide-markdown.css'
 import GuideManagerLibrary from './GuideManagerLibrary.vue'
@@ -123,6 +124,8 @@ const hasBody = computed(() => /\P{White_Space}/u.test(form.value.content))
 const limitStyle = (invalid: boolean) => invalid ? 'text-red-700 dark:text-red-300' : 'text-gray-500 dark:text-gray-400'
 const editorMode = ref<'write' | 'preview'>('write')
 const previewHtml = computed(() => renderGuideMarkdown(form.value.content).html)
+const previewBody = ref<HTMLElement>()
+useGuideCodeCopy(previewBody, () => previewHtml.value)
 const categories = computed(() => [...new Set(guides.value.map(guide => guide.category).filter(Boolean))])
 const dirty = computed(() => {
   const original = fields(selected.value)
