@@ -117,7 +117,7 @@ watch([() => route.params.id, listState, retryCount], async ([id], _, onCleanup)
           </button>
           <div id="guide-index" class="mt-3 md:max-h-[calc(100vh-10rem)] md:overflow-y-auto" :class="menuOpen ? 'block' : 'hidden md:block'">
             <h2 class="hidden px-2 text-base font-semibold md:block">{{ t('guideReader.catalog') }}</h2>
-            <div v-for="[category, items] in groups" :key="category" class="mt-5">
+            <div v-for="[category, items] in groups" :key="category" class="mt-[5px] first-of-type:mt-5">
               <h3 class="mb-1 px-2 text-xs font-semibold text-gray-600 dark:text-dark-300">{{ category || t('guideReader.general') }}</h3>
               <ul>
                 <li v-for="item in items" :key="item.id">
