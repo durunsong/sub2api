@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import { renderGuideMarkdown } from '../guideMarkdown'
+
+describe('guide article markup shared by the editor and reader', () => {
+  it('formats screenshot steps without treating ordinary tables as instructional layouts', () => {
+    const { html } = renderGuideMarkdown('| 步骤 | 说明 |\n| --- | --- |\n| ![首页](https://example.com/one.png)<br>![菜单](https://example.com/two.png) | **入口**<br>点击菜单 |', '入口')
+    const root = document.createElement('div')
+    root.innerHTML = html
+    expect(root.querySelector('table')?.classList.contains('guide-steps')).toBe(true)
+    expect(root.querySelectorAll('.guide-steps td:first-child img')).toHaveLength(2)
+    expect(root.querySelectorAll('th[scope="col"]')).toHaveLength(2)
+    expect(root.querySelector('mark')?.textContent).toBe('入口')
+    const plain = renderGuideMarkdown('| Product | Description |\n| --- | --- |\n| ![icon](https://example.com/icon.png) | Value |').html
+    expect(plain).not.toContain('guide-steps')
+    expect(renderGuideMarkdown('<table class="guide-steps" style="position:fixed"><tr><td>x</td></tr></table>').html).not.toMatch(/class=|style=/)
+  })
+  it('builds stable collision-free anchors from rendered heading text', () => {
+    const { headings, html } = renderGuideMarkdown('## 1. **开通** VA\n## 1. 开通 VA\n### 1. 开通 VA-2\n\n[首节](#1-开通-va)')
+    expect(headings.map(h => h.id)).toEqual(['1-开通-va', '1-开通-va-2', '1-开通-va-2-2'])
+    expect(headings[0]).toMatchObject({ text: '1. 开通 VA', level: 2 })
+    expect(html).toContain('id="1-开通-va"')
+    expect(html).toContain('<strong>开通</strong>')
+  })
+  it('marks literal search terms in visible text without changing links or stable heading IDs', () => {
+    const { html, headings } = renderGuideMarkdown('## A+B\n\n[a+b](https://example.com/a+b)', 'a+b')
+    expect(html.match(/<mark>/g)).toHaveLength(2)
+    expect(html).toContain('href="https://example.com/a+b"')
+    expect(headings[0].id).toBe('ab')
+  })
+  it('retains tables, code and normal images while stripping active markup and unsafe URLs', () => {
+    const { html } = renderGuideMarkdown('| A | B |\n| - | - |\n| a | b |\n\n```sh\ntest\n```\n\n![demo](https://example.com/docs.png)\n\n<iframe src="/admin"></iframe>\n\n[bad](javascript:noop)')
+    expect(html).toContain('<table>')
+    expect(html).toContain('<pre><code')
+    expect(html).toContain('https://example.com/docs.png')
+    expect(html).not.toMatch(/<iframe|href="javascript:/i)
+  })
+})

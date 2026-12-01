@@ -5,3 +5,8 @@ export function resolveCustomMenuLabel(item: Pick<CustomMenuItem, 'label' | 'vis
     ? tutorialLabel
     : item.label
 }
+
+/** Historical user-facing tutorial menus remain reachable at their custom-page URLs. */
+export function isLegacyGuideMenu(item: Pick<CustomMenuItem, 'label' | 'visibility'>): boolean {
+  return item.visibility === 'user' && ['文档', '使用教程'].includes(item.label.trim())
+}

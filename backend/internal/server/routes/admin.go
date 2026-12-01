@@ -32,6 +32,13 @@ func RegisterAdminRoutes(
 	admin.Use(middleware.AdminComplianceGuard(settingService))
 	// 受限密钥的账户操作走独立资源校验，普通管理员保持原处理器。
 	admin.Use(h.Admin.Account.ScopedAdminKeyAccounts)
+	guides := admin.Group("/guides")
+	guides.GET("", h.Guides.ListDrafts)
+	guides.POST("", h.Guides.Create)
+	guides.PUT("/:id", h.Guides.Update)
+	guides.POST("/:id/publish", h.Guides.Publish)
+	guides.POST("/:id/unpublish", h.Guides.Unpublish)
+	guides.DELETE("/:id", h.Guides.Delete)
 	if h.ImageStudio != nil {
 		admin.GET("/image-studio/videos/config", h.ImageStudio.GetVideoConfig)
 		admin.PUT("/image-studio/videos/config", h.ImageStudio.SetVideoConfig)

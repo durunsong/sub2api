@@ -30,10 +30,8 @@
               :custom-endpoints="publicSettings?.custom_endpoints || []"
             />
             <!-- ponytail: 与 API 节点同行；左连哪、右怎么配 -->
-            <a
-              href="/docs/"
-              target="_blank"
-              rel="noopener noreferrer"
+            <router-link
+              to="/guides"
               class="ml-auto flex max-w-full items-center gap-3 rounded-lg border border-primary-200/80 bg-primary-50/80 px-3 py-1.5 text-left transition-colors hover:border-primary-300 hover:bg-primary-50 dark:border-primary-800/60 dark:bg-primary-900/20 dark:hover:border-primary-700 dark:hover:bg-primary-900/30"
               data-tour="keys-docs-guide"
             >
@@ -48,7 +46,7 @@
               <span class="shrink-0 text-xs font-semibold text-primary-600 dark:text-primary-400">
                 {{ t('keys.docsGuide.cta') }}
               </span>
-            </a>
+            </router-link>
           </div>
           <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-3 text-sm">
             <span class="text-gray-600 dark:text-gray-300">

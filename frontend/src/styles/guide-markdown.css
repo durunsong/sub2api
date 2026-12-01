@@ -1,0 +1,31 @@
+/* Shared only by guide previews and published articles. */
+.guide-markdown { container-type: inline-size; }
+.guide-markdown table:not(.guide-steps) { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
+.guide-markdown a { @apply text-primary-700 decoration-primary-500/30 hover:decoration-primary-600 dark:text-primary-300; }
+.guide-markdown li::marker { @apply text-primary-600 dark:text-primary-400; }
+.guide-markdown th { @apply bg-primary-50 bg-none dark:bg-primary-950; }
+.guide-markdown img[role="button"] { cursor: zoom-in; }
+.guide-markdown img[role="button"]:focus-visible { @apply outline outline-2 outline-offset-4 outline-primary-500; }
+.guide-markdown .guide-steps {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border-radius: 0;
+}
+.guide-markdown .guide-steps th:first-child { width: 72%; }
+.guide-markdown .guide-steps th,
+.guide-markdown .guide-steps td { vertical-align: top; overflow-wrap: anywhere; }
+.guide-markdown .guide-steps img { display: block; width: 100%; height: auto; margin: 0; }
+.guide-markdown .guide-steps img ~ img { margin-top: 1.25rem; }
+.guide-markdown .guide-steps td:first-child > br { display: none; }
+.guide-markdown .guide-steps td > :last-child { margin-bottom: 0; }
+@container (max-width: 36rem) {
+  .guide-markdown .guide-steps,
+  .guide-markdown .guide-steps tbody,
+  .guide-markdown .guide-steps tr,
+  .guide-markdown .guide-steps td { display: block; width: 100%; }
+  .guide-markdown .guide-steps thead { display: none; }
+  .guide-markdown .guide-steps td { border-right: 0; }
+  .guide-markdown .guide-steps td:last-child { @apply border-b border-gray-200 bg-primary-50/40 dark:border-dark-600 dark:bg-primary-950/30; }
+}

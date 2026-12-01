@@ -198,7 +198,7 @@ import { sanitizeSvg } from '@/utils/sanitize'
 import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, makeSidebarFlag } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
-import { resolveCustomMenuLabel } from '@/utils/customMenu'
+import { isLegacyGuideMenu, resolveCustomMenuLabel } from '@/utils/customMenu'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 
 interface NavItem {
@@ -482,6 +482,8 @@ const PluginIcon = {
   render: () => h(Icon, { name: 'cube' })
 }
 
+const GuideIcon = { render: () => h(Icon, { name: 'book' }) }
+
 const MCPIcon = {
   render: () => h(Icon, { name: 'mcp' })
 }
@@ -742,7 +744,8 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliate },
     { path: '/profile', label: t('nav.profile'), icon: UserIcon },
     { path: '/settings/mcp', label: t('mcp.title'), icon: MCPIcon, featureFlag: flagMCP },
-    ...customMenuItemsForUser.value.map((item): NavItem => ({
+    { path: '/guides', label: t('nav.docs'), icon: GuideIcon },
+    ...customMenuItemsForUser.value.filter(item => !isLegacyGuideMenu(item)).map((item): NavItem => ({
       path: `/custom/${item.id}`,
       label: resolveCustomMenuLabel(item, t('nav.docs')),
       icon: null,
@@ -803,6 +806,7 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/image-studio', label: t('videoStudio.adminTitle'), icon: BatchImageIcon },
     { path: '/admin/accounts', label: t('nav.accounts'), icon: GlobeIcon },
     { path: '/admin/plugins', label: t('nav.plugins'), icon: PluginIcon, featureFlag: flagPluginManagement },
+    { path: '/admin/guides', label: t('guideManager.title'), icon: GuideIcon },
     { path: '/admin/announcements', label: t('nav.announcements'), icon: BellIcon },
     { path: '/admin/proxies', label: t('nav.proxies'), icon: ServerIcon },
     {

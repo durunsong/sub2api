@@ -25,6 +25,9 @@ func RegisterUserRoutes(
 	authenticated.Use(panelRateLimiter.Global())
 	// 用户管理面变更类操作入审计（含 TOTP 启用/禁用、step-up 验证、密码修改等安全事件）
 	authenticated.Use(gin.HandlerFunc(auditLog))
+	authenticated.GET("/guides", h.Guides.List)
+	authenticated.GET("/guides/search", h.Guides.Search)
+	authenticated.GET("/guides/:id", h.Guides.Get)
 	if h.ImageStudio != nil {
 		authenticated.GET("/image-studio/videos/catalog", mcpAccessBan, h.ImageStudio.VideoCatalog)
 		authenticated.POST("/image-studio/videos/generate", mcpAccessBan, h.ImageStudio.RequestBodyLimit(), h.ImageStudio.GenerateVideo)

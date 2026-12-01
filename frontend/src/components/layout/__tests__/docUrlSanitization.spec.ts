@@ -10,12 +10,9 @@ const homeViewSource = readFileSync(resolve(dir, '../../../views/HomeView.vue'),
 const keyUsageViewSource = readFileSync(resolve(dir, '../../../views/KeyUsageView.vue'), 'utf8')
 
 describe('doc_url sanitization', () => {
-  it('AppHeader imports sanitizeUrl', () => {
-    expect(headerSource).toContain("import { sanitizeUrl } from '@/utils/url'")
-  })
-
-  it('AppHeader applies sanitizeUrl to docUrl', () => {
-    expect(headerSource).toContain('sanitizeUrl(appStore.docUrl)')
+  it('links authenticated users directly to the guide reader', () => {
+    expect(headerSource).toContain('to="/guides"')
+    expect(headerSource).not.toContain(':href="docUrl"')
   })
 
   it('HomeView imports sanitizeUrl', () => {

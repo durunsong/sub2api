@@ -419,6 +419,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/guides/:id?',
+    name: 'Guides',
+    component: () => import('@/views/user/GuideReaderView.vue'),
+    meta: { requiresAuth: true, title: 'Guides', titleKey: 'nav.docs' }
+  },
+  {
     path: '/custom/:id',
     name: 'CustomPage',
     component: () => import('@/views/user/CustomPageView.vue'),
@@ -569,6 +575,12 @@ const routes: RouteRecordRaw[] = [
       titleKey: 'admin.plugins.title',
       descriptionKey: 'admin.plugins.description'
     }
+  },
+  {
+    path: '/admin/guides',
+    name: 'AdminGuides',
+    component: () => import('@/views/admin/GuideManagerView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Guide manager', titleKey: 'guideManager.title' }
   },
   {
     path: '/admin/announcements',

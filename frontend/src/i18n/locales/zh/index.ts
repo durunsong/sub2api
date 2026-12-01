@@ -1,3 +1,6 @@
+import guideManager from './guideManager'
+import guideSearch from './guideSearch'
+import guideReader from './guideReader'
 import promptLibrary from './promptLibrary'
 import imageStudio from './imageStudio'
 import studioAdmin from './studioAdmin'
@@ -29,6 +32,9 @@ const mergeMessages = <T extends Record<string, unknown>>(base: T, override: Rec
 
 import videoStudio from './videoStudio'
 export default mergeMessages({
+  guideManager,
+  guideReader,
+  guideSearch,
   ...videoStudio,
   ...promptLibrary,
   ...imageStudio,
