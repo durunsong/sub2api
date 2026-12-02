@@ -107,3 +107,24 @@ func TestEphemeralModerationKeepsBlockAndObserveSemanticsWithoutContentQueue(t *
 		})
 	}
 }
+
+func TestEphemeralModerationDoesNotShareCleanVerdicts(t *testing.T) {
+	var calls atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{Results: []moderationAPIResult{{CategoryScores: map[string]float64{"violence": 0.01}}}})
+	}))
+	defer server.Close()
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled, cfg.RecordNonHits, cfg.Mode = true, false, ContentModerationModePreBlock
+	cfg.BaseURL, cfg.APIKeys = server.URL, []string{"test-key"}
+	svc, _ := newContentModerationModelFilterTestService(t, cfg)
+	private := ctxkey.WithNoContentPersistence(context.Background())
+	input := ContentModerationCheckInput{Protocol: ContentModerationProtocolOpenAIImages, Body: []byte(`{"prompt":"private creative prompt"}`)}
+	for _, ctx := range []context.Context{private, context.Background(), private, context.Background()} {
+		d, err := svc.Check(ctx, input)
+		require.NoError(t, err)
+		require.True(t, d.Allowed)
+	}
+	require.EqualValues(t, 3, calls.Load(), "only ordinary requests may share cached verdicts")
+}

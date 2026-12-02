@@ -121,8 +121,24 @@ class ReleaseMatrixTest(unittest.TestCase):
             self.assertEqual(binary.read_bytes(), b'fixture')
             self.assertEqual(binary.stat().st_mode & 0o777, 0o755)
 
+    def test_tag_push_requires_committed_version_to_match_tag(self):
+        release.VERSION_FILE.write_text('9.8.6\n')
+        args = argparse.Namespace(ref='v9.8.7', dry_run=False, simple=False, allow_version_mismatch=False)
+        with patch.object(subprocess, 'check_output', return_value='a' * 40 + '\n'):
+            with self.assertRaisesRegex(ValueError, "is '9.8.6', expected '9.8.7'"):
+                release.plan(args)
+
+    def test_manual_release_of_older_tag_warns_and_uses_tag_version(self):
+        release.VERSION_FILE.write_text('9.8.6\n')
+        args = argparse.Namespace(ref='v9.8.7', dry_run=False, simple=False, allow_version_mismatch=True)
+        with patch.dict(os.environ, {'GITHUB_OUTPUT': 'outputs'}), patch.object(subprocess, 'check_output', return_value='a' * 40 + '\n'):
+            release.plan(args)
+        output = dict(line.split('=', 1) for line in Path('outputs').read_text().splitlines())
+        self.assertEqual(output['version'], '9.8.7')
+        self.assertEqual(release.VERSION_FILE.read_text(), '9.8.7\n')
+
     def test_plan_requires_a_tag_for_publication(self):
-        args = argparse.Namespace(ref='main', dry_run=False, simple=False)
+        args = argparse.Namespace(ref='main', dry_run=False, simple=False, allow_version_mismatch=False)
         with patch.object(subprocess, 'check_output', return_value='a' * 40 + '\n'):
             with self.assertRaisesRegex(ValueError, 'version tag'):
                 release.plan(args)
@@ -138,6 +154,32 @@ class ReleaseMatrixTest(unittest.TestCase):
         self.assertEqual(output['dry_run'], 'true')
         self.assertEqual(output['owner_lower'], 'exampleowner')
         self.assertEqual(len(json.loads(output['matrix'])['include']), 5)
+
+    def test_release_shaped_branch_and_existing_tag_dry_runs(self):
+        def git(*args):
+            subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                            '-c', 'commit.gpgsign=false', '-c', 'tag.gpgSign=false', *args],
+                           check=True, stdout=subprocess.DEVNULL)
+
+        git('init', '-q', '-b', 'v9.8.8')
+        git('add', str(release.VERSION_FILE))
+        git('commit', '-qm', 'fixture')
+        args = argparse.Namespace(ref='v9.8.8', dry_run=True, simple=True, allow_version_mismatch=False)
+        with patch.dict(os.environ, {'GITHUB_OUTPUT': 'outputs'}):
+            release.plan(args)  # Release-shaped branch without a matching tag.
+            self.assertIn('tag=v9.8.7\n', Path('outputs').read_text())
+            git('tag', '-a', 'v9.8.8-rc.1', '-m', 'fixture')
+            args.ref = 'v9.8.8-rc.1'
+            with self.assertRaisesRegex(ValueError, 'expected.*9.8.8-rc.1'):
+                release.plan(args)
+            args.allow_version_mismatch = True
+            release.plan(args)
+            output = dict(line.split('=', 1) for line in Path('outputs').read_text().splitlines())
+            self.assertEqual(output['tag'], args.ref)
+            self.assertEqual(output['version'], '9.8.8-rc.1')
+            git('commit', '--allow-empty', '-qm', 'different commit')
+            with self.assertRaisesRegex(ValueError, 'checkout does not match'):
+                release.plan(args)
 
     def test_docker_commands_do_not_publish_during_dry_run(self):
         fake_bin = Path('bin')

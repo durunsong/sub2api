@@ -52,17 +52,30 @@ def sha256(path):
 
 def plan(args):
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-    if args.dry_run:
+    tag = args.ref
+    version = tag.removeprefix('v')
+    release_tag = tag.startswith('v') and VERSION_RE.fullmatch(version) is not None
+    # A branch can also be named vX.Y.Z. Only a real tag binds a rehearsal to its commit.
+    if args.dry_run and release_tag:
+        release_tag = bool(subprocess.check_output(['git', 'tag', '--list', tag], text=True).strip())
+    if args.dry_run and not release_tag:
         version = VERSION_FILE.read_text().strip()
         tag = 'v' + version
     else:
-        tag = args.ref
-        version = tag.removeprefix('v')
-        if not tag.startswith('v') or not VERSION_RE.fullmatch(version):
+        if not release_tag:
             raise ValueError('publishing requires a v-prefixed release version tag')
         tagged_sha = subprocess.check_output(['git', 'rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}'], text=True).strip()
         if sha != tagged_sha:
             raise ValueError('checkout does not match the selected release tag')
+        committed = VERSION_FILE.read_text().strip()
+        if committed != version:
+            # Source builds of the tag (go build, archives, Docker builds without .git)
+            # embed this file, so the tagged commit itself must carry the new version.
+            message = (f'{VERSION_FILE} at {tag} is {committed!r}, expected {version!r}; '
+                       'commit the VERSION bump first, then tag that commit')
+            if not args.allow_version_mismatch:
+                raise ValueError(message)
+            print(f'::warning::{message}')
     if not VERSION_RE.fullmatch(version):
         raise ValueError('invalid VERSION')
     VERSION_FILE.write_text(version + '\n')
@@ -161,6 +174,7 @@ def main():
     p.add_argument('--ref', required=True)
     p.add_argument('--simple', action='store_true')
     p.add_argument('--dry-run', action='store_true')
+    p.add_argument('--allow-version-mismatch', action='store_true')
     p.set_defaults(run=plan)
     p = commands.add_parser('config')
     p.add_argument('mode', choices=['build', 'publish'])

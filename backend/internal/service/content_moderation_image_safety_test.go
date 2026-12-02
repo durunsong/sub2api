@@ -124,6 +124,7 @@ func newImageSafetyTestService(t *testing.T, settings map[string]string) (*Conte
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 	return svc, repo
 }
 

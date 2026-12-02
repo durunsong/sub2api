@@ -205,13 +205,8 @@ func projectAccountModelAliases(body []byte, account *Account, group *Group, cod
 			continue
 		}
 		// Apply the allowlist to public names after mapping, not upstream targets.
-		if codex {
-			if isCodexDedicatedMediaModel(id) {
-				continue
-			}
-			if strings.HasPrefix(id, codexAutoModelPrefix) && len(FilterCodexModelIDsForGroup([]string{id}, group)) == 0 {
-				continue
-			}
+		if codex && isCodexDedicatedMediaModel(id) {
+			continue
 		}
 		if _, ok := byID[id]; !ok {
 			byID[id] = raw
@@ -229,6 +224,7 @@ func projectAccountModelAliases(body []byte, account *Account, group *Group, cod
 	}
 	projected := make([]json.RawMessage, 0, len(candidates))
 	seen := make(map[string]struct{}, len(candidates))
+	keepHidden := codex && group != nil && group.CodexModelsManifestConfig.KeepHiddenAutoModes && !group.ModelAllowlistEnabled()
 	for _, id := range candidates {
 		id = strings.TrimSpace(id)
 		if id == "" || strings.Contains(id, "*") {
@@ -242,9 +238,16 @@ func projectAccountModelAliases(body []byte, account *Account, group *Group, cod
 			// Filtering changes eligibility, never the upstream/public model name.
 			target, matched = id, account.IsModelSupported(id)
 		}
-		raw, available := byID[strings.TrimSpace(target)]
+		sourceID := strings.TrimSpace(target)
+		raw, available := byID[sourceID]
 		if !matched || !available {
 			continue
+		}
+		if codex && strings.HasPrefix(sourceID, codexAutoModelPrefix) && len(FilterCodexModelIDsForGroup([]string{sourceID}, group)) == 0 {
+			// Preserve an account-supported hidden reviewer only under its original name.
+			if !keepHidden || id != target || !codexModelHidden(raw) {
+				continue
+			}
 		}
 		seen[id] = struct{}{}
 		if id == target {

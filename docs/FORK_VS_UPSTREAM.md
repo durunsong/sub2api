@@ -2,10 +2,10 @@
 
 > **上游官方仓库**：[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api)
 > **本 Fork 远程**：`origin` → `durunsong/sub2api`（中转/部署用）
-> **对比基准**：官方 tag **`v0.2.26`**（同步于 2026-11-29；官方无 v0.1.174 tag）
-> **本 Fork 当前版本**：`backend/cmd/server/VERSION` = **0.2.26**
-> **最新同步统计**：`v0.2.25..v0.2.26` 共 152 个提交、201 个路径；目标 `9494105c7e350937a61bd78b3f913a5a10867f58`。整合 199 个源码路径，保留两份部署示例。新增模型/协议能力、图片安全风控、账号与代理统计和网关修复，无新增依赖或 SQL。
-> **当前工作区**：已合入官方 v0.2.26，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
+> **对比基准**：官方 tag **`v0.2.27`**（同步于 2026-12-02；官方无 v0.1.174 tag）
+> **本 Fork 当前版本**：`backend/cmd/server/VERSION` = **0.2.27**
+> **最新同步统计**：`v0.2.26..v0.2.27` 共 86 个提交、179 个路径。目标 `4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5`。环境示例保留 Fork 版本。
+> **当前工作区**：已合入官方 v0.2.27，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
 > **维护**：新增 Fork 定制后，请同步更新本文与根目录 `AGENTS.md` 摘要。
 
 v0.2.21 整合时另补齐目标版本的缓存 TTL 传递缺口：WS v2 逐轮/累计结果与 Messages/Chat typed usage 共同保留 30m/12h 分档，沿用上游严格校验和无明细通用价回退，不新增计价规则；Kiro credits 独立保留。实际 handler/WS adapter 到扣费、账号统计均有回归，详见 [v0.2.21 验证记录](../openspec/changes/sync-upstream-v0-2-21/verification.md)。
@@ -22,7 +22,9 @@ v0.2.21 整合时另补齐目标版本的缓存 TTL 传递缺口：WS v2 逐轮/
 | **`AGENTS.md`**（项目根）              | AI 协作**强制摘要**与禁区，改代码前必读                       |
 | **`FORK_CUSTOMIZATIONS.md`**（项目根） | 历史清单，已收敛到本文；保留作快捷索引                        |
 
-**注意**：本 Fork 已同步官方至 **v0.2.26**，但 **`upstream/main` 仍可能领先**。与官方同步时以目标 release **tag** 为准，不带入 tag 后的 `main` 内容；merge `main` 前务必先读本文 Fork 定制章节，禁止 blindly 采用上游覆盖 Kiro / XorPay / Access Ban 等模块。
+**注意**：本 Fork 已同步官方至 **v0.2.27**，但 **`upstream/main` 仍可能领先**。与官方同步时以目标 release **tag** 为准，不带入 tag 后的 `main` 内容；merge `main` 前务必先读本文 Fork 定制章节，禁止 blindly 采用上游覆盖 Kiro / XorPay / Access Ban 等模块。
+
+合入按账号配置的内容审核、Codex 模型目录 ETag 与隐藏自动模式、网关退避提示、WS 回放内存限制、用量导出和 Gemini 计价更新。私密工作台请求沿用同步审核并隔离共享缓存。用户用量页保留隐藏标准费用的定制。 [v0.2.27 同步验证](../openspec/changes/sync-upstream-v0-2-27/verification.md)
 
 v0.2.26 同步保留 Kiro credits 与上游错误统计、流式计量，粘性 CAS 使用原分组 TTL。新增图片安全事件在工作台隐私请求下仅保存安全元数据，异步前清除创作内容；审核惰性队列保留同步隐私路径，Antigravity 新增配额耗尽日志遵守 NoContentPersistence。验证见 [v0.2.26 同步记录](../openspec/changes/sync-upstream-v0-2-26/verification.md)。
 
@@ -1090,7 +1092,7 @@ deploy/docker-compose.yml
 
 Muse 视频支持原任务返回的同源媒体地址或独立公网 IP 的 HTTP(S) 媒体地址（不开放独立域名，避免 DNS 二次解析扩大信任边界），保留路径、公网地址、出站白名单及禁止跳转校验，媒体请求不携带上游凭据。视频工作台改为有大小上限的流式转发，取消 Muse 服务层及工作台的完整视频内存缓冲；中断下载终止 HTTP 响应，浏览器不保存残缺成功记录。视频 Blob 仍只保存在用户隔离的 IndexedDB，应用不落盘，保留原任务重取和成功后一次结算。反向代理应遵守 `no-store` / `X-Accel-Buffering: no`；仍消耗中转带宽。
 
-_最后更新：2026-11-29 · 基准：官方 v0.2.26 · 增量清单见 `FORK_CUSTOMIZATIONS.md` · 工作区：`git status --short`_
+_最后更新：2026-12-02 · 基准：官方 v0.2.27 · 增量清单见 `FORK_CUSTOMIZATIONS.md` · 工作区：`git status --short`_
 
 视频工作台 CSP：默认策略及部署示例包含 `media-src 'self' blob:`；中间件沿用现有策略增强机制，为旧自定义配置补齐 `media-src blob:` 并保留显式媒体来源。只开放本地媒体 Blob，不扩展 `script-src` / `default-src`。避免内容下载成功后，浏览器在读取元数据时被 CSP 拦截而显示“获取结果失败”。
 兼容增强保留从 `default-src` 继承的媒体来源，按不区分大小写的指令名处理首个有效指令；无媒体约束时保持原状，原 `none` 仅增加 Blob 权限。

@@ -8,8 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -51,6 +53,11 @@ func (u *openAIResponsesFailoverCancelUpstream) calls() []int64 {
 
 func newOpenAIResponsesFailoverTestHandler(t *testing.T, upstream service.HTTPUpstream) *OpenAIGatewayHandler {
 	t.Helper()
+	return newOpenAIResponsesHandlerWithUsageRepo(t, upstream, nil)
+}
+
+func newOpenAIResponsesHandlerWithUsageRepo(t *testing.T, upstream service.HTTPUpstream, usageRepo service.UsageLogRepository) *OpenAIGatewayHandler {
+	t.Helper()
 	accounts := []service.Account{
 		{
 			ID:          1,
@@ -79,7 +86,7 @@ func newOpenAIResponsesFailoverTestHandler(t *testing.T, upstream service.HTTPUp
 	cfg := &config.Config{RunMode: config.RunModeSimple}
 	gatewayService := service.NewOpenAIGatewayService(
 		accountRepo,
-		nil,
+		usageRepo,
 		nil,
 		nil,
 		nil,
@@ -88,11 +95,11 @@ func newOpenAIResponsesFailoverTestHandler(t *testing.T, upstream service.HTTPUp
 		cfg,
 		nil,
 		nil,
-		nil,
+		service.NewBillingService(cfg, nil),
 		nil,
 		nil,
 		upstream,
-		nil,
+		&service.DeferredService{},
 		nil,
 		nil,
 		nil,
@@ -191,4 +198,35 @@ func TestOpenAIGatewayHandlerResponses_FailoverContinuesForConnectedClient(t *te
 	require.Equal(t, []int64{1, 2}, upstream.calls(), "在线客户端应正常切换账号")
 	require.Equal(t, http.StatusBadGateway, rec.Code)
 	require.Equal(t, "upstream_error", gjson.GetBytes(rec.Body.Bytes(), "error.type").String())
+}
+
+func TestOpenAIResponsesMeteredDisconnectRecordsFirstAttemptOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		end  error
+	}{{"reset", io.ErrUnexpectedEOF}, {"eof", io.EOF}} {
+		t.Run(tc.name, func(t *testing.T) {
+			const progress = `data: {"type":"response.in_progress","response":{"usage":{"input_tokens":19,"output_tokens":3}}}` + "\n\n"
+			upstream := &openAIPassthroughKeepaliveUpstream{responses: []*http.Response{{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": {"text/event-stream"}, "X-Request-Id": {"rid-first"}},
+				Body:       io.NopCloser(io.MultiReader(strings.NewReader(progress), iotest.ErrReader(tc.end))),
+			}}}
+			logs := &openAIWSUsageHandlerUsageLogRepoStub{created: make(chan *service.UsageLog, 4)}
+			h := newOpenAIResponsesHandlerWithUsageRepo(t, upstream, logs)
+			c, rec := newOpenAIResponsesFailoverTestContext(t, nil)
+			const body = `{"model":"gpt-5.1","stream":true,"input":"hello"}`
+			c.Request.Body = io.NopCloser(strings.NewReader(body))
+			c.Request.ContentLength = int64(len(body))
+			h.Responses(c)
+			require.Equal(t, http.StatusBadGateway, rec.Code, rec.Body.String())
+			require.Equal(t, []int64{1}, upstream.callIDs())
+			require.Len(t, logs.created, 1)
+			log := <-logs.created
+			require.Equal(t, "rid-first", log.RequestID)
+			require.Equal(t, int64(1), log.AccountID)
+			require.Equal(t, 19, log.InputTokens)
+			require.Equal(t, 3, log.OutputTokens)
+		})
+	}
 }

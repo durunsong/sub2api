@@ -120,3 +120,19 @@ func TestStreamWrittenGuard_NoByteWritten_GuardNotTriggered(t *testing.T) {
 	require.False(t, guardTriggered,
 		"未写入任何字节时，守卫条件必须为 false，应允许正常 failover 继续")
 }
+
+func TestKiroMessagesExhaustedRateLimitRetryAfter(t *testing.T) {
+	for _, tc := range []struct{ name, hint, want string }{
+		{"upstream_hint", "12", "12"}, {"capped_hint", "900", "300"}, {"unknown", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+			failover := &service.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests, ResponseHeaders: http.Header{"Retry-After": {tc.hint}}}
+			(&GatewayHandler{}).handleFailoverExhausted(c, failover, service.PlatformKiro, false)
+			require.Equal(t, http.StatusTooManyRequests, w.Code)
+			require.Equal(t, tc.want, w.Result().Header.Get("Retry-After"))
+		})
+	}
+}

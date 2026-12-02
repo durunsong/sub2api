@@ -1,8 +1,12 @@
 # sub2api Fork 自定义功能清单
 
-当前整合版本为 **v0.2.26**，基于官方
-[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.26**，并保留本 Fork
+当前整合版本为 **v0.2.27**，基于官方
+[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.27**，并保留本 Fork
 的全部定制能力。
+
+## v0.2.27 同步（2026-12-02）
+
+合入按账号配置的内容审核、Codex 模型目录 ETag 与隐藏自动模式、网关退避提示、WS 回放内存限制、用量导出和 Gemini 计价更新。私密工作台请求沿用同步审核并隔离共享缓存。用户用量页保留隐藏标准费用的定制。 [同步验证](openspec/changes/sync-upstream-v0-2-27/verification.md)
 
 ## v0.2.26 同步（2026-11-29）
 

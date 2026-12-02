@@ -383,3 +383,39 @@ func TestApplyCodexModelsMappingPreservesUnchangedBodyAndETag(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyCodexModelsMappingHiddenAutoMode(t *testing.T) {
+	const reviewer = "codex-auto-review"
+	const hidden = `{"slug":"codex-auto-review","visibility":"hide","model_messages":{"review":true}}`
+	for _, tc := range []struct {
+		name                                                string
+		keep, supported, passthrough, allowlist, tokenQuota bool
+		want                                                bool
+	}{
+		{name: "supported hidden mode", keep: true, supported: true, want: true},
+		{name: "passthrough with model filter", keep: true, supported: true, passthrough: true, want: true},
+		{name: "account excludes reviewer", keep: true},
+		{name: "switch off", supported: true},
+		{name: "group excludes reviewer", keep: true, supported: true, allowlist: true},
+		{name: "token quota excludes reviewer", keep: true, supported: true, tokenQuota: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			account := newCodexModelsAPIKeyTestAccount("https://models.example/v1")
+			mapping := map[string]any{"codex-auto-visible": "codex-auto-visible", "public-alias": reviewer}
+			if tc.supported {
+				mapping[reviewer] = reviewer
+			}
+			account.Credentials["model_mapping"] = mapping
+			account.Extra = map[string]any{"openai_passthrough": tc.passthrough, "openai_passthrough_model_filter": tc.passthrough}
+			group := &Group{Platform: PlatformOpenAI, CodexModelsManifestConfig: GroupCodexModelsManifestConfig{KeepHiddenAutoModes: tc.keep}, ModelAllowlist: GroupModelAllowlist{Enabled: tc.allowlist, Models: []string{"gpt-5.6"}}}
+			group.TokenQuota.Enabled = tc.tokenQuota
+			response := &OpenAIModelsResponse{Body: []byte(`{"models":[` + hidden + `,{"slug":"codex-auto-visible","visibility":"list"}]}`)}
+			require.NoError(t, ApplyPinnedCodexModelsMapping(response, account, group))
+			want := `{"models":[]}`
+			if tc.want {
+				want = `{"models":[` + hidden + `]}`
+			}
+			require.JSONEq(t, want, string(response.Body))
+		})
+	}
+}
