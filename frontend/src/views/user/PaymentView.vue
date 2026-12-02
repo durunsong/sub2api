@@ -10,7 +10,7 @@
           <button v-for="tab in tabs" :key="tab.key"
             class="flex-1 rounded-xl border px-5 py-4 text-lg font-bold tracking-wide transition-all duration-200 active:scale-[0.99]"
             :class="activeTab === tab.key ? 'border-primary-500 bg-primary-600 text-white shadow-lg shadow-primary-500/25 dark:border-primary-400 dark:bg-primary-500 dark:shadow-primary-900/30' : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 dark:border-dark-600 dark:bg-dark-700/70 dark:text-gray-300 dark:hover:border-primary-500/60 dark:hover:bg-primary-900/20 dark:hover:text-primary-200'"
-            @click="activeTab = tab.key">{{ tab.label }}</button>
+            :aria-pressed="activeTab === tab.key" @click="tab.key !== activeTab && navigateCatalog(tab.key)">{{ tab.label }}</button>
         </div>
         <!-- Payment in progress (shared by recharge and subscription) -->
         <template v-if="paymentPhase === 'paying'">
@@ -144,7 +144,7 @@
                         <span :class="['shrink-0 rounded-md px-2 py-0.5 text-xs font-medium', platformBadgeLightClass(userFacingPlatform(sub.group?.platform || ''))]">{{ platformLabel(sub.group?.platform || '') }}</span>
                         <span class="font-bold text-gray-900 dark:text-white">{{ sub.group?.name ? userFacingPlatformText(sub.group.name) : t('payment.groupFallback', { id: sub.group_id }) }}</span>
                         <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ t('userSubscriptions.status.active') }}</span>
-                        <button class="btn btn-primary ml-auto px-3 py-1.5 text-xs" @click="router.push({ path: '/purchase', query: { tab: 'subscription', group: String(sub.group_id) } })">{{ t(isTokenSubscription(sub) ? 'tokenQuota.buyMore' : 'payment.renewNow') }}</button>
+                        <button class="btn btn-primary ml-auto px-3 py-1.5 text-xs" @click="router.push(subscriptionPurchaseLocation(sub))">{{ t(isTokenSubscription(sub) ? 'tokenQuota.buyMore' : 'payment.renewNow') }}</button>
                       </div>
                       <TokenQuotaSummary v-if="isTokenSubscription(sub)" :config="sub.group?.token_quota" :subscription="sub" class="mt-4" />
                       <div v-else class="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-4 text-sm dark:bg-dark-700/50 sm:grid-cols-3">
@@ -246,7 +246,7 @@
                 </span>
                 <span v-else>{{ t('payment.createOrder') }} {{ formatSelectedPaymentAmount(subTotalAmount) }}</span>
               </button>
-              <button class="btn btn-secondary w-full" @click="selectedPlan = null">{{ t('common.cancel') }}</button>
+              <button class="btn btn-secondary w-full" @click="returnToPlanList">{{ t('common.cancel') }}</button>
             </template>
             <!-- Plan list -->
             <template v-else>
@@ -254,8 +254,8 @@
                 <button
                   type="button"
                   class="rounded-full border px-3 py-1.5 text-sm font-medium transition-colors"
-                  :class="selectedPlanPlatform === '' && selectedPlanDuration === '' ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400 dark:hover:text-gray-200'"
-                  @click="clearSubscriptionPlanFilters"
+                  :class="catalogFilter === 'all' ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400 dark:hover:text-gray-200'"
+                  :aria-pressed="catalogFilter === 'all'" @click="navigateCatalog('subscription')"
                 >
                   {{ t('common.all') }}
                 </button>
@@ -264,8 +264,8 @@
                   :key="platform"
                   type="button"
                   class="rounded-full border px-3 py-1.5 text-sm font-medium transition-colors"
-                  :class="selectedPlanPlatform === platform ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400 dark:hover:text-gray-200'"
-                  @click="selectSubscriptionPlanPlatform(platform)"
+                  :class="catalogFilter === platform ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400 dark:hover:text-gray-200'"
+                  :aria-pressed="catalogFilter === platform" @click="navigateCatalog('subscription', platform)"
                 >
                   {{ subscriptionPlanPlatformLabel(platform) }}
                 </button>
@@ -274,15 +274,15 @@
                   :key="option.key"
                   type="button"
                   class="rounded-full border px-3 py-1.5 text-sm font-medium transition-colors"
-                  :class="selectedPlanDuration === option.key ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400 dark:hover:text-gray-200'"
-                  @click="selectSubscriptionPlanDuration(option.key)"
+                  :class="catalogFilter === option.key ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400 dark:hover:text-gray-200'"
+                  :aria-pressed="catalogFilter === option.key" @click="navigateCatalog('subscription', option.key)"
                 >
                   {{ t(option.labelKey) }}
                 </button>
               </div>
-              <div v-if="checkout.plans.length === 0" class="card py-16 text-center">
+              <div v-if="filteredSubscriptionPlans.length === 0" class="card py-16 text-center">
                 <Icon name="gift" size="xl" class="mx-auto mb-3 text-gray-300 dark:text-dark-600" />
-                <p class="text-gray-500 dark:text-gray-400">{{ t('payment.noPlans') }}</p>
+                <p class="text-gray-500 dark:text-gray-400">{{ t(catalogFilter === 'permanent' ? 'tokenQuota.noPacksOnSale' : 'payment.noPlans') }}</p>
               </div>
               <div v-else :class="planGridClass">
                 <SubscriptionPlanCard v-for="plan in filteredSubscriptionPlans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" @select="selectPlan" />
@@ -353,7 +353,7 @@
 
 <script setup lang="ts">
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
-import { isTokenSubscription, formatQuotaTokens } from '@/utils/tokenQuota'
+import { subscriptionPurchaseLocation, isTokenSubscription, formatQuotaTokens } from '@/utils/tokenQuota'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
@@ -428,12 +428,10 @@ const loading = ref(true)
 const submitting = ref(false)
 const errorMessage = ref('')
 const errorHintMessage = ref('')
-const activeTab = ref<'recharge' | 'subscription'>('recharge')
+const catalogReady = ref(false)
 const amount = ref<number | null>(null)
 const selectedMethod = ref('')
 const selectedPlan = ref<SubscriptionPlan | null>(null)
-const selectedPlanPlatform = ref('')
-const selectedPlanDuration = ref<SubscriptionPlanDurationFilterKey | ''>('')
 const previewImage = ref('')
 
 const paymentPhase = ref<'select' | 'paying'>('select')
@@ -587,7 +585,7 @@ function buildWechatOAuthAuthorizeUrl(
 function onPaymentDone() {
   const wasSubscription = paymentState.value.orderType === 'subscription'
   resetPayment()
-  selectedPlan.value = null
+  returnToPlanList()
   if (wasSubscription) {
     subscriptionStore.fetchActiveSubscriptions(true).catch(() => {})
   }
@@ -636,14 +634,7 @@ const tabs = computed(() => {
   return result
 })
 
-// tab 列表随 checkout（balance_disabled）与订阅开关变化。当前 tab 不在列表里时收敛到第一个可用 tab，
-// 两个方向都覆盖：关闭订阅 → 回到充值；仅订阅站点重新打开订阅 → 进入订阅。列表为空时模板展示不可用提示。
-watch(tabs, (available) => {
-  if (available.some((tab) => tab.key === activeTab.value)) return
-  const leavingSubscription = activeTab.value === 'subscription'
-  activeTab.value = available[0]?.key ?? 'recharge'
-  if (leavingSubscription) selectedPlan.value = null
-})
+const activeTab = computed(() => tabs.value.find(tab => tab.key === route.query.tab)?.key ?? tabs.value[0]?.key)
 
 const visibleMethods = computed(() => getVisibleMethods(checkout.value.methods))
 const enabledMethods = computed(() => Object.keys(visibleMethods.value))
@@ -734,7 +725,7 @@ const subscriptionPlanPlatforms = computed(() => {
 
 const visibleSubscriptionPlanDurationFilters = computed(() =>
   subscriptionPlanDurationFilters.filter(option =>
-    checkout.value.plans.some(plan => subscriptionPlanDurationKey(plan) === option.key),
+    (option.key === 'permanent' && route.query.filter === 'permanent') || checkout.value.plans.some(plan => subscriptionPlanDurationKey(plan) === option.key),
   ),
 )
 
@@ -750,30 +741,30 @@ function matchesSubscriptionPlanPlatform(plan: SubscriptionPlan, platform: strin
   return plan.group_platform === platform
 }
 
-function matchesSubscriptionPlanDuration(plan: SubscriptionPlan): boolean {
-  return !selectedPlanDuration.value || subscriptionPlanDurationKey(plan) === selectedPlanDuration.value
-}
-
-const filteredSubscriptionPlans = computed(() => {
-  return checkout.value.plans.filter(plan => {
-    if (selectedPlanPlatform.value) return matchesSubscriptionPlanPlatform(plan, selectedPlanPlatform.value)
-    return matchesSubscriptionPlanDuration(plan)
-  })
+const catalogFilter = computed(() => {
+  const filter = route.query.filter
+  if (activeTab.value === 'subscription' && typeof filter === 'string' && (
+    subscriptionPlanPlatforms.value.includes(filter) || visibleSubscriptionPlanDurationFilters.value.some(option => option.key === filter)
+  )) return filter
+  return 'all'
 })
 
-function clearSubscriptionPlanFilters() {
-  selectedPlanPlatform.value = ''
-  selectedPlanDuration.value = ''
-}
+const filteredSubscriptionPlans = computed(() => {
+  const filter = catalogFilter.value
+  if (filter === 'all') return checkout.value.plans
+  if (subscriptionPlanPlatforms.value.includes(filter)) return checkout.value.plans.filter(plan => matchesSubscriptionPlanPlatform(plan, filter))
+  return checkout.value.plans.filter(plan => subscriptionPlanDurationKey(plan) === filter)
+})
 
-function selectSubscriptionPlanPlatform(platform: string) {
-  selectedPlanPlatform.value = platform
-  selectedPlanDuration.value = ''
-}
-
-function selectSubscriptionPlanDuration(duration: SubscriptionPlanDurationFilterKey) {
-  selectedPlanDuration.value = duration
-  selectedPlanPlatform.value = ''
+function navigateCatalog(tab: 'recharge' | 'subscription', filter = 'all', replace = false) {
+  const query: typeof route.query = { ...route.query, tab }
+  delete query.group
+  delete query.resume_token
+  if (tab === 'subscription') query.filter = filter
+  else delete query.filter
+  if (route.query.tab === tab && route.query.filter === query.filter && route.query.group === undefined && route.query.resume_token === undefined) return
+  const location = { path: route.path, query, hash: route.hash }
+  return replace ? router.replace(location) : router.push(location)
 }
 
 // Check if an amount fits a method's [min, max]. 0 = no limit.
@@ -1003,7 +994,13 @@ function selectPlanFromModal(plan: SubscriptionPlan) {
   errorMessage.value = ''
 }
 
+function returnToPlanList() {
+  selectedPlan.value = null
+  if (route.query.group !== undefined) void navigateCatalog('subscription', catalogFilter.value, true)
+}
+
 function closeRenewalModal() {
+  returnToPlanList()
   showRenewalModal.value = false
   renewGroupId.value = null
 }
@@ -1348,6 +1345,50 @@ async function resumeWechatPaymentFromQuery() {
   }
 }
 
+// A legacy group link is a one-time renewal entry. Resolve it only on arrival,
+// not on a payment completion or a later feature-flag change.
+const legacyGroupPlans = computed(() => {
+  const { tab, filter, group } = route.query
+  if (tab !== 'subscription' || filter !== undefined || typeof group !== 'string' || !/^[1-9]\d*$/.test(group)) return []
+  return checkout.value.plans.filter(plan => plan.group_id === Number(group))
+})
+
+const canReadCatalog = computed(() => catalogReady.value && route.name === 'PurchaseSubscription' &&
+  paymentPhase.value === 'select' && !hasWechatResumeQuery(route.query))
+const legacyTokenGroup = computed(() => legacyGroupPlans.value.some(plan => plan.token_quota?.enabled))
+
+watch([catalogReady, () => route.query.group, () => route.query.tab, () => route.query.filter], () => {
+  if (!canReadCatalog.value || activeTab.value !== 'subscription' || legacyTokenGroup.value) return
+  const plans = legacyGroupPlans.value
+  if (plans.length === 1) selectedPlan.value = plans[0]
+  if (plans.length > 1) {
+    renewGroupId.value = plans[0].group_id
+    showRenewalModal.value = true
+  }
+})
+
+watch([catalogReady, () => route.query, activeTab, catalogFilter, paymentPhase], () => {
+  const tab = activeTab.value
+  if (!canReadCatalog.value || !tab) return
+  if (tab === 'subscription' && legacyGroupPlans.value.length) {
+    if (legacyTokenGroup.value) {
+      void navigateCatalog(tab, 'permanent', true)
+    } else if (route.query.resume_token !== undefined) {
+      const query = { ...route.query }
+      delete query.resume_token
+      void router.replace({ path: route.path, query, hash: route.hash })
+    }
+    return
+  }
+  void navigateCatalog(tab, catalogFilter.value, true)
+})
+
+watch([activeTab, catalogFilter, () => route.query.group], () => {
+  selectedPlan.value = null
+  showRenewalModal.value = false
+  renewGroupId.value = null
+}, { flush: 'sync' })
+
 onMounted(async () => {
   try {
     const res = await paymentAPI.getCheckoutInfo()
@@ -1387,21 +1428,7 @@ onMounted(async () => {
       }
     }
     await resumeWechatPaymentFromQuery()
-    // balance_disabled → the tabs watcher above moves activeTab to the subscription tab (when enabled).
-    // Handle renewal navigation: ?tab=subscription&group=123 (ignored when subscriptions are disabled)
-    if (route.query.tab === 'subscription' && subscriptionEnabled.value) {
-      activeTab.value = 'subscription'
-      if (route.query.group) {
-        const groupId = Number(route.query.group)
-        const groupPlans = checkout.value.plans.filter(p => p.group_id === groupId)
-        if (groupPlans.length === 1) {
-          selectedPlan.value = groupPlans[0]
-        } else if (groupPlans.length > 1) {
-          renewGroupId.value = groupId
-          showRenewalModal.value = true
-        }
-      }
-    }
+    catalogReady.value = true
   } catch (err: unknown) { appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error'))) }
   finally { loading.value = false }
   // Fetch active subscriptions (uses cache, non-blocking); skipped when the subscription feature is off

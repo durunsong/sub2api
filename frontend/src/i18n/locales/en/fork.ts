@@ -1,5 +1,6 @@
 export default {
   tokenQuota: {
+    noPacksOnSale: 'No permanent token packs are currently on sale.',
     usage: 'Token usage',
     usedPercent: '{percent} used',
     remainingPercent: '{percent} remaining',

@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import SubscriptionsView from '../SubscriptionsView.vue'
 import type { UserSubscription } from '@/types'
 
+const push = vi.hoisted(() => vi.fn())
 const getMySubscriptions = vi.hoisted(() => vi.fn())
 const consumeResetCard = vi.hoisted(() => vi.fn())
 const getResetHistory = vi.hoisted(() => vi.fn().mockResolvedValue({ items: [], total: 0 }))
@@ -11,7 +12,7 @@ const showSuccess = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/subscriptions', () => ({ default: { getMySubscriptions, consumeResetCard, getResetHistory } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess }) }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
   return { ...actual, useI18n: () => ({ t: (key: string, params?: Record<string, number>) => {
@@ -57,6 +58,8 @@ describe('SubscriptionsView reset cards', () => {
     expect(wrapper.text()).toContain('20,000,000')
     expect(wrapper.text()).toContain('80,000,000')
     expect(wrapper.get('[role=meter]').attributes('aria-valuenow')).toBe('20')
+    await wrapper.findAll('button').find(button => button.text() === 'tokenQuota.buyMore')!.trigger('click')
+    expect(push).toHaveBeenCalledWith({ path: '/purchase', query: { tab: 'subscription', filter: 'permanent' } })
     const details = wrapper.get('details')
     expect(details.element.open).toBe(false)
     expect(details.text()).toContain('flash')

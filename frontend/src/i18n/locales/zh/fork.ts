@@ -1,5 +1,6 @@
 export default {
   tokenQuota: {
+    noPacksOnSale: '暂无可购买的永久 Token 套餐',
     usage: 'Token 用量',
     usedPercent: '已用 {percent}',
     remainingPercent: '剩余 {percent}',

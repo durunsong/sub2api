@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, shallowMount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import PaymentView from '../PaymentView.vue'
 import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
@@ -10,10 +11,12 @@ import zh from '@/i18n/locales/zh'
 import type { CheckoutInfoResponse, MethodLimit, SubscriptionPlan } from '@/types/payment'
 
 const routeState = vi.hoisted(() => ({
+  name: 'PurchaseSubscription',
   path: '/purchase',
   query: {} as Record<string, unknown>,
 }))
 
+const routeStateOverride = vi.hoisted(() => ({ value: null as typeof routeState | null }))
 const routerReplace = vi.hoisted(() => vi.fn())
 const routerPush = vi.hoisted(() => vi.fn())
 const routerResolve = vi.hoisted(() => vi.fn(() => ({ href: '/payment/stripe?mock=1' })))
@@ -46,7 +49,7 @@ vi.mock('vue-router', async () => {
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
   return {
     ...actual,
-    useRoute: () => routeState,
+    useRoute: () => routeStateOverride.value ?? routeState,
     useRouter: () => ({
       replace: routerReplace,
       push: routerPush,
@@ -266,14 +269,16 @@ async function mountSubscriptionConfirm(options: Parameters<typeof checkoutInfoW
   return wrapper
 }
 
-async function mountSubscriptionList(plans: SubscriptionPlan[]) {
+function catalogRouter() {
+  return createRouter({ history: createMemoryHistory(), routes: [{ name: 'PurchaseSubscription', path: '/purchase', component: PaymentView }] })
+}
+
+async function mountSubscriptionList(plans: SubscriptionPlan[], query: Record<string, string> = { tab: 'subscription' }, router = catalogRouter(), path = '/purchase') {
   vi.useRealTimers()
-  routeState.path = '/purchase'
-  routeState.query = {
-    tab: 'subscription',
-  }
-  routerReplace.mockReset().mockResolvedValue(undefined)
-  routerPush.mockReset().mockResolvedValue(undefined)
+  await router.push({ path, query })
+  routeStateOverride.value = { name: 'PurchaseSubscription', path, get query() { return router.currentRoute.value.query } }
+  routerReplace.mockReset().mockImplementation(router.replace)
+  routerPush.mockReset().mockImplementation(router.push)
   routerResolve.mockClear()
   createOrder.mockReset()
   refreshUser.mockReset()
@@ -303,18 +308,82 @@ async function mountSubscriptionList(plans: SubscriptionPlan[]) {
   })
   await flushPromises()
   await flushPromises()
+  routeStateOverride.value = null
   return wrapper
 }
 
 describe('PaymentView subscription filters', () => {
+  it.each([{ tab: 'subscription', filter: 'permanent' }, { tab: 'subscription', group: '100' }])('lands on all permanent plans from %o', async query => {
+    const base = checkoutInfoWithPlansFixture().data.plans[0]
+    const quota = { enabled: true, total_tokens: 100, base_model: 'base', model_multipliers: { base: 1 } }
+    const plans = [base, ...[100, 101].map(group => ({ ...base, id: group, group_id: group, name: `Pack ${group}`, token_quota: quota }))]
+    const wrapper = await mountSubscriptionList(plans, { ...query, source: 'guide' } as Record<string, string>)
+    expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['Pack 100', 'Pack 101'])
+    await wrapper.findAll('button').find(button => button.text() === '1月卡')!.trigger('click')
+    await flushPromises()
+    expect(routerPush.mock.lastCall?.[0].query).toEqual({ tab: 'subscription', filter: 'oneMonth', source: 'guide' })
+    await wrapper.findAll('button').find(button => button.text() === 'payment.tabTopUp')!.trigger('click')
+    await flushPromises()
+    expect(routerPush.mock.lastCall?.[0].query).toEqual({ tab: 'recharge', source: 'guide' })
+    expect(createOrder).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('keeps the permanent catalog shareable when all token packs are off sale', async () => {
+    const router = catalogRouter()
+    const wrapper = await mountSubscriptionList(checkoutInfoWithPlansFixture().data.plans, { tab: 'subscription', filter: 'permanent' }, router)
+    expect(wrapper.findAll('.plan-card')).toHaveLength(0)
+    expect(wrapper.text()).toContain('tokenQuota.noPacksOnSale')
+    await wrapper.findAll('button').find(button => button.text() === 'payment.tabSubscribe')!.trigger('click')
+    await flushPromises()
+    expect(routerPush).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.query.filter).toBe('permanent')
+    wrapper.unmount()
+  })
+
+  it('cleans the recovery token while preserving ordinary group renewal', async () => {
+    const router = catalogRouter()
+    const wrapper = await mountSubscriptionList(checkoutInfoWithPlansFixture().data.plans, { tab: 'subscription', group: '3', resume_token: 'fixture' }, router)
+    expect(router.currentRoute.value.query).toEqual({ tab: 'subscription', group: '3' })
+    expect(wrapper.findAll('.plan-card')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('normalizes a trailing-slash purchase link after consuming the recovery token', async () => {
+    const router = catalogRouter()
+    const wrapper = await mountSubscriptionList([], { tab: 'subscription', filter: 'retired', resume_token: 'fixture', source: 'guide' }, router, '/purchase/')
+    expect(router.currentRoute.value.query).toEqual({ tab: 'subscription', filter: 'all', source: 'guide' })
+    wrapper.unmount()
+  })
+
+  it('restores the visible catalog on history navigation and normalizes stale filters', async () => {
+    const base = checkoutInfoWithPlansFixture().data.plans[0]
+    const router = catalogRouter()
+    const wrapper = await mountSubscriptionList([base, { ...base, name: 'Week', id: 77, validity_days: 7 }], { tab: 'subscription', filter: 'retired' }, router)
+    expect(router.currentRoute.value.query.filter).toBe('all')
+    await wrapper.findAll('button').find(button => button.text() === '周卡')!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.filter).toBe('week')
+    expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['Week'])
+    router.back()
+    await flushPromises()
+    expect(wrapper.findAll('.plan-card')).toHaveLength(2)
+    router.forward()
+    await flushPromises()
+    expect(wrapper.findAll('.plan-card')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('separates permanent token plans from duration filters and shows permanent purchase confirmation', async () => {
     const basePlan = checkoutInfoWithPlansFixture().data.plans[0]
     const tokenPlan: SubscriptionPlan = { ...basePlan, id: 2, name: 'Permanent pack', token_quota: { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } } }
     const wrapper = await mountSubscriptionList([{ ...basePlan, name: 'Monthly plan' }, tokenPlan])
     await wrapper.findAll('button').find(button => button.text() === '1月卡')!.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('Monthly plan')
     expect(wrapper.text()).not.toContain('Permanent pack')
     await wrapper.findAll('button').find(button => button.text() === 'tokenQuota.permanent')!.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('Permanent pack')
     expect(wrapper.text()).not.toContain('Monthly plan')
     wrapper.getComponent(SubscriptionPlanCard).vm.$emit('select', tokenPlan)
@@ -352,6 +421,7 @@ describe('PaymentView subscription filters', () => {
     expect(wrapper.text()).toContain('3月卡')
 
     await wrapper.findAll('button').find(button => button.text() === '周卡')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('Claude Week')
     expect(wrapper.text()).toContain('OpenAI Week')
     expect(wrapper.text()).not.toContain('Claude Day')
@@ -360,20 +430,24 @@ describe('PaymentView subscription filters', () => {
     expect(wrapper.text()).not.toContain('OpenAI Long')
 
     await wrapper.findAll('button').find(button => button.text() === '智普-GLM Plan MAX')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('智普套餐')
     expect(wrapper.text()).not.toContain('OpenAI Week')
     expect(wrapper.text()).not.toContain('Claude Day')
 
     await wrapper.findAll('button').find(button => button.text() === 'OpenAI(GPT Pro 50x)')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('OpenAI Week')
     expect(wrapper.text()).not.toContain('智普套餐')
 
     await wrapper.findAll('button').find(button => button.text() === '3月卡')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('OpenAI Three Months')
     expect(wrapper.text()).not.toContain('Anthropic One Month')
     expect(wrapper.text()).not.toContain('OpenAI Week')
 
     await wrapper.findAll('button').find(button => button.text() === 'Claude Max')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('Claude Week')
     expect(wrapper.text()).toContain('Claude Day')
     expect(wrapper.text()).toContain('Anthropic One Month')
@@ -393,17 +467,20 @@ describe('PaymentView subscription filters', () => {
     const wrapper = await mountSubscriptionList(plans)
 
     await wrapper.findAll('button').find(button => button.text() === '1月卡')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('OpenAI One Month')
     expect(wrapper.text()).not.toContain('OpenAI Three Months')
     expect(wrapper.text()).not.toContain('Claude Day')
     expect(wrapper.text()).not.toContain('OpenAI Week')
 
     await wrapper.findAll('button').find(button => button.text() === '3月卡')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('OpenAI Three Months')
     expect(wrapper.text()).not.toContain('OpenAI One Month')
     expect(wrapper.text()).not.toContain('OpenAI Week')
 
     await wrapper.findAll('button').find(button => button.text() === 'OpenAI(GPT Pro 50x)')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('OpenAI Week')
     expect(wrapper.text()).toContain('OpenAI One Month')
     expect(wrapper.text()).toContain('OpenAI Three Months')
@@ -413,6 +490,7 @@ describe('PaymentView subscription filters', () => {
     expect(wrapper.text()).toContain('3月卡')
 
     await wrapper.findAll('button').find(button => button.text() === 'Claude Max')?.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('Claude Day')
     expect(wrapper.text()).not.toContain('OpenAI Week')
     expect(wrapper.text()).not.toContain('OpenAI One Month')
@@ -432,6 +510,7 @@ describe('PaymentView subscription filters', () => {
     const wrapper = await mountSubscriptionList(plans)
 
     await wrapper.findAll('button').find(button => button.text() === '智普-GLM Plan MAX')?.trigger('click')
+    await flushPromises()
     expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual([
       'Group match',
       'glm coding',
@@ -439,6 +518,7 @@ describe('PaymentView subscription filters', () => {
     ])
 
     await wrapper.findAll('button').find(button => button.text() === 'OpenAI(GPT Pro 50x)')?.trigger('click')
+    await flushPromises()
     expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['OpenAI Plan'])
   })
 })

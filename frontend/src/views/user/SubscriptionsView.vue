@@ -86,7 +86,7 @@
               <button
                 v-if="subscription.status === 'active'"
                 :class="['whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors', platformButtonClass(userFacingPlatform(subscription.group?.platform || ''))]"
-                @click="router.push({ path: '/purchase', query: { tab: 'subscription', group: String(subscription.group_id) } })"
+                @click="router.push(subscriptionPurchaseLocation(subscription))"
               >
                 {{ t(isTokenSubscription(subscription) ? 'tokenQuota.buyMore' : 'payment.renewNow') }}
               </button>
@@ -330,7 +330,7 @@
 
 <script setup lang="ts">
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
-import { isTokenSubscription } from '@/utils/tokenQuota'
+import { subscriptionPurchaseLocation, isTokenSubscription } from '@/utils/tokenQuota'
 import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'

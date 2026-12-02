@@ -30,6 +30,13 @@ export function isTokenSubscription(subscription: UserSubscription): boolean {
   return subscription.is_token_quota === true || subscription.group?.token_quota?.enabled === true
 }
 
+export function subscriptionPurchaseLocation(subscription: UserSubscription) {
+  const query = isTokenSubscription(subscription)
+    ? { tab: 'subscription', filter: 'permanent' }
+    : { tab: 'subscription', group: String(subscription.group_id) }
+  return { path: '/purchase', query }
+}
+
 export function formatQuotaTokens(value?: number): string {
   return (value ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })
 }
