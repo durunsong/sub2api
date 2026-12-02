@@ -1,5 +1,10 @@
 export default {
   tokenQuota: {
+    usage: 'Token usage',
+    usedPercent: '{percent} used',
+    remainingPercent: '{percent} remaining',
+    usedOfTotal: 'Used {used} / {total}',
+    modelDetails: 'Model equivalents ({count})',
     perCode: 'Baseline tokens per code',
     baselineTokens: 'baseline tokens',
     redeemHint: 'Redeemed quota never expires. Additional codes add tokens without resetting usage. The code redemption deadline is configured separately.',

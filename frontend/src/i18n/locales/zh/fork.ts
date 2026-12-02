@@ -1,5 +1,10 @@
 export default {
   tokenQuota: {
+    usage: 'Token 用量',
+    usedPercent: '已用 {percent}',
+    remainingPercent: '剩余 {percent}',
+    usedOfTotal: '已用 {used} / {total}',
+    modelDetails: '模型换算 · {count} 个模型',
     perCode: '每码基准 Token',
     baselineTokens: '基准 Token',
     redeemHint: '兑换后的额度永久有效；重复兑换叠加 Token，不重置已用量。兑换码本身的使用期限单独设置。',

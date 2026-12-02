@@ -126,7 +126,7 @@
           </div>
 
           <!-- Usage Progress -->
-          <TokenQuotaSummary v-if="isTokenSubscription(subscription)" :config="subscription.group?.token_quota" :subscription="subscription" class="p-4" />
+          <TokenQuotaSummary v-if="isTokenSubscription(subscription)" variant="balance" :config="subscription.group?.token_quota" :subscription="subscription" class="p-4" />
           <div v-else class="space-y-4 p-4">
             <!-- Expiration Info -->
             <div v-if="subscription.expires_at" class="flex items-center justify-between text-sm">

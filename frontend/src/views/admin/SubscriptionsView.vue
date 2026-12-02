@@ -259,7 +259,7 @@
           </template>
 
           <template #cell-usage="{ row }">
-            <TokenQuotaSummary v-if="isTokenSubscription(row)" :config="row.group?.token_quota" :subscription="row" />
+            <TokenQuotaSummary v-if="isTokenSubscription(row)" variant="compact" :subscription="row" />
             <div v-else class="min-w-[280px] space-y-2">
               <!-- Daily Usage -->
               <div v-if="row.group?.daily_limit_usd" class="usage-row">

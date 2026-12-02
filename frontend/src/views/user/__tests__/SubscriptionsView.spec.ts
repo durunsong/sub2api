@@ -56,11 +56,28 @@ describe('SubscriptionsView reset cards', () => {
     expect(wrapper.text()).toContain('tokenQuota.permanent')
     expect(wrapper.text()).toContain('20,000,000')
     expect(wrapper.text()).toContain('80,000,000')
-    expect(wrapper.text()).toContain('flash')
+    expect(wrapper.get('[role=meter]').attributes('aria-valuenow')).toBe('20')
+    const details = wrapper.get('details')
+    expect(details.element.open).toBe(false)
+    expect(details.text()).toContain('flash')
     expect(wrapper.text()).not.toContain('$')
     expect(wrapper.find('[data-test=reset-history]').exists()).toBe(false)
     expect(wrapper.find('[data-test=reset-cards]').exists()).toBe(false)
     expect(wrapper.find('[data-test=reset-card-notice]').exists()).toBe(false)
+  })
+
+  it.each([
+    [410_000_000, 86_919, '99.98%'],
+    [100, 100, '0%'],
+    [100, 120, '0%'],
+    [0, 0, '—'],
+    [1_000_000, 999_999, '<0.01%'],
+  ] as const)('handles remaining quota for total %i and used %i', async (total, used, expected) => {
+    const wrapper = await mountView([subscription({ is_token_quota: true, token_quota_total: total, token_quota_used: used })])
+    expect(wrapper.get('[data-test=token-quota-summary]').text()).toContain(expected)
+    expect(wrapper.find('[role=meter]').exists()).toBe(total > 0)
+    expect(wrapper.find('details').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   beforeEach(() => {
