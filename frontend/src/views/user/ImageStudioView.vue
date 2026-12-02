@@ -421,7 +421,7 @@ function previewHistory(item: ImageHistory) {
             <p v-if="!studio.catalogLoading && (!studio.enabled || !studio.models.length)" class="text-xs leading-5 text-amber-700 dark:text-amber-300">{{ !studio.enabled ? t('imageStudio.disabled') : t('imageStudio.noModelsHelp') }}</p>
             <div v-if="studio.selectedModel" class="space-y-1 text-xs leading-5 text-gray-500 dark:text-dark-300">
               <p v-if="studio.selectedModel.pricing.mode === 'token'">{{ t('imageStudio.tokenPricing') }}</p>
-              <div v-else class="flex flex-wrap gap-x-3"><span v-for="tier in (['1k', '2k', '4k'] as const)" :key="tier">{{ tier.toUpperCase() }}: {{ studio.selectedModel.pricing[`image_price_${tier}`] == null ? t('imageStudio.priceUnavailable') : `$${studio.selectedModel.pricing[`image_price_${tier}`]} ${t('imageStudio.perImage')}` }}</span></div>
+              <div v-else class="flex flex-wrap gap-x-3"><span v-for="tier in (['1k', '2k', '4k'] as const)" :key="tier">{{ tier.toUpperCase() }}: {{ studio.selectedModel.pricing[`image_price_${tier}`] == null ? t('imageStudio.priceUnavailable') : `$${studio.selectedModel.pricing[`image_price_${tier}`]} ${t(studio.selectedModel.pricing.mode === 'per_request' ? 'imageStudio.perRequest' : 'imageStudio.perImage')}` }}</span></div>
               <p>{{ t('imageStudio.billingNotice') }}</p>
             </div>
             <div class="parameter-grid grid grid-cols-2 gap-3">

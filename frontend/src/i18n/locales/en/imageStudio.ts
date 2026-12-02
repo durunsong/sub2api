@@ -265,6 +265,7 @@ export default {
     "moveUncategorized": "Move to uncategorized",
     "categoryHelp": "Choose multiple categories, or clear the selection to move to uncategorized.",
     "generatedAsset": "Generated image {date}",
+    "perRequest": "/ request",
     "perImage": "/ image",
     "customSize": "Custom dimensions",
     "width": "Width W",

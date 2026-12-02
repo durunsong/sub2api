@@ -315,12 +315,16 @@ func (s *OpenAIGatewayService) OpenAIImageSizeTierUnsupported(
 	if err != nil {
 		return "", false
 	}
+	mapping, _ := s.ResolveChannelMappingAndRestrict(ctx, groupID, requestedModel)
 	hasModelSupport := false
 	for i := range accounts {
 		if requestedModel != "" && !accounts[i].IsModelSupported(requestedModel) {
 			continue
 		}
 		if !accountSupportsOpenAICapabilities(&accounts[i], requiredCapability, requiredImageCapability) {
+			continue
+		}
+		if !canForward879AIImageTarget(&accounts[i], accounts[i].GetMappedModel(mapping.MappedModel)) {
 			continue
 		}
 		hasModelSupport = true

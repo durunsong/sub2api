@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
 // Three 10 MiB references expand to 40 MiB base64, before prompt/JSON overhead.
@@ -100,6 +102,9 @@ func buildImageStudioRequest(model imageStudioModel, input imageStudioGenerateRe
 	}
 	if input.Quality != "" && !slices.Contains(model.Qualities, input.Quality) {
 		return fail("unsupported image quality")
+	}
+	if input.Size == "" && (service.Is879AIImageModel(model.Model) || service.Is879AIImageModel(model.canonicalModel)) && len(model.Sizes) > 0 {
+		input.Size = model.Sizes[0]
 	}
 	if input.Size != "" && !slices.Contains(model.Sizes, input.Size) && !(model.SupportsCustomSize && validStudioCustomSize(input.Size)) {
 		return fail("unsupported image size")

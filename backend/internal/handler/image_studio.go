@@ -66,7 +66,7 @@ func studioModelID(groupID int64, model string) string {
 }
 func imageStudioProtocol(platform, model string) string {
 	m := strings.ToLower(model)
-	if service.IsMuseImageModel(m) && (platform == service.PlatformOpenAI || platform == service.PlatformComposite) {
+	if (service.IsMuseImageModel(m) || service.Is879AIImageModel(model)) && (platform == service.PlatformOpenAI || platform == service.PlatformComposite) {
 		return "images"
 	}
 	switch platform {
@@ -94,6 +94,26 @@ func imageStudioProtocol(platform, model string) string {
 }
 func studioModel(group service.Group, model, protocol string) imageStudioModel {
 	m := imageStudioModel{ID: studioModelID(group.ID, model), GroupID: group.ID, GroupName: group.Name, Model: model, Label: model, Protocol: protocol, MaxImages: 1, MaxReferences: 3, Sizes: []string{"1024x1024", "1536x1024", "1024x1536"}, Qualities: []string{}, platform: group.Platform}
+	if service.Is879AIImageModel(model) {
+		oneK := []string{"1024x1024", "1024x576", "576x1024"}
+		twoK := []string{"2048x2048", "2048x1152", "1152x2048"}
+		fourK := []string{"4096x4096", "4096x2304", "2304x4096"}
+		m.Sizes = oneK
+		switch model {
+		case "Midjourney V7", "Midjourney V8.2":
+		case "Nano Banana 2.1 4K":
+			m.Sizes = fourK
+		case "Seedream 5.0 Pro":
+			m.Sizes = append(m.Sizes, twoK...)
+		case "Seedream 5.5":
+			m.Sizes = append(m.Sizes, "1280x720", "720x1280")
+			m.Sizes = append(m.Sizes, twoK...)
+		default:
+			m.Sizes = append(m.Sizes, twoK...)
+			m.Sizes = append(m.Sizes, fourK...)
+		}
+		return m
+	}
 	if service.IsMuseImageModel(model) {
 		m.Sizes = []string{"auto", "1024x1024", "1280x720", "720x1280"}
 		return m
@@ -173,7 +193,7 @@ func (h *ImageStudioHandler) catalog(ctx context.Context, userID int64, admin bo
 				continue
 			}
 			if mapped != "" {
-				if protocol == "" || service.IsMuseImageModel(mapped) {
+				if protocol == "" || service.IsMuseImageModel(mapped) || service.Is879AIImageModel(mapped) || service.Is879AIImageModel(name) {
 					canonical = mapped
 					protocol = imageStudioProtocol(g.Platform, mapped)
 				}
@@ -200,6 +220,9 @@ func (h *ImageStudioHandler) catalog(ctx context.Context, userID int64, admin bo
 			m.Label = name
 			m.canonicalModel = canonical
 			m.Pricing = h.gateway.gatewayService.ImageStudioPricing(ctx, userID, &g, name, canonical)
+			if !admin && service.Is879AIImageModel(canonical) {
+				m.Pricing.RateMultiplier = 0 // Only retail prices belong in this public catalog.
+			}
 			if configured && override.Label != "" {
 				m.Label = override.Label
 			}

@@ -504,7 +504,11 @@
                 <span class="text-gray-400">{{ t('usage.imageSizeBreakdown') }}</span>
                 <span class="font-medium text-white">{{ formatImageSizeBreakdown(tooltipData) }}</span>
               </div>
-              <div class="flex items-center justify-between gap-4">
+              <div v-if="hasMidjourneyRequestPrice(tooltipData)" class="flex items-center justify-between gap-4">
+                <span class="text-gray-400">{{ t('admin.channels.form.perRequestPrice') }}</span>
+                <span class="font-medium text-sky-300">${{ (tooltipData.total_cost ?? 0).toFixed(8) }}</span>
+              </div>
+              <div v-else class="flex items-center justify-between gap-4">
                 <span class="text-gray-400">{{ t('usage.imageUnitPrice') }}</span>
                 <span class="font-medium text-sky-300">${{ imageUnitPrice(tooltipData).toFixed(8) }}</span>
               </div>
@@ -587,6 +591,7 @@ import {
   formatUsageOutputRate,
 } from '@/utils/latencyHealth'
 import {
+  BILLING_MODE_PER_REQUEST,
   BILLING_MODE_TOKEN,
   getBillingModeLabel,
   getBillingModeBadgeClass,
@@ -677,6 +682,8 @@ const hasReasoningEffortMapping = (row: AdminUsageLog): boolean => {
 }
 
 const sentUpstreamModel = (row: AdminUsageLog): string => row.upstream_model?.trim() || row.model?.trim() || ''
+const hasMidjourneyRequestPrice = (row: AdminUsageLog): boolean =>
+  row.billing_mode === BILLING_MODE_PER_REQUEST && ['Midjourney V7', 'Midjourney V8.2'].includes(sentUpstreamModel(row))
 
 const normalizeModelVariant = (model: string): string => model
   .trim()

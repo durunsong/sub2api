@@ -265,6 +265,7 @@ export default {
     "moveUncategorized": "移至未分类",
     "categoryHelp": "可选择多个分类；不选择任何分类将移至未分类。",
     "generatedAsset": "生成结果 {date}",
+    "perRequest": "/ 次",
     "perImage": "/ 张",
     "customSize": "自定义尺寸",
     "width": "宽度 W",

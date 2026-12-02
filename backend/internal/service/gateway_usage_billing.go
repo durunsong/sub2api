@@ -975,6 +975,7 @@ func (s *GatewayService) recordUsageBillingModel(ctx context.Context, apiKey *AP
 	}
 	// 通用兜底（与 OpenAI 路径的 usageBillingModelCandidates 语义对齐）：
 	// 选定模型查不到任何价格时回退到实际转发的具体模型。已定价流量不受影响。
+	billingModel = midjourneyBillingModel(ctx, apiKey, billingModel, result.UpstreamModel, s.resolveChannelPricing)
 	return s.billableModelWithFallback(ctx, apiKey, billingModel, result.UpstreamModel, result.Model)
 }
 
@@ -1317,7 +1318,7 @@ func (s *GatewayService) calculateImageCost(
 		gid := apiKey.Group.ID
 		cost, err := s.billingService.CalculateCostUnified(CostInput{
 			Ctx: ctx, Model: billingModel, GroupID: &gid, Group: apiKey.Group,
-			RequestCount: result.ImageCount, SizeTier: sizeTier,
+			RequestCount: imageBillingRequestCount(result.Model, result.UpstreamModel, result.ImageCount, resolved), SizeTier: sizeTier,
 			RateMultiplier: multiplier, Resolver: s.resolver, Resolved: resolved,
 			ReasoningEffort: optionalStringValue(result.ReasoningEffort),
 		})
@@ -1326,7 +1327,7 @@ func (s *GatewayService) calculateImageCost(
 		}
 	}
 	groupConfig := imagePriceConfigFromAPIKey(apiKey)
-	if apiKeyHasConfiguredImagePrice(apiKey, sizeTier) {
+	if !midjourneyRequestBilling(result.Model, result.UpstreamModel, resolved) && apiKeyHasConfiguredImagePrice(apiKey, sizeTier) {
 		return s.billingService.CalculateImageCost(billingModel, sizeTier, result.ImageCount, groupConfig, multiplier)
 	}
 	if resolved != nil && resolved.Source == PricingSourceChannel {
@@ -1346,7 +1347,7 @@ func (s *GatewayService) calculateImageCost(
 				GroupID:         &gid,
 				Group:           apiKey.Group,
 				Tokens:          tokens,
-				RequestCount:    result.ImageCount,
+				RequestCount:    imageBillingRequestCount(result.Model, result.UpstreamModel, result.ImageCount, resolved),
 				SizeTier:        sizeTier,
 				ReasoningEffort: optionalStringValue(result.ReasoningEffort),
 				RateMultiplier:  multiplier,

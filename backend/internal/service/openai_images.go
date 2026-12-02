@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/util/responseheaders"
 	"github.com/gin-gonic/gin"
@@ -259,13 +260,22 @@ func (s *OpenAIGatewayService) ParseOpenAIImagesRequest(c *gin.Context, body []b
 		}
 	}
 	capabilityModel := imageStudioValidationModel(c.Request.Context(), req.Model)
+	// A group-scoped channel alias retains its public ID for authorization and billing.
+	if key := getAPIKeyFromContext(c); key != nil && capabilityModel == req.Model {
+		mapping, restricted := s.ResolveChannelMappingAndRestrict(c.Request.Context(), key.GroupID, req.Model)
+		if !restricted && mapping.Mapped && Is879AIImageModel(mapping.MappedModel) {
+			capabilityModel = mapping.MappedModel
+		}
+	}
 	if err := validateCompatibleImagesModel(capabilityModel); err != nil {
 		return nil, err
 	}
 	req.SizeTier = normalizeOpenAIImageSizeTier(req.Size)
-	req.RequiredCapability = classifyOpenAIImagesCapability(req)
-	if isGeminiCompatibleImageModel(capabilityModel) || IsMuseImageModel(capabilityModel) {
-		req.RequiredCapability = OpenAIImagesCapabilityAPIKey
+	req.RequiredCapability = classifyOpenAIImagesCapability(req, capabilityModel)
+	if Is879AIImageModel(capabilityModel) {
+		if err := validate879AIImagesRequest(req); err != nil {
+			return nil, err
+		}
 	}
 	if IsMuseImageModel(capabilityModel) {
 		if err := validateMuseImagesRequest(req); err != nil {
@@ -604,7 +614,7 @@ func isGeminiCompatibleImageModel(model string) bool {
 }
 
 func validateCompatibleImagesModel(model string) error {
-	if isGeminiCompatibleImageModel(model) || IsMuseImageModel(model) {
+	if isGeminiCompatibleImageModel(model) || IsMuseImageModel(model) || Is879AIImageModel(model) {
 		return nil
 	}
 	return validateOpenAIImagesModel(model)
@@ -613,7 +623,10 @@ func validateCompatibleImagesModel(model string) error {
 // RequiredCapabilityForModel also applies the API-key-only fence when channel
 // mapping introduces a compatible provider model after request parsing.
 func (req *OpenAIImagesRequest) RequiredCapabilityForModel(model string) OpenAIImagesCapability {
-	if isGeminiCompatibleImageModel(model) || IsMuseImageModel(model) {
+	if model == req.Model && req.RequiredCapability != "" {
+		return req.RequiredCapability
+	}
+	if isGeminiCompatibleImageModel(model) || IsMuseImageModel(model) || Is879AIImageModel(model) {
 		return OpenAIImagesCapabilityAPIKey
 	}
 	return req.RequiredCapability
@@ -631,17 +644,17 @@ func normalizeOpenAIImagesEndpointPath(path string) string {
 	}
 }
 
-func classifyOpenAIImagesCapability(req *OpenAIImagesRequest) OpenAIImagesCapability {
+func classifyOpenAIImagesCapability(req *OpenAIImagesRequest, target string) OpenAIImagesCapability {
 	if req == nil {
 		return OpenAIImagesCapabilityNative
 	}
-	if isGeminiCompatibleImageModel(req.Model) || IsMuseImageModel(req.Model) {
+	if isGeminiCompatibleImageModel(target) || IsMuseImageModel(target) || Is879AIImageModel(target) {
 		return OpenAIImagesCapabilityAPIKey
 	}
 	if req.ExplicitModel || req.ExplicitSize {
 		return OpenAIImagesCapabilityNative
 	}
-	model := strings.ToLower(strings.TrimSpace(req.Model))
+	model := strings.ToLower(strings.TrimSpace(target))
 	if !strings.HasPrefix(model, "gpt-image-") {
 		return OpenAIImagesCapabilityNative
 	}
@@ -734,6 +747,14 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 	if err := validateCompatibleImagesModel(upstreamModel); err != nil {
 		return nil, err
 	}
+	if Is879AIImageModel(upstreamModel) {
+		if err := validate879AIImagesRequest(parsed); err != nil {
+			return nil, err
+		}
+		if !canForward879AIImageTarget(account, upstreamModel) {
+			return nil, fmt.Errorf("gateway images require a custom OpenAI API-key base URL")
+		}
+	}
 	if IsMuseImageModel(upstreamModel) {
 		if _, matched := account.ResolveMappedModel(requestModel); !matched {
 			return nil, fmt.Errorf("Muse images require an explicit account model mapping")
@@ -781,7 +802,7 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 	if err != nil {
 		return nil, err
 	}
-	if IsMuseImageModel(upstreamModel) {
+	if IsMuseImageModel(upstreamModel) || Is879AIImageModel(upstreamModel) {
 		upstreamReq = upstreamReq.WithContext(WithHTTPUpstreamRedirectsDisabled(upstreamReq.Context()))
 	}
 
@@ -794,8 +815,8 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 	SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 	if err != nil {
 		safeErr := sanitizeUpstreamErrorMessage(err.Error())
-		if IsMuseImageModel(upstreamModel) {
-			safeErr = "Muse image upstream request failed; request was not retried"
+		if IsMuseImageModel(upstreamModel) || Is879AIImageModel(upstreamModel) {
+			safeErr = "Image upstream request failed; request was not retried"
 		}
 		setOpsUpstreamError(c, 0, safeErr, "")
 		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
@@ -811,10 +832,10 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 		})
 		return nil, fmt.Errorf("upstream request failed: %s", safeErr)
 	}
-	if resp.StatusCode >= 300 && IsMuseImageModel(upstreamModel) {
+	if resp.StatusCode >= 300 && (IsMuseImageModel(upstreamModel) || Is879AIImageModel(upstreamModel)) {
 		_ = resp.Body.Close()
-		c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"type": "upstream_error", "message": "Muse image generation failed; request was not retried"}})
-		return nil, fmt.Errorf("Muse images upstream status %d", resp.StatusCode)
+		c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"type": "upstream_error", "message": "Image generation failed; request was not retried"}})
+		return nil, fmt.Errorf("Images upstream status %d", resp.StatusCode)
 	}
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
@@ -1104,6 +1125,26 @@ func (s *OpenAIGatewayService) handleOpenAIImagesNonStreamingResponse(
 	} else {
 		body = s.backfillOpenAIImagesB64JSON(ctx, account, parsed, body)
 	}
+	count := extractOpenAIImageCountFromJSONBytes(body)
+	if Is879AIImageModel(upstreamModel) {
+		if count == 0 {
+			return OpenAIUsage{}, 0, nil, fmt.Errorf("image upstream returned no image outputs")
+		}
+		if ctxkey.NoContentPersistence(ctx) {
+			// The private workbench can display only inline PNG, JPEG and WebP.
+			items := gjson.GetBytes(body, "data").Array()
+			if len(items) != count {
+				return OpenAIUsage{}, 0, nil, fmt.Errorf("image upstream returned an incomplete result")
+			}
+			for _, item := range items {
+				data, err := base64.StdEncoding.Strict().DecodeString(item.Get("b64_json").String())
+				typ := http.DetectContentType(data)
+				if err != nil || (typ != "image/png" && typ != "image/jpeg" && typ != "image/webp") {
+					return OpenAIUsage{}, 0, nil, fmt.Errorf("image upstream returned no usable inline image")
+				}
+			}
+		}
+	}
 	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	contentType := "application/json"
 	if s.cfg != nil && !s.cfg.Security.ResponseHeaders.Enabled {
@@ -1114,7 +1155,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesNonStreamingResponse(
 	c.Data(resp.StatusCode, contentType, body)
 
 	usage, _ := extractOpenAIUsageFromJSONBytes(body)
-	return usage, extractOpenAIImageCountFromJSONBytes(body), collectOpenAIResponseImageOutputSizesFromJSONBytes(body), nil
+	return usage, count, collectOpenAIResponseImageOutputSizesFromJSONBytes(body), nil
 }
 
 func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(

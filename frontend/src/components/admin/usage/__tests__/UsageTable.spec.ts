@@ -815,6 +815,23 @@ describe('admin UsageTable tooltip', () => {
     }
   })
 
+  it.each([
+    ['studio-mj', 'Midjourney V7', 'per_request', true],
+    ['Midjourney V8.2', null, 'per_request', true],
+    ['Midjourney V7', null, 'image', false],
+    ['Midjourney V7', 'gpt-image-2', 'per_request', false],
+  ] as const)('shows the billed unit for %s → %s (%s)', async (model, upstream_model, billing_mode, perRequest) => {
+    const wrapper = mount(UsageTable, {
+      props: { data: [{ ...baseImageRow, model, upstream_model, billing_mode, image_count: 4, total_cost: 0.25, actual_cost: 0.75 }], columns: [] },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    await wrapper.find('.group.relative').trigger('mouseenter')
+    const text = wrapper.get('.fixed').text()
+    expect(text).toContain('4 images')
+    expect(text).toContain(perRequest ? 'admin.channels.form.perRequestPrice$0.25000000' : 'Per-image price$0.06250000')
+    wrapper.unmount()
+  })
+
   it('displays historical image rows with missing billing_mode as image usage without a 2K fallback', async () => {
     const wrapper = mount(UsageTable, {
       props: {

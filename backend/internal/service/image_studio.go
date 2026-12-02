@@ -172,14 +172,29 @@ func (s *GatewayService) ImageStudioMappedModel(ctx context.Context, groupID int
 	}
 	canonical := ""
 	ambiguous, hasMuse := false, IsMuseImageModel(model)
+	forwardModel := model
+	if platform == PlatformOpenAI && s.channelService != nil {
+		forwardModel = s.channelService.ResolveChannelMapping(ctx, groupID, model).MappedModel
+	}
+	hasGateway := Is879AIImageModel(model) || Is879AIImageModel(forwardModel)
 	for i := range accounts {
 		account := &accounts[i]
 		if account.Platform != platform || !account.IsModelSupported(model) {
 			continue
 		}
 		mapped, matched := account.ResolveMappedModel(model)
+		if forwardModel != model {
+			target := account.GetMappedModel(forwardModel)
+			if Is879AIImageModel(mapped) || Is879AIImageModel(target) || Is879AIImageModel(forwardModel) {
+				mapped, matched = target, true
+			}
+		}
 		hasMuse = hasMuse || IsMuseImageModel(mapped)
-		if !matched || (!IsGPTImageGenerationModel(mapped) && !isGeminiCompatibleImageModel(mapped) && !isGrokImageGenerationModel(mapped) && !IsMuseImageModel(mapped)) {
+		hasGateway = hasGateway || Is879AIImageModel(mapped)
+		if !canForward879AIImageTarget(account, mapped) {
+			continue
+		}
+		if (!matched && !Is879AIImageModel(mapped)) || (!IsGPTImageGenerationModel(mapped) && !isGeminiCompatibleImageModel(mapped) && !isGrokImageGenerationModel(mapped) && !IsMuseImageModel(mapped) && !Is879AIImageModel(mapped)) {
 			ambiguous = true
 			continue
 		}
@@ -189,9 +204,9 @@ func (s *GatewayService) ImageStudioMappedModel(ctx context.Context, groupID int
 		canonical = mapped
 	}
 	if ambiguous {
-		return "", !hasMuse
+		return "", !hasMuse && !hasGateway
 	}
-	return canonical, true
+	return canonical, !hasGateway || canonical != ""
 }
 
 // ImageStudioPricing uses the same image/token decision and image cost resolver
@@ -200,7 +215,7 @@ func (s *GatewayService) ImageStudioMappedModel(ctx context.Context, groupID int
 type ImageStudioPricing struct {
 	Currency       string   `json:"currency"`
 	Mode           string   `json:"mode"`
-	RateMultiplier float64  `json:"rate_multiplier"`
+	RateMultiplier float64  `json:"rate_multiplier,omitempty"`
 	ImagePrice1K   *float64 `json:"image_price_1k"`
 	ImagePrice2K   *float64 `json:"image_price_2k"`
 	ImagePrice4K   *float64 `json:"image_price_4k"`
@@ -244,8 +259,11 @@ func (s *GatewayService) ImageStudioPricing(ctx context.Context, userID int64, g
 			}
 			continue
 		}
-		cost := s.calculateImageCost(ctx, &ForwardResult{ImageCount: 1, ImageEndpoint: true, ImageSize: tier.size}, key, model, imageRate)
+		cost := s.calculateImageCost(ctx, &ForwardResult{Model: model, UpstreamModel: canonical, ImageCount: 1, ImageEndpoint: true, ImageSize: tier.size}, key, model, imageRate)
 		if cost != nil && cost.BillingMode != string(BillingModeToken) {
+			if cost.BillingMode == string(BillingModePerRequest) && midjourneyRequestBilling(model, canonical, resolved) {
+				quote.Mode = "per_request"
+			}
 			value := cost.ActualCost
 			*tier.target = &value
 		}

@@ -17,8 +17,8 @@ export interface StudioModel {
   size_multiple?: number
   pricing: {
     currency: 'USD'
-    mode: 'image' | 'token'
-    rate_multiplier: number
+    mode: 'image' | 'token' | 'per_request'
+    rate_multiplier?: number
     image_price_1k: number | null
     image_price_2k: number | null
     image_price_4k: number | null

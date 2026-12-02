@@ -44,6 +44,13 @@ function render() {
 }
 
 describe('ImageStudioView', () => {
+  it.each(['image', 'per_request'])('shows the correct pricing unit for %s', mode => {
+    fixture.state.selectedModel = { id: 'mj', model: 'Midjourney V7', sizes: ['1024x1024'], qualities: [], max_images: 1, max_references: 3, protocol: 'images', pricing: { mode, image_price_1k: 0.75, image_price_2k: 0.75, image_price_4k: 0.75 } }
+    const wrapper = render()
+    expect(wrapper.text()).toContain(mode === 'per_request' ? 'imageStudio.perRequest' : 'imageStudio.perImage')
+    expect(wrapper.text()).not.toContain(mode === 'per_request' ? 'imageStudio.perImage' : 'imageStudio.perRequest')
+  })
+
   it('toggles workspace fullscreen without losing the draft and lets dialogs handle Escape first', async () => {
     const wrapper = render()
     const prompt = wrapper.get('#studio-prompt')
