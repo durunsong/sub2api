@@ -93,7 +93,7 @@ export function useVideoStudio() {
                 notify('videoStudio.completed');
         }
         catch (err) {
-            if (version !== epoch)
+            if (version !== epoch || controllers.get(row.id) !== abort)
                 return;
             const message = abort.signal.aborted ? 'videoStudio.paused' : retrievalError(err, stage);
             try {
@@ -150,7 +150,7 @@ export function useVideoStudio() {
             void resume(row);
         }
         catch (err) {
-            if (version !== epoch)
+            if (version !== epoch || controllers.get(row.id) !== abort)
                 return;
             if (created) {
                 unsaved.value = { ...unsaved.value, [row.id]: row };
@@ -197,7 +197,7 @@ export function useVideoStudio() {
                 storageError.value = '';
                 await refresh();
                 announce();
-                if (version === epoch && row.taskID && !row.video)
+                if (version === epoch && records.value.some(r => r.id === row.id) && row.taskID && !row.video)
                     void resume(row);
             }
             else {
@@ -246,6 +246,32 @@ export function useVideoStudio() {
     function newSession() { sessionID.value = crypto.randomUUID(); prompt.value = ''; references.value = []; error.value = ''; }
     function openSession(id: string) { sessionID.value = id; error.value = ''; }
     function reuse(row: VideoRecord) { prompt.value = row.prompt; modelID.value = row.model.id; parameters.value = { ...row.parameters }; references.value = row.references.map(r => ({ ...r })); }
+    function forgetRecord(id: string) {
+        stop(id);
+        controllers.delete(id);
+        active.value = [...controllers.keys()];
+        const next = { ...unsaved.value };
+        delete next[id];
+        unsaved.value = next;
+        if (['videoStudio.unsaved', 'videoStudio.unsavedTask', 'videoStudio.deleteFailed'].includes(storageError.value)) {
+            storageError.value = Object.values(next).some(row => row.video) ? 'videoStudio.unsaved' : Object.keys(next).length ? 'videoStudio.unsavedTask' : '';
+        }
+        refreshVersion++;
+        records.value = records.value.filter(row => row.id !== id);
+    }
+    async function deleteRecord(id: string) {
+        const local = db, version = epoch;
+        if (!local) return;
+        try {
+            await local.remove('records', id);
+        } catch {
+            if (version === epoch) storageError.value = 'videoStudio.deleteFailed';
+            return;
+        }
+        if (version !== epoch) return;
+        forgetRecord(id);
+        channel?.postMessage({ deletedRecordID: id });
+    }
     async function deleteSession(id: string) {
         const local = db, version = epoch;
         if (!local)
@@ -368,7 +394,11 @@ export function useVideoStudio() {
         const local = db;
         if (typeof BroadcastChannel !== 'undefined') {
             channel = new BroadcastChannel(`sub2api-video-studio-${userID}`);
-            channel.onmessage = () => { void refresh(); };
+            channel.onmessage = ({ data }) => {
+                if (version !== epoch) return;
+                if (typeof data?.deletedRecordID === 'string') forgetRecord(data.deletedRecordID);
+                void refresh();
+            };
         }
         const catalogRequest = videoStudioAPI.catalog(loadAbort.signal).then(catalog => {
             if (version !== epoch)
@@ -421,5 +451,5 @@ export function useVideoStudio() {
     watch(() => auth.user?.id, () => { void load(); }, { immediate: true });
     onBeforeUnmount(() => { saveDraft(); closed = true; epoch++; ready = false; clearTimeout(saveTimer); clearTimeout(noticeTimer); loadAbort.abort(); for (const c of controllers.values())
         c.abort(); channel?.close(); window.removeEventListener('focus', focus); const local = db; void saveQueue.finally(() => local?.close()); });
-    return { models, enabled, loading, error, storageError, notice, records, assets, prompts, sessionID, modelID, prompt, parameters, references, active, unsaved, entries, sessions, selectedModel, currentRunning, canGenerate, referenceLimit, load, submit, resume, stop, saveUnsaved, addReferences, removeReference, newSession, openSession, reuse, deleteSession, savePrompt, saveAsset, uploadAssets, removeLibrary, refresh };
+    return { models, enabled, loading, error, storageError, notice, records, assets, prompts, sessionID, modelID, prompt, parameters, references, active, unsaved, entries, sessions, selectedModel, currentRunning, canGenerate, referenceLimit, load, submit, resume, stop, saveUnsaved, addReferences, removeReference, newSession, openSession, reuse, deleteRecord, deleteSession, savePrompt, saveAsset, uploadAssets, removeLibrary, refresh };
 }

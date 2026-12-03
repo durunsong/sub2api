@@ -31,12 +31,14 @@ const preview = ref<{
 const videoPreview = ref<VideoAsset | null>(null);
 const confirmation = ref<{
     message: string;
+    deleteRecord?: boolean;
     action: () => void | Promise<void>;
 } | null>(null);
 const blank = computed(() => !studio.entries.length);
 const filteredSessions = computed(() => studio.sessions.filter(s => s.title.toLowerCase().includes(search.value.toLowerCase())));
 const presets = ['product', 'landscape', 'story'];
-watch([() => studio.sessionID, () => studio.entries.length], async () => {
+watch([() => studio.sessionID, () => studio.entries.length] as const, async ([session, count], [previousSession, previousCount]) => {
+    if (session === previousSession && count < previousCount) return;
     await nextTick();
     const list = feed.value, last = list?.querySelector<HTMLElement>('.video-entry:last-child');
     if (!props.active || !list || !last) return;
@@ -49,6 +51,7 @@ watch(() => auth.user?.id, () => { imageAssets.value = []; preview.value = null;
 function showReferences(refs: VideoReference[], index: number) { preview.value = { images: refs.map(r => r.blob), index, captions: refs.map(r => r.name) }; }
 function download(blob: Blob, name: string) { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 function retry(row: VideoRecord) { confirmation.value = { message: t('videoStudio.confirmRegenerate'), action: async () => { studio.reuse(row); await nextTick(); await studio.submit(); } }; }
+function deleteRecord(id: string) { confirmation.value = { deleteRecord: true, message: t('videoStudio.confirmDeleteRecord'), action: () => studio.deleteRecord(id) }; }
 function deleteSession(id: string) { confirmation.value = { message: t('videoStudio.confirmDelete'), action: () => studio.deleteSession(id) }; }
 function deleteLibrary(kind: 'assets' | 'prompts', id: string) { confirmation.value = { message: t('videoStudio.confirmDeleteItem'), action: () => studio.removeLibrary(kind, id) }; }
 async function confirm() { const action = confirmation.value?.action; confirmation.value = null; await action?.(); }
@@ -108,7 +111,7 @@ function pause() { for (const row of studio.entries)
 <div class="mx-auto w-full max-w-[1000px]">
 
 <div class="flex flex-col gap-4">
-<VideoEntry v-for="row in studio.entries" :key="row.id" :record="row" :running="studio.active.includes(row.id)" :unsaved="!!studio.unsaved[row.id]" @reuse="studio.reuse(row)" @retry="retry(row)" @resume="studio.resume(row)" @pause="studio.stop(row.id)" @download="row.video && download(row.video,videoFilename(row.id,row.video))" @asset="studio.saveAsset(row)" @save="studio.saveUnsaved(row)" @preview="showReferences(row.references,$event)" />
+<VideoEntry v-for="row in studio.entries" :key="row.id" :record="row" :running="studio.active.includes(row.id)" :unsaved="!!studio.unsaved[row.id]" @remove="deleteRecord(row.id)" @reuse="studio.reuse(row)" @retry="retry(row)" @resume="studio.resume(row)" @pause="studio.stop(row.id)" @download="row.video && download(row.video,videoFilename(row.id,row.video))" @asset="studio.saveAsset(row)" @save="studio.saveUnsaved(row)" @preview="showReferences(row.references,$event)" />
 </div>
 </div>
 </div>
@@ -186,7 +189,7 @@ function pause() { for (const row of studio.entries)
 <VideoMedia v-if="videoPreview" :blob="videoPreview.blob" kind="video" controls class="w-full" />
 </BaseDialog>
   <ImagePreview v-if="preview" show :images="preview.images" :initial-index="preview.index" :captions="preview.captions" @close="preview=null" @download="download($event,`reference.${$event.type.split('/')[1] || 'png'}`)" />
-  <ConfirmDialog :show="!!confirmation" :title="t('common.confirm')" :message="confirmation?.message || ''" @confirm="confirm" @cancel="confirmation=null" />
+  <ConfirmDialog :show="!!confirmation" :title="t(confirmation?.deleteRecord ? 'videoStudio.deleteRecord' : 'common.confirm')" :danger="confirmation?.deleteRecord" :confirm-text="confirmation?.deleteRecord ? t('common.delete') : undefined" :message="confirmation?.message || ''" @confirm="confirm" @cancel="confirmation=null" />
  </section>
 </template>
 <style scoped>

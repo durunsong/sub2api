@@ -6,7 +6,7 @@ import type { VideoRecord } from './types';
 const mocks = vi.hoisted(() => ({
     auth: { user: { id: 7 } },
     catalog: vi.fn(), generate: vi.fn(), put: vi.fn(), updateRecord: vi.fn(),
-    list: vi.fn(), close: vi.fn(), follow: vi.fn()
+    list: vi.fn(), remove: vi.fn(), close: vi.fn(), follow: vi.fn()
 }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => mocks.auth }));
 vi.mock('./api', () => ({ videoStudioAPI: { catalog: mocks.catalog, generate: mocks.generate } }));
@@ -180,4 +180,65 @@ it.each([
  expect(mocks.updateRecord).toHaveBeenCalledWith('r', 'g', { error: key, upstreamMessage: detail });
  expect(mocks.generate).not.toHaveBeenCalled();
  wrapper.unmount();
+});
+
+it('deletes only the confirmed video record, preserves the draft, and stays deleted after reopening', async () => {
+    const { default: VideoStudio } = await import('./components/VideoStudio.vue');
+    const { createI18n } = await import('vue-i18n');
+    const { default: zh } = await import('@/i18n/locales/zh/videoStudio');
+    const rows = ['lost', 'keep'].map(id => ({ id, sessionId: 's', prompt: id, createdAt: 1, status: 'interrupted', taskID: id, error: 'videoStudio.statusFailed', upstreamMessage: 'Video request not found', references: [], model: {}, parameters: {} }));
+    mocks.list.mockImplementation(async name => name === 'records' ? [...rows] : name === 'drafts' ? [{ sessionId: 's', id: 'current', modelID: '7:video', prompt: 'unfinished draft', references: [] }] : []);
+    mocks.remove.mockImplementation(async (store, id) => { expect(store).toBe('records'); rows.splice(rows.findIndex(r => r.id === id), 1); });
+    const wrapper = mount(VideoStudio, { global: { plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh: { ...zh, common: { loading: '加载中', confirm: '确认', delete: '删除' } } } })], stubs: { Icon: true, BaseDialog: true, PromptLibraryDialog: true, VideoComposer: true, ConfirmDialog: true } } });
+    await flushPromises();
+    const remove = wrapper.get('[data-video-record="lost"]').findAll('button').find(b => b.text().includes('删除记录'));
+    expect(remove).toBeDefined();
+    await remove!.trigger('click');
+    const confirm = wrapper.getComponent({ name: 'ConfirmDialog' });
+    expect(confirm.props('show')).toBe(true);
+    confirm.vm.$emit('cancel'); await flushPromises();
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await remove!.trigger('click'); confirm.vm.$emit('confirm'); await flushPromises();
+    expect(wrapper.find('[data-video-record="lost"]').exists()).toBe(false);
+    expect(wrapper.find('[data-video-record="keep"]').exists()).toBe(true);
+    wrapper.unmount();
+    const next = start(); await flushPromises();
+    expect(next.studio.entries.value.map(r => r.id)).toEqual(['keep']);
+    await next.studio.deleteRecord('keep');
+    expect(next.studio.sessions.value).toEqual([]);
+    expect(next.studio.prompt.value).toBe('unfinished draft');
+    expect(mocks.generate).not.toHaveBeenCalled();
+    next.wrapper.unmount();
+});
+
+it('keeps an unsaved result if deletion fails and clears its warning only after successful deletion', async () => {
+    const row = { id: 'r', sessionId: 's', prompt: 'clip', status: 'success' } as VideoRecord;
+    mocks.list.mockImplementation(async name => name === 'records' ? [row] : []);
+    const { studio, wrapper } = start(); await flushPromises();
+    studio.unsaved.value = { r: row };
+    mocks.remove.mockRejectedValueOnce(new Error('storage'));
+    await studio.deleteRecord('r');
+    expect(studio.unsaved.value.r).toBe(row);
+    expect(studio.storageError.value).toBe('videoStudio.deleteFailed');
+    mocks.list.mockResolvedValue([]);
+    await studio.deleteRecord('r');
+    expect(studio.unsaved.value).toEqual({});
+    expect(studio.storageError.value).toBe('');
+    wrapper.unmount();
+});
+
+it('stops retrieval after deleting a running record and ignores a late unsaved result', async () => {
+    const { studio, wrapper } = start(); await flushPromises();
+    const row = { id: 'r', generationId: 'g', taskID: 'task', model: { group_id: 7 } } as VideoRecord;
+    let finish!: (result: unknown) => void;
+    mocks.follow.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const polling = studio.resume(row);
+    const signal = mocks.follow.mock.calls[0][1].signal as AbortSignal;
+    await studio.deleteRecord(row.id);
+    expect(signal.aborted).toBe(true);
+    finish({ unsaved: true, video: new Blob(['clip']) }); await polling;
+    expect(studio.active.value).toEqual([]);
+    expect(studio.unsaved.value).toEqual({});
+    expect(mocks.generate).not.toHaveBeenCalled();
+    wrapper.unmount();
 });

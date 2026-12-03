@@ -9,6 +9,7 @@ defineProps<{
     unsaved: boolean;
 }>();
 const emit = defineEmits<{
+    remove: [];
     reuse: [
     ];
     retry: [
@@ -46,6 +47,8 @@ const { t } = useI18n();
 <span>{{record.model.label}} · {{record.parameters.resolution}}p · {{record.parameters.seconds}}s</span>
 <button type="button" class="entry-action" @click="emit('reuse')">
 <Icon name="refresh" size="xs" />{{t('videoStudio.reuse')}}</button>
+<button type="button" class="entry-action ml-auto text-red-700 dark:text-red-400" @click="emit('remove')">
+<Icon name="trash" size="xs" />{{t('videoStudio.deleteRecord')}}</button>
 </div>
   <div class="video-result">
    <template v-if="record.video">
