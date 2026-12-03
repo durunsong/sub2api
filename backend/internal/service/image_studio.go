@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 )
 
 const ImageStudioKeyPrefix = "internal:images:"
@@ -151,6 +153,116 @@ func imageStudioValidationModel(ctx context.Context, model string) string {
 		}
 	}
 	return model
+}
+
+// StudioImageRoute keeps the Images bridge's input model distinct from the
+// actual account model used for capabilities and pricing. Neither ID is public.
+type StudioImageRoute struct {
+	Platform, InputModel, Canonical, Endpoint string
+	NativeImages                              bool
+}
+
+// Choose between the decisions the two actual gateway endpoints would make.
+// A specific exact rule pins the endpoint; otherwise keep a compatible saved
+// protocol, or default native Gemini groups to their original generateContent.
+func (s *GatewayService) studioCompositeDecision(ctx context.Context, group *Group, public, preferred string) (CompositeRouteDecision, bool) {
+	images, _, err := s.resolveCompositeRouteDecision(ctx, group, public, CompositeRouteEndpointImages)
+	if err != nil {
+		return CompositeRouteDecision{}, false
+	}
+	imagesOK := images.Matched && (images.TargetPlatform == PlatformOpenAI || images.TargetPlatform == PlatformGrok ||
+		(images.TargetPlatform == PlatformGemini && IsCompositeGeminiImageModel(images.UpstreamModel)))
+	imagesRule := images.Route != nil && images.Route.Endpoint == CompositeRouteEndpointImages
+	if imagesRule && images.Route.MatchType == CompositeRouteMatchExact {
+		return images, imagesOK
+	}
+	native, _, err := s.resolveCompositeRouteDecision(ctx, group, public, CompositeRouteEndpointGemini)
+	if err != nil {
+		return CompositeRouteDecision{}, false
+	}
+	nativeOK := native.Matched && (native.TargetPlatform == PlatformGemini || native.TargetPlatform == PlatformAntigravity)
+	nativeRule := nativeOK && native.Route != nil && native.Route.Endpoint == CompositeRouteEndpointGemini
+	switch {
+	case nativeRule && native.Route.MatchType == CompositeRouteMatchExact:
+		return native, true
+	case preferred == CompositeRouteEndpointImages && imagesOK:
+		return images, true
+	case preferred == CompositeRouteEndpointGemini && nativeOK:
+		return native, true
+	case imagesRule:
+		return images, imagesOK
+	case nativeOK && (nativeRule || !imagesOK || images.TargetPlatform == PlatformGemini):
+		return native, true
+	default:
+		return images, imagesOK
+	}
+}
+
+func (s *GatewayService) ImageStudioRoute(ctx context.Context, group *Group, public, preferred string) (StudioImageRoute, bool) {
+	if group.Platform != PlatformComposite {
+		mapped, ok := s.ImageStudioMappedModel(ctx, group.ID, group.Platform, public)
+		return StudioImageRoute{Platform: group.Platform, Canonical: mapped}, ok
+	}
+	d, ok := s.studioCompositeDecision(ctx, group, public, preferred)
+	if !ok || s.accountRepo == nil {
+		return StudioImageRoute{}, false
+	}
+	r := StudioImageRoute{Platform: d.TargetPlatform, InputModel: d.UpstreamModel, Endpoint: d.Endpoint, NativeImages: d.Endpoint == CompositeRouteEndpointImages && d.TargetPlatform == PlatformGemini}
+	accounts, err := s.accountRepo.ListSchedulableByGroupID(ctx, group.ID)
+	if err != nil {
+		return StudioImageRoute{}, false
+	}
+	selection, forward := r.InputModel, r.InputModel
+	if r.Platform != PlatformGrok {
+		forward = s.ResolveChannelMapping(ctx, group.ID, selection).MappedModel
+		// Native Gemini selects after channel mapping; OpenAI selects before it.
+		if r.Platform != PlatformOpenAI {
+			selection = forward
+		}
+	}
+	// Use the native scheduler's model/credential filter before deciding whether
+	// the remaining accounts agree. A text-mapped account cannot receive a bridge request.
+	candidateCtx := WithCompositeRouteDecision(ctx, d)
+	if r.NativeImages {
+		candidateCtx = context.WithValue(candidateCtx, ctxkey.CompositeGeminiImages, true)
+	}
+	for i := range accounts {
+		a := &accounts[i]
+		if a.Platform != r.Platform || !s.isModelSupportedByAccountWithContext(candidateCtx, a, selection) {
+			continue
+		}
+		target, mapped := a.ResolveMappedModel(forward)
+		switch r.Platform {
+		case PlatformOpenAI:
+			if !a.SupportsOpenAIImageCapability(classifyOpenAIImagesCapability(&OpenAIImagesRequest{ExplicitModel: true}, target)) || !canForward879AIImageTarget(a, target) {
+				continue
+			}
+			if validateCompatibleImagesModel(target) != nil || (IsMuseImageModel(target) && !mapped) {
+				return StudioImageRoute{}, false
+			}
+		case PlatformGrok:
+			if !a.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityGrokMediaGeneration) {
+				continue
+			}
+		case PlatformGemini:
+			// ForwardNative only applies account mappings to these credential types.
+			if a.Type != AccountTypeAPIKey && a.Type != AccountTypeServiceAccount {
+				target = forward
+			}
+		case PlatformAntigravity:
+			target = mapAntigravityModel(a, selection)
+			if target == "" {
+				continue
+			}
+		default:
+			return StudioImageRoute{}, false
+		}
+		if r.Canonical != "" && r.Canonical != target {
+			return StudioImageRoute{}, false
+		}
+		r.Canonical = target
+	}
+	return r, r.Canonical != ""
 }
 
 // ImageStudioMappedModel exposes an alias only when every eligible account maps

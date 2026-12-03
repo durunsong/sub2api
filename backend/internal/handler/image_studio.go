@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -123,6 +124,15 @@ func studioModel(group service.Group, model, protocol string) imageStudioModel {
 		// Older Nano Banana and Flash Lite do not support 2K/4K output.
 		// Unrecognized families keep the native default until capabilities are known.
 		m.Sizes = []string{"1K"}
+		if service.IsCompositeGeminiImageModel(model) {
+			for _, tier := range []string{"2K", "4K"} {
+				if service.CompositeGeminiImageSupportsTier(model, tier) {
+					m.Sizes = append(m.Sizes, tier)
+				}
+			}
+			return m
+		}
+		// Keep capabilities of legacy native-only aliases outside the bridge families.
 		lower := strings.ToLower(model)
 		if strings.HasPrefix(lower, "gemini-3-pro-image") || strings.HasPrefix(lower, "gemini-3.1-flash-image") || strings.HasPrefix(lower, "gemini-nano-banana-2.1") {
 			m.Sizes = append(m.Sizes, "2K", "4K")
@@ -183,29 +193,30 @@ func (h *ImageStudioHandler) catalog(ctx context.Context, userID int64, admin bo
 		}
 		// Only aliases already advertised by the actual group can be configured.
 		for _, name := range models {
-			if strings.ContainsAny(name, "/\\?#\r\n\x00*") || !g.EffectiveModelAllowlist().Allows(name) {
+			if strings.ContainsAny(name, "\\?#\r\n\x00*") || (g.Platform != service.PlatformComposite && strings.Contains(name, "/")) || !g.EffectiveModelAllowlist().Allows(name) {
 				continue
-			}
-			canonical := name
-			protocol := imageStudioProtocol(g.Platform, name)
-			mapped, safe := h.gateway.gatewayService.ImageStudioMappedModel(ctx, g.ID, g.Platform, name)
-			if !safe {
-				continue
-			}
-			if mapped != "" {
-				if protocol == "" || service.IsMuseImageModel(mapped) || service.Is879AIImageModel(mapped) || service.Is879AIImageModel(name) {
-					canonical = mapped
-					protocol = imageStudioProtocol(g.Platform, mapped)
-				}
 			}
 			override, configured := overrides[studioModelID(g.ID, name)]
 			if configured && !override.Enabled && !admin {
 				continue
 			}
-			if configured && override.Protocol != "" {
+			route, safe := h.gateway.gatewayService.ImageStudioRoute(ctx, &g, name, override.Protocol)
+			if !safe {
+				continue
+			}
+			canonical := route.Canonical
+			// Preserve known public capabilities on legacy, single-platform keys.
+			if canonical == "" || (g.Platform != service.PlatformComposite && imageStudioProtocol(g.Platform, name) != "" && !service.IsMuseImageModel(canonical) && !service.Is879AIImageModel(canonical) && !service.Is879AIImageModel(name)) {
+				canonical = name
+			}
+			protocol := imageStudioProtocol(route.Platform, canonical)
+			if route.NativeImages && protocol == "gemini" {
+				protocol = "images"
+			}
+			if configured && override.Protocol != "" && (g.Platform != service.PlatformComposite || override.Protocol == route.Endpoint) {
 				protocol = override.Protocol
 			}
-			if protocol == "" {
+			if protocol == "" || (g.Platform == service.PlatformComposite && protocol == "gemini" && !service.IsSafeGeminiModelPathSegment(name)) {
 				continue
 			}
 			if protocol == "gemini" && g.Platform != service.PlatformGemini && g.Platform != service.PlatformAntigravity && g.Platform != service.PlatformComposite {
@@ -215,6 +226,11 @@ func (h *ImageStudioHandler) catalog(ctx context.Context, userID int64, admin bo
 				continue
 			}
 			m := studioModel(g, canonical, protocol)
+			if route.NativeImages && protocol == "images" {
+				// The bridge validates the route input before an account is selected.
+				allowed := compositeGeminiStudioSizes(route.InputModel)
+				m.Sizes = slices.DeleteFunc(compositeGeminiStudioSizes(canonical), func(size string) bool { return !slices.Contains(allowed, size) })
+			}
 			m.ID = studioModelID(g.ID, name)
 			m.Model = name
 			m.Label = name

@@ -48,6 +48,29 @@ func isGeminiImageOutputModel(model string) bool {
 	return isGeminiCompatibleImageModel(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(model)), "models/"))
 }
 
+// IsCompositeGeminiImageModel limits Images adaptation to recognized native image families.
+func IsCompositeGeminiImageModel(model string) bool {
+	return IsSafeGeminiModelPathSegment(model) && (isGeminiCompatibleImageModel(model) || model == "gemini-nano-banana-2.1")
+}
+
+// CompositeGeminiImageSupportsTier checks the effective upstream model; an empty tier uses its default size.
+func CompositeGeminiImageSupportsTier(model, tier string) bool {
+	if !IsCompositeGeminiImageModel(model) {
+		return false
+	}
+	switch tier {
+	case "", ImageBillingSize1K:
+		return true
+	case ImageBillingSize2K, ImageBillingSize4K:
+		model = strings.ToLower(strings.TrimSpace(model))
+		return strings.HasPrefix(model, "gemini-3-pro-image") ||
+			strings.HasPrefix(model, "gemini-3.1-flash-image") ||
+			strings.HasPrefix(model, "gemini-nano-banana-2.1")
+	default:
+		return false
+	}
+}
+
 // geminiRequestAsksForImageOutput 判断 generationConfig.responseModalities 是否包含 IMAGE。
 // Gemini REST 同时接受 camelCase 与 snake_case 字段名、字符串与整数枚举；
 // 重复出现的键逐个检查。

@@ -403,6 +403,17 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		return
 	}
 
+	imageCapture, bridged := c.Writer.(*compositeImageCapture)
+	if bridged {
+		release, ok := imageCapture.gateway.acquireImageGenerationSlot(c, false)
+		if !ok {
+			return
+		}
+		if release != nil {
+			defer release()
+		}
+	}
+
 	if channelMapping.Mapped {
 		modelName = channelMapping.MappedModel
 	}
@@ -448,7 +459,11 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	}
 
 	// 余额模式在途预留：防止并发请求在预检时看到同一份余额而集体透支。
-	inflightRelease, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, tokenInflightEstimate(modelName, body))
+	estimate := tokenInflightEstimate(modelName, body)
+	if bridged {
+		estimate.Kind, estimate.Units = service.InflightEstimateImage, 1
+	}
+	inflightRelease, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, estimate)
 	if err != nil {
 		reqLog.Info("gemini.inflight_reservation_rejected", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)
@@ -770,6 +785,22 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		}
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
+		}
+		if bridged {
+			// Never replay a paid create or settle unusable output.
+			if err != nil {
+				var terminal *service.UpstreamFailoverError
+				if errors.As(err, &terminal) && terminal.StatusCode >= 400 && terminal.StatusCode <= 599 {
+					imageCapture.WriteHeader(terminal.StatusCode)
+				}
+				return
+			}
+			if result == nil || !imageCapture.prepare() {
+				return
+			}
+			result.ImageOutputSizes = imageCapture.sizes
+			result.ImageCount = len(imageCapture.output)
+			result.ImageEndpoint = true
 		}
 		if err != nil {
 			var failoverErr *service.UpstreamFailoverError

@@ -1277,6 +1277,15 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	// checkedPolicy 是循环内对当前 resp 的错误策略检查结果，未检查时为 nil。
 	var checkedPolicy *ErrorPolicyResult
 	maxAttempts := s.geminiMaxAttemptsPerAccount()
+	bridgeImages := ctx.Value(ctxkey.CompositeGeminiImages) == true
+	if bridgeImages {
+		maxAttempts = 1
+		ctx = WithHTTPUpstreamRedirectsDisabled(ctx)
+		tier, _ := ctx.Value(ctxkey.CompositeGeminiImageTier).(string)
+		if !CompositeGeminiImageSupportsTier(mappedModel, tier) {
+			return nil, s.writeGoogleError(c, http.StatusBadRequest, "Unsupported image model mapping")
+		}
+	}
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		checkedPolicy = nil
 		upstreamReq, idHeader, err := buildReq(ctx)
@@ -1417,6 +1426,9 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	isOAuth := account.Type == AccountTypeOAuth
 
 	if resp.StatusCode >= 400 {
+		if bridgeImages && resp.Header.Get("Retry-After") != "" {
+			c.Header("Retry-After", resp.Header.Get("Retry-After"))
+		}
 		respBody := s.readUpstreamErrorBody(resp)
 		// 引用缓存不存在是请求问题：统一返回 403，不改账号状态、不换号。
 		if isGeminiCachedContentNotFound(resp.StatusCode, respBody) {
@@ -1569,7 +1581,11 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	} else {
 		if useUpstreamStream {
 			var best geminiResponseSignal
-			collected, usageObj, stats, err := collectGeminiSSEObserved(s.cfg, resp.Body, isOAuth, func(rawBytes []byte) {
+			var streamBody io.Reader = resp.Body
+			if bridgeImages {
+				streamBody = http.MaxBytesReader(nil, resp.Body, resolveUpstreamResponseReadLimit(s.cfg))
+			}
+			collected, usageObj, stats, err := collectGeminiSSEObserved(s.cfg, streamBody, isOAuth, bridgeImages, func(rawBytes []byte) {
 				if sig, ok := detectGeminiResponseSignal(rawBytes); ok && sig.Kind > best.Kind {
 					best = sig
 				}
@@ -1578,6 +1594,9 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				return nil, s.writeGoogleError(c, http.StatusBadGateway, "Failed to read upstream stream")
 			}
 			s.finalizeGeminiSSESignal(c, account, false, requestID, best, stats.dataEvents > 0, stats.fallback)
+			if bridgeImages && best.Kind != geminiSignalNone {
+				return nil, s.writeGoogleError(c, best.Status, "Image generation failed")
+			}
 			b, _ := json.Marshal(collected)
 			upstreamResponseModelObserverFromContext(c).ObserveGemini(b)
 			observeGeminiImageOutputs(c, b)
@@ -2560,7 +2579,7 @@ func unwrapIfNeeded(isOAuth bool, raw []byte) []byte {
 }
 
 func collectGeminiSSE(cfg *config.Config, body io.Reader, isOAuth bool) (map[string]any, *ClaudeUsage, error) {
-	collected, usage, _, err := collectGeminiSSEObserved(cfg, body, isOAuth, nil)
+	collected, usage, _, err := collectGeminiSSEObserved(cfg, body, isOAuth, false, nil)
 	return collected, usage, err
 }
 
@@ -2571,7 +2590,7 @@ type geminiSSECollectStats struct {
 }
 
 // collectGeminiSSEObserved 在聚合的同时把每个解包后的事件原文交给 observe（可为 nil）。
-func collectGeminiSSEObserved(cfg *config.Config, body io.Reader, isOAuth bool, observe func(rawBytes []byte)) (map[string]any, *ClaudeUsage, geminiSSECollectStats, error) {
+func collectGeminiSSEObserved(cfg *config.Config, body io.Reader, isOAuth, imageOnly bool, observe func(rawBytes []byte)) (map[string]any, *ClaudeUsage, geminiSSECollectStats, error) {
 	reader := newBoundedSSELineReader(body, cfg)
 
 	var last map[string]any
@@ -2620,11 +2639,23 @@ func collectGeminiSSEObserved(cfg *config.Config, body io.Reader, isOAuth bool, 
 							usage = u
 						}
 						if parts := extractGeminiParts(parsed); len(parts) > 0 {
-							lastWithParts = parsed
-							// Collect text from each part for aggregation
-							for _, part := range parts {
-								if text, ok := part["text"].(string); ok && text != "" {
-									collectedTextParts = append(collectedTextParts, text)
+							// Code Assist may send text or a usage-only event after the final image.
+							if imageOnly {
+								if lastWithParts == nil {
+									for _, part := range parts {
+										if part["thought"] != true && (part["inlineData"] != nil || part["inline_data"] != nil) {
+											lastWithParts = parsed
+											break
+										}
+									}
+								}
+							} else {
+								lastWithParts = parsed
+								// Collect text from each part for aggregation
+								for _, part := range parts {
+									if text, ok := part["text"].(string); ok && text != "" {
+										collectedTextParts = append(collectedTextParts, text)
+									}
 								}
 							}
 						}
@@ -2853,6 +2884,9 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 	observeGeminiImageOutputs(c, respBody)
 	if sig, ok := detectGeminiResponseSignalInBody(respBody); ok {
 		s.markGeminiResponseSignal(c, account, sig, false, upstreamRequestID)
+		if c.Request.Context().Value(ctxkey.CompositeGeminiImages) == true {
+			return nil, s.writeGoogleError(c, sig.Status, "Image generation failed")
+		}
 	} else if isGeminiEmptyResponseBody(respBody) {
 		s.markGeminiEmptyResponse(c, account, false, upstreamRequestID)
 	}

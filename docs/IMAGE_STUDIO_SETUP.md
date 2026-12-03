@@ -89,6 +89,34 @@ OpenAI 的“生图结果 URL 转 base64”是普通 Images API 的兼容选项�
 
 渠道映射、聚合路由也可能参与模型解析；需要复用它们时，先核对既有真实路由和计费模型来源，再配置工作台展示。
 
+### 3.4 一个分组、一把 Key 调用多种生图模型
+
+**不要迁移旧 Key。** 新建独立的 `Composite`（聚合）分组，例如“全模型生图”，开启“允许当前分组生图”。保留旧分组、账号绑定、价格和原生端点。新组先仅授权给测试用户；绑定已验证的账号时保留其原分组。分组名称、公开别名和工作台标签均不填写线路商、域名、账号名。
+
+在分组的聚合路由中选择“从生图模型预填”，或手工添加规则。预填只改当前草稿，不保存、不授权、不设价；**匹配类型选精确、端点选 Images**。公开 ID 可自定，目标模型填写账号实际支持的完整 ID（不是产品系列名）。
+
+| 用户想调用 | 目标平台 / 目标模型示例（管理员可见） |
+| --- | --- |
+| GPT Image 2、2.5、2.6 | `openai`；如 `gpt-image-2`、`gpt-image-2.5-flare`、`gpt-image-2.6-sunburst`。不同变体分别建规则。 |
+| Nano Banana / Pro、Seedream 5.0 Pro / 5.5、Midjourney V7 / V8.2 | 已接入的 OpenAI 平台图片账号：分别填写 `Nano Banana`、`Nano Banana Pro`、`Seedream 5.0 Pro`、`Seedream 5.5`、`Midjourney V7`、`Midjourney V8.2` 等准确名字，保留空格。 |
+| Grok | 原生线路选 `grok`；例如 `grok-imagine-image`、`grok-imagine-image-2.0`。 |
+| Gemini | 同一公开 ID 选一种协议：账号使用 OpenAI 兼容 Images 则选 `openai`；使用 Google 原生协议则选 `gemini`，目标直接填实际图片模型，如 `gemini-3.1-flash-image`。原有 `/v1beta` 路由仍可用；不要把 Antigravity 原生账号当作 Gemini Images 线路。 |
+
+**准入和价格要单独配置。** 开启分组模型白名单，只添加通过验收的公开 ID，不用 `*`。工作台隐藏或停用一条显式路由不等于撤销 API 权限，账号模型声明仍可能匹配。上轮未通过的 Nano 型号先留在测试组，不据预填列表判定可售。按第 4 节给各模型验证售价：混用 token、按张或按次模式时，不要对整个组强制按张。先核对工作台估价和实际账单，再授权普通用户。
+
+用户为新组创建一把 Key，先列出模型，之后同一入口只改 `model`。以下两个变量由调用方安全注入，`BASE_URL` 为 **21API** 站点根地址（不含 `/v1`），不填上游地址：
+
+```sh
+curl -fsS "$BASE_URL/v1/models" -H "Authorization: Bearer $IMAGE_KEY"
+curl -fsS "$BASE_URL/v1/images/generations" \
+  -H "Authorization: Bearer $IMAGE_KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-image-2","prompt":"一只白瓷杯","n":1,"response_format":"b64_json"}'
+```
+
+原生 Gemini 的统一入口只提供非流式内嵌图片；`n=1`，可省略 `size`，或用模型支持的尺寸（例如 `2048x1152` 对应 2K、16:9）。参考图用 `POST /v1/images/edits`，multipart 字段 `model`、`prompt`、`image` 或 `image[]`（最多 3 张，每张不超过 10 MiB，PNG/JPEG/WebP）。不支持 mask、URL 输出或任意像素，直接拒绝而不静默降级。原生 Gemini 适配只交付并结算一张可解码的最终图片，沿用图片并发上限；限流返回 429，不会自动换号重发。上游失败、只返回文字或思考草图时，网关不返回成功、不记录该笔成功用量，也不自动重发付费创建；不能据此保证上游未扣费。其他模型沿用其已有参数能力。
+
+**撤回单个型号：** 先从白名单撤下公开 ID，再禁用对应路由；用原 Key 检查列表和拒绝结果。无需删除分组、历史用量或轮换其他模型的 Key。
+
 ## 4. 配置售价与计费口径
 
 工作台没有独立钱包或价格表，沿用所选分组既有计费。页面估价已包含对应倍率，**不要再手工乘一次**。管理端预览不代表每个用户的专属售价，最终核对目标用户的工作台报价及用量账单。

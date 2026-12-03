@@ -95,21 +95,9 @@ func RegisterGatewayRoutes(
 	isOpenAIOnlyEndpointGatewayPlatform := func(c *gin.Context) bool {
 		return getGroupPlatform(c) == service.PlatformOpenAI
 	}
+	geminiImages := func(c *gin.Context) { h.Gateway.CompositeGeminiImages(c, h.OpenAIGateway) }
 	imagesHandler := func(c *gin.Context) {
-		switch getGroupPlatform(c) {
-		case service.PlatformOpenAI:
-			h.OpenAIGateway.Images(c)
-		case service.PlatformGrok:
-			h.OpenAIGateway.GrokImages(c)
-		default:
-			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
-			c.JSON(http.StatusNotFound, gin.H{
-				"error": gin.H{
-					"type":    "not_found_error",
-					"message": "Images API is not supported for this platform",
-				},
-			})
-		}
+		dispatchImagesGateway(c, h.OpenAIGateway.Images, h.OpenAIGateway.GrokImages, geminiImages)
 	}
 	videoGenerationHandler := func(c *gin.Context) {
 		if (c.FullPath() == "/v1/videos" || c.FullPath() == "/videos") && (getGroupPlatform(c) == service.PlatformOpenAI || getGroupPlatform(c) == service.PlatformComposite) {
@@ -574,10 +562,33 @@ func dispatchCodexModelsGateway(c *gin.Context, openAIHandler, generatedHandler 
 	generatedHandler(c)
 }
 
+func dispatchImagesGateway(c *gin.Context, openAI, grok, gemini gin.HandlerFunc) {
+	switch getGroupPlatform(c) {
+	case service.PlatformOpenAI:
+		openAI(c)
+	case service.PlatformGrok:
+		grok(c)
+	case service.PlatformGemini:
+		if key, ok := middleware.GetAPIKeyFromContext(c); ok && key != nil && key.Group != nil && key.Group.Platform == service.PlatformComposite {
+			gemini(c)
+			return
+		}
+		fallthrough
+	default:
+		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": gin.H{
+				"type":    "not_found_error",
+				"message": "Images API is not supported for this platform",
+			},
+		})
+	}
+}
+
 // getGroupPlatform extracts the group platform from the API Key stored in context.
 func getGroupPlatform(c *gin.Context) string {
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
-	if !ok || apiKey.Group == nil {
+	if !ok || apiKey == nil || apiKey.Group == nil {
 		return ""
 	}
 	if apiKey.Group.Platform == service.PlatformComposite {
@@ -633,9 +644,28 @@ func compositeTargetPlatformMiddleware(resolver *service.CompositeRouteResolver)
 			}
 			if decision.Matched {
 				c.Request = c.Request.WithContext(service.WithCompositeRouteDecision(c.Request.Context(), decision))
-				if upstreamModel := strings.TrimSpace(decision.UpstreamModel); upstreamModel != "" && upstreamModel != model && gjson.ValidBytes(body) {
-					if _, modelPath := requestmodel.JSONModelPathForRoute(routePath, body); modelPath != "" {
-						body = service.RewriteCompositeRequestModel(body, modelPath, upstreamModel)
+				if upstreamModel := strings.TrimSpace(decision.UpstreamModel); upstreamModel != "" && upstreamModel != model {
+					if gjson.ValidBytes(body) {
+						if _, modelPath := requestmodel.JSONModelPathForRoute(routePath, body); modelPath != "" {
+							body = service.RewriteCompositeRequestModel(body, modelPath, upstreamModel)
+						}
+					} else if decision.TargetPlatform == service.PlatformGrok && strings.HasSuffix(routePath, "/images/edits") {
+						// Grok selects the edit account from the multipart model, not the routing context.
+						// Charge the second buffer before copying reference files into it.
+						ctx := c.Request.Context()
+						reserved := 2*int64(len(body)+len(upstreamModel)) + 4096
+						if err := pkghttputil.ReserveRequestBodyMemory(ctx, reserved); err != nil {
+							middleware.RejectRequestBodyMemoryOverload(c, err)
+							return
+						}
+						defer pkghttputil.ReleaseRequestBodyMemory(ctx, reserved)
+						rewritten, contentType, err := service.RewriteImagesMultipartModel(body, c.GetHeader("Content-Type"), upstreamModel)
+						if err != nil {
+							c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "Invalid multipart image request"}})
+							return
+						}
+						body = rewritten
+						c.Request.Header.Set("Content-Type", contentType)
 					}
 				}
 			}

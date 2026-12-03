@@ -1181,6 +1181,8 @@ export default {
         keepHiddenAutoModesHint: '保留 codex-auto-review 等上游已在模型选择器中隐藏的自动模式，不再移除。Codex 将使用专用审查模型完成自动审批；上游清单没有其他改动时可沿用上游 ETag。默认关闭。'
       },
       compositeRoutes: {
+        imagePreset: '从生图模型预填',
+        imagePresetHint: '只填写草稿，不保存、不开放模型。请核对本组账号和模型价卡；用公开模型白名单控制访问。',
         action: '路由',
         title: 'Composite 路由',
         titleWithGroup: 'Composite 路由：{name}',

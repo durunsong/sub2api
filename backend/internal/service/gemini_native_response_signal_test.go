@@ -501,7 +501,7 @@ func TestGeminiForwardNative_CountTokensBodyLeavesNoMark(t *testing.T) {
 
 func TestCollectGeminiSSEObserved_SeesTerminalChunkEvenWhenAggregateDropsIt(t *testing.T) {
 	var observed []string
-	collected, usage, stats, err := collectGeminiSSEObserved(nil, strings.NewReader(geminiSignalTestProhibitedSSE), false, func(raw []byte) {
+	collected, usage, stats, err := collectGeminiSSEObserved(nil, strings.NewReader(geminiSignalTestProhibitedSSE), false, false, func(raw []byte) {
 		observed = append(observed, string(raw))
 	})
 	require.NoError(t, err)
@@ -522,4 +522,19 @@ func TestCollectGeminiSSEObserved_SeesTerminalChunkEvenWhenAggregateDropsIt(t *t
 	aggregated, err := json.Marshal(collected)
 	require.NoError(t, err)
 	require.NotContains(t, string(aggregated), "PROHIBITED_CONTENT")
+}
+
+func TestCompositeGeminiSSEKeepsFinalImageThroughTextAndUsage(t *testing.T) {
+	var events []string
+	for _, part := range []string{`{"thought":true,"inlineData":{"data":"draft"}}`, `{"inlineData":{"data":"final"}}`, `{"text":"done"}`} {
+		events = append(events, `data: {"response":{"candidates":[{"content":{"parts":[`+part+`]}}]}}`)
+	}
+	events = append(events, `data: {"response":{"usageMetadata":{"promptTokenCount":19}}}`, "data: [DONE]")
+	result, usage, _, err := collectGeminiSSEObserved(nil, strings.NewReader(strings.Join(events, "\n\n")), true, true, nil)
+	require.NoError(t, err)
+	require.Equal(t, 19, usage.InputTokens)
+	b, err := json.Marshal(result)
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"final"`)
+	require.NotContains(t, string(b), "draft")
 }

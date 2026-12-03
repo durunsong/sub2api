@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
@@ -82,10 +83,14 @@ func validStudioCustomSize(size string) bool {
 	return w <= h*3 && h <= w*3 && w*h >= 655360 && w*h <= 8294400
 }
 
+func validImagePrompt(trimmed string) bool {
+	return trimmed != "" && utf8.RuneCountInString(trimmed) <= 16000
+}
+
 func buildImageStudioRequest(model imageStudioModel, input imageStudioGenerateRequest) ([]byte, string, string, error) {
 	fail := func(msg string) ([]byte, string, string, error) { return nil, "", "", errors.New(msg) }
 	input.Prompt = strings.TrimSpace(input.Prompt)
-	if input.Prompt == "" || len([]rune(input.Prompt)) > 16000 {
+	if !validImagePrompt(input.Prompt) {
 		return fail("prompt must contain 1 to 16000 characters")
 	}
 	if input.N == 0 {
@@ -120,34 +125,7 @@ func buildImageStudioRequest(model imageStudioModel, input imageStudioGenerateRe
 		mimes = append(mimes, mime)
 	}
 	if model.Protocol == "gemini" {
-		resolution := input.Resolution
-		if resolution == "" {
-			resolution = input.Size
-		}
-		if resolution != "" && !slices.Contains(model.Sizes, resolution) {
-			return fail("unsupported image resolution")
-		}
-		if input.AspectRatio != "" && !slices.Contains([]string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"}, input.AspectRatio) {
-			return fail("unsupported aspect ratio")
-		}
-		parts := []any{map[string]any{"text": input.Prompt}}
-		for i, data := range refs {
-			parts = append(parts, map[string]any{"inlineData": map[string]string{"mimeType": mimes[i], "data": base64.StdEncoding.EncodeToString(data)}})
-		}
-		generation := map[string]any{"responseModalities": []string{"TEXT", "IMAGE"}}
-		imageConfig := map[string]string{}
-		// 1K is the provider default; omit imageSize for legacy fixed-size models.
-		if resolution != "" && resolution != "1K" {
-			imageConfig["imageSize"] = resolution
-		}
-		if input.AspectRatio != "" {
-			imageConfig["aspectRatio"] = input.AspectRatio
-		}
-		if len(imageConfig) > 0 {
-			generation["imageConfig"] = imageConfig
-		}
-		payload := map[string]any{"contents": []any{map[string]any{"role": "user", "parts": parts}}, "generationConfig": generation}
-		body, err := json.Marshal(payload)
+		body, err := buildGeminiImagePayload(model, input, refs, mimes)
 		return body, "/v1beta/models/" + model.Model + ":generateContent", "application/json", err
 	}
 	if input.Resolution != "" || input.AspectRatio != "" {
@@ -216,7 +194,50 @@ func buildImageStudioRequest(model imageStudioModel, input imageStudioGenerateRe
 	return buf.Bytes(), path, writer.FormDataContentType(), nil
 }
 
+// The multipart gateway already has binary references. Marshal them directly instead of
+// encoding data URLs only to decode and encode them again.
+func buildGeminiImagePayload(model imageStudioModel, input imageStudioGenerateRequest, refs [][]byte, mimes []string) ([]byte, error) {
+	resolution := input.Resolution
+	if resolution == "" {
+		resolution = input.Size
+	}
+	if resolution != "" && !slices.Contains(model.Sizes, resolution) {
+		return nil, errors.New("unsupported image resolution")
+	}
+	if input.AspectRatio != "" && !slices.Contains([]string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"}, input.AspectRatio) {
+		return nil, errors.New("unsupported aspect ratio")
+	}
+	parts := []any{map[string]any{"text": input.Prompt}}
+	for i, data := range refs {
+		parts = append(parts, map[string]any{"inlineData": map[string]any{"mimeType": mimes[i], "data": data}})
+	}
+	generation := map[string]any{"responseModalities": []string{"TEXT", "IMAGE"}}
+	imageConfig := map[string]string{}
+	// 1K is the provider default; omit imageSize for legacy fixed-size models.
+	if resolution != "" && resolution != "1K" {
+		imageConfig["imageSize"] = resolution
+	}
+	if input.AspectRatio != "" {
+		imageConfig["aspectRatio"] = input.AspectRatio
+	}
+	if len(imageConfig) > 0 {
+		generation["imageConfig"] = imageConfig
+	}
+	payload := map[string]any{"contents": []any{map[string]any{"role": "user", "parts": parts}}, "generationConfig": generation}
+	return json.Marshal(payload)
+}
+
 func normalizeImageStudioResponse(body []byte) (imageStudioOutput, error) {
+	return parseImageStudioResponse(body, nil)
+}
+
+// With a validator, extract only the first public Gemini image (the n=1 Images contract).
+func parseImageStudioResponse(body []byte, validateGeminiImage func([]byte) error) (imageStudioOutput, error) {
+	type inlineImage struct {
+		MimeType      string `json:"mimeType"`
+		SnakeMimeType string `json:"mime_type"`
+		Data          string `json:"data"`
+	}
 	var payload struct {
 		Data []struct {
 			B64 string `json:"b64_json"`
@@ -225,11 +246,10 @@ func normalizeImageStudioResponse(body []byte) (imageStudioOutput, error) {
 		Candidates []struct {
 			Content struct {
 				Parts []struct {
-					Text       string `json:"text"`
-					InlineData *struct {
-						MimeType string `json:"mimeType"`
-						Data     string `json:"data"`
-					} `json:"inlineData"`
+					Thought         bool         `json:"thought"`
+					Text            string       `json:"text"`
+					InlineData      *inlineImage `json:"inlineData"`
+					SnakeInlineData *inlineImage `json:"inline_data"`
 				} `json:"parts"`
 			} `json:"content"`
 		} `json:"candidates"`
@@ -250,25 +270,46 @@ func normalizeImageStudioResponse(body []byte) (imageStudioOutput, error) {
 		if mime != "" && mime != detected {
 			return errors.New("generated image MIME mismatch")
 		}
+		if validateGeminiImage != nil {
+			if err := validateGeminiImage(data); err != nil {
+				return err
+			}
+		}
 		out.Images = append(out.Images, imageStudioImage{B64JSON: encoded, MimeType: detected})
 		return nil
 	}
-	for _, item := range payload.Data {
-		if item.B64 == "" {
-			return out, errors.New("provider did not return inline images; generation may already be billed")
-		}
-		if err := appendImage(item.B64, ""); err != nil {
-			return out, err
+	if validateGeminiImage == nil {
+		for _, item := range payload.Data {
+			if item.B64 == "" {
+				return out, errors.New("provider did not return inline images; generation may already be billed")
+			}
+			if err := appendImage(item.B64, ""); err != nil {
+				return out, err
+			}
 		}
 	}
 	for _, candidate := range payload.Candidates {
 		for _, part := range candidate.Content.Parts {
-			if part.InlineData != nil {
-				if err := appendImage(part.InlineData.Data, part.InlineData.MimeType); err != nil {
+			if part.Thought {
+				continue
+			}
+			img := part.InlineData
+			if img == nil {
+				img = part.SnakeInlineData
+			}
+			if img != nil {
+				mimeType := img.MimeType
+				if mimeType == "" {
+					mimeType = img.SnakeMimeType
+				}
+				if err := appendImage(img.Data, mimeType); err != nil {
 					return out, err
 				}
 			}
-			if part.Text != "" {
+			if validateGeminiImage != nil && len(out.Images) > 0 {
+				return out, nil
+			}
+			if validateGeminiImage == nil && part.Text != "" {
 				if out.Text != "" {
 					out.Text += "\n"
 				}

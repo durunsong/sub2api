@@ -4104,6 +4104,12 @@
               </button>
             </div>
 
+            <div v-if="!compositeRouteEditingId">
+              <label class="input-label">{{ t("admin.groups.compositeRoutes.imagePreset") }}</label>
+              <Select :model-value="null" :options="imageRouteOptions" :aria-label="t('admin.groups.compositeRoutes.imagePreset')" :placeholder="t('admin.groups.compositeRoutes.imagePreset')" @change="applyImageRouteDraft" />
+              <p class="mt-1 text-xs text-gray-500">{{ t("admin.groups.compositeRoutes.imagePresetHint") }}</p>
+            </div>
+
             <div>
               <label class="input-label">{{
                 t("admin.groups.compositeRoutes.publicModel")
@@ -4329,6 +4335,7 @@
 </template>
 
 <script setup lang="ts">
+import { imageRouteDraft, imageRouteOptions } from "./compositeImagePresets";
 import TokenQuotaEditor from '@/components/subscription/TokenQuotaEditor.vue';
 import { cloneTokenQuota, validateTokenQuota, formatQuotaTokens } from '@/utils/tokenQuota';
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
@@ -6713,6 +6720,11 @@ const compositeRouteSourceLabel = (source: string) => {
     return t("admin.groups.compositeRoutes.sources.detector");
   }
   return source || "—";
+};
+
+const applyImageRouteDraft = (value: unknown) => {
+  const draft = imageRouteDraft(value);
+  if (draft && !compositeRouteEditingId.value) Object.assign(compositeRouteForm, draft);
 };
 
 const resetCompositeRouteForm = () => {
