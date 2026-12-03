@@ -116,7 +116,7 @@ function pause() { for (const row of studio.entries)
 </div>
 </div>
     </template>
-     <VideoComposer v-model:prompt="studio.prompt" v-model:model-i-d="studio.modelID" v-model:parameters="studio.parameters" :models="studio.models" :references="studio.references" :can-generate="studio.canGenerate" :running="studio.currentRunning" :inline="blank" :active="active" @generate="studio.submit" @files="studio.addReferences" @remove="studio.removeReference" @preview="showReferences(studio.references,$event)" @prompts="promptsOpen=true" @assets="openAssets" @stop="pause" />
+     <VideoComposer v-model:prompt="studio.prompt" v-model:model-i-d="studio.modelID" v-model:parameters="studio.parameters" :models="studio.models" :options="studio.options" :references="studio.references" :can-generate="studio.canGenerate" :running="studio.currentRunning" :inline="blank" :active="active" @generate="studio.submit" @files="studio.addReferences" @remove="studio.removeReference" @preview="showReferences(studio.references,$event)" @prompts="promptsOpen=true" @assets="openAssets" @stop="pause" />
    </div>
   </template>
   <BaseDialog :show="historyOpen" :title="t('videoStudio.history')" @close="historyOpen=false">

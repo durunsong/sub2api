@@ -716,6 +716,13 @@ func (s *OpenAIGatewayService) ForwardGrokMedia(
 			}
 		}
 	}
+	if endpoint == GrokMediaEndpointVideosGenerations {
+		publicModel, _ := RequestedPublicModelFromContext(ctx)
+		body, err = prepareGrokVideoCreate(body, publicModel, requestInfo.Model, upstreamModel)
+		if err != nil {
+			return nil, err
+		}
+	}
 	body, contentType, err = sanitizeGrokMediaForwardBody(endpoint, body, contentType)
 	if err != nil {
 		return nil, err

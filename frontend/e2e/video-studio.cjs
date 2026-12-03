@@ -8,7 +8,16 @@ const output=process.env.STUDIO_SCREENSHOT_DIR||'/tmp/sub2api-video-studio-ui'
 const video=fs.readFileSync(process.env.STUDIO_VIDEO_FIXTURE||'/tmp/sub2api-video-fixture.mp4')
 const user={id:900021,email:'video@example.invalid',username:'Video',role:'admin',status:'active',balance:100,concurrency:5,allowed_groups:[7]}
 const muse=process.env.STUDIO_PROTOCOL==='muse'
-const videoModel={id:muse?'7:muse-video':'7:grok-imagine-video',group_id:7,group_name:'Video Group',model:muse?'muse-video':'grok-imagine-video',label:muse?'Muse Video':'Grok Video',protocol:muse?'muse':'grok'}
+const model=muse?'muse-video':'grok-imagine-video-1.5'
+const videoModel={
+ id:`7:${model}`,group_id:7,group_name:'Video Group',model,
+ label:muse?'Muse Video':'Grok Video 1.5',protocol:muse?'muse':'grok',
+ capabilities:{
+  standard:{max_resolution:1080,max_seconds:15},
+  reference:{max_resolution:muse?1080:720,max_seconds:15},
+  max_references:9,max_frames:muse?0:2
+ }
+}
 const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-image-2',label:'GPT Image 2',protocol:'images',sizes:['1024x1024'],qualities:['auto'],max_images:1,max_references:3,supports_mask:true,pricing:{currency:'USD',mode:'image',rate_multiplier:1,image_price_1k:0.03,image_price_2k:0.06,image_price_4k:0.12}}
 ;(async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'})
@@ -53,7 +62,10 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   await page.getByRole('button',{name:'全屏工作台',exact:true}).waitFor()
   assert.equal(await page.getByRole('button',{name:'生成视频',exact:true}).isEnabled(),true)
   await page.getByRole('button',{name:'生成参数',exact:true}).click()
-  if(muse){assert.equal(await page.getByRole('button',{name:'首尾帧',exact:true}).count(),0);assert.equal(await page.getByRole('spinbutton',{name:'自定义分辨率',exact:true}).count(),0)}
+  const settings=page.locator('.video-settings-popover')
+  assert.equal(await settings.getByRole('button',{name:'首尾帧模式',exact:true}).count(),muse?0:1)
+  assert.equal(await settings.getByRole('button',{name:'1080p',exact:true}).count(),muse?1:0)
+  assert.equal(await settings.getByRole('button',{name:'720p',exact:true}).getAttribute('aria-pressed'),'true')
   await page.getByRole('button',{name:'16:9',exact:true}).click()
   await page.keyboard.press('Escape')
   await page.getByRole('tab',{name:'图片创作',exact:true}).click()
@@ -64,7 +76,7 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   await page.getByRole('button',{name:'生成视频',exact:true}).click()
   await page.waitForFunction(()=>document.querySelector('[data-video-record]'))
   await page.waitForTimeout(600)
-  assert.equal(generates,1);assert.equal(bodies[0].size,'1280x720');assert.equal(bodies[0].references.length,2);assert.equal(bodies[0].mode,muse?'reference':'frames')
+  assert.equal(generates,1);assert.equal(bodies[0].model_id,videoModel.id);assert.equal(bodies[0].resolution,'720');assert.equal(bodies[0].size,'1280x720');assert.equal(bodies[0].references.length,2);assert.equal(bodies[0].mode,muse?'reference':'frames')
   assert.equal((await records())[0].taskID,'task-1')
   const before=polls;completed=true
   await page.reload()

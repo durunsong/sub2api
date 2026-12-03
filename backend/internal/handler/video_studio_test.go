@@ -88,7 +88,7 @@ func TestVideoStudioPrivateRelayAndAuthorizedRecovery(t *testing.T) {
 
 func TestVideoStudioPayloadPreservesModesAndRejectsUnsafeInput(t *testing.T) {
 	input := videoStudioRequest{ModelID: "1:grok-imagine-video", Prompt: "camera pans", Seconds: 6, Resolution: "720", Size: "1280x720", Mode: "frames", References: []string{testStudioPNG, testStudioPNG}}
-	body, err := buildVideoStudioRequest("grok-imagine-video", input)
+	body, err := buildVideoStudioRequest("grok-imagine-video-1.5", input)
 	require.NoError(t, err)
 	var data map[string]any
 	require.NoError(t, json.Unmarshal(body, &data))
@@ -98,14 +98,14 @@ func TestVideoStudioPayloadPreservesModesAndRejectsUnsafeInput(t *testing.T) {
 	require.NotNil(t, data["last_frame"])
 	require.Nil(t, data["reference_images"])
 	input.Mode = "reference"
-	body, err = buildVideoStudioRequest("grok-imagine-video", input)
+	body, err = buildVideoStudioRequest("grok-imagine-video-1.5", input)
 	require.NoError(t, err)
 	require.Contains(t, string(body), "reference_images")
 	require.NotContains(t, string(body), "last_frame")
 	for _, change := range []func(*videoStudioRequest){func(v *videoStudioRequest) { v.Seconds = 0 }, func(v *videoStudioRequest) { v.Seconds = 31 }, func(v *videoStudioRequest) { v.Mode = "unknown" }, func(v *videoStudioRequest) { v.References = []string{"http://localhost/private"} }, func(v *videoStudioRequest) { v.Prompt = " " }, func(v *videoStudioRequest) { v.Size = "999999x1" }} {
 		invalid := input
 		change(&invalid)
-		_, err := buildVideoStudioRequest("grok-imagine-video", invalid)
+		_, err := buildVideoStudioRequest("grok-imagine-video-1.5", invalid)
 		require.Error(t, err)
 	}
 }
@@ -302,4 +302,67 @@ func TestVideoStudioStreamPreservesJSONFailureMessage(t *testing.T) {
 	require.Equal(t, 502, recorder.Code)
 	require.Contains(t, recorder.Body.String(), "结果暂不可用")
 	require.NotContains(t, recorder.Body.String(), "provider.example")
+}
+
+func TestStudioVideoRequestMatchesControls(t *testing.T) {
+	base := videoStudioRequest{Prompt: strings.Repeat("景", 11000), Mode: "frames", Size: "auto", Seconds: 15, Resolution: "1080"}
+	b, err := buildVideoStudioRequest("grok-imagine-video-1.5", base)
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"resolution":"1080p"`)
+	require.NotContains(t, string(b), `"aspect_ratio"`)
+	base.Mode = "reference"
+	b, err = buildVideoStudioRequest("muse-video", base)
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"size":"auto"`)
+	base.Prompt = "test"
+	base.Mode = "frames"
+	_, err = buildVideoStudioRequest("grok-imagine-video", base)
+	require.Error(t, err)
+	base.Resolution = "4320"
+	base.Seconds = 30
+	_, err = buildVideoStudioRequest("grok-imagine-video-1.5", base)
+	require.Error(t, err)
+	base.Resolution = "720"
+	base.Seconds = 8
+	base.Size = "3840x2160"
+	_, err = buildVideoStudioRequest("grok-imagine-video", base)
+	require.Error(t, err)
+	base.Mode = "reference"
+	base.Size = "auto"
+	base.References = []string{testStudioPNG}
+	base.Seconds = 11
+	_, err = buildVideoStudioRequest("grok-imagine-video", base)
+	require.Error(t, err)
+	base.Prompt = strings.Repeat("🙂", 16001)
+	base.Seconds = 8
+	_, err = buildVideoStudioRequest("grok-imagine-video", base)
+	require.Error(t, err)
+}
+
+func TestVideoStudioAliasesAdvertiseOnlySharedAccountCapabilities(t *testing.T) {
+	h, _, _ := newVideoStudioForTest(t, nil)
+	account := func(id int64, target string) service.Account {
+		return service.Account{ID: id, Platform: service.PlatformGrok, Type: service.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"cinema": target}}}
+	}
+	repo := &gatewayModelsAccountRepoStub{byGroup: map[int64][]service.Account{1: {account(1, "grok-imagine-video-1.5"), account(2, "grok-imagine-video")}}}
+	h.gateway = newGatewayModelsHandlerForTest(repo)
+	catalog, err := h.videoCatalog(context.Background(), 7, false)
+	require.NoError(t, err)
+	require.Len(t, catalog.Models, 1)
+	m := catalog.Models[0]
+	require.Equal(t, "cinema", m.Model)
+	require.Equal(t, 720, m.Capabilities.Standard.MaxResolution)
+	require.Equal(t, 7, m.Capabilities.MaxReferences)
+	require.Equal(t, 1, m.Capabilities.MaxFrames)
+	repo.byGroup[1][1].Extra = map[string]any{service.GrokMediaEligibleExtraKey: false}
+	catalog, err = h.videoCatalog(context.Background(), 7, false)
+	require.NoError(t, err)
+	require.Len(t, catalog.Models, 1)
+	m = catalog.Models[0]
+	require.Equal(t, 1080, m.Capabilities.Standard.MaxResolution)
+	require.Equal(t, 720, m.Capabilities.Reference.MaxResolution)
+	require.Equal(t, 2, m.Capabilities.MaxFrames)
+	b, err := buildVideoStudioPayload(m.Model, m.Protocol, m.Capabilities, videoStudioRequest{Prompt: "pan", Seconds: 15, Resolution: "1080", Size: "1920x1080", Mode: "frames"})
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"model":"cinema"`)
 }

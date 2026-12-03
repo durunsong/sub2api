@@ -242,3 +242,65 @@ it('stops retrieval after deleting a running record and ignores a late unsaved r
     expect(mocks.generate).not.toHaveBeenCalled();
     wrapper.unmount();
 });
+
+it('preserves a legacy draft until its catalog arrives, then reuses and submits the displayed parameters', async () => {
+    let deliver!: (catalog: unknown) => void;
+    mocks.catalog.mockImplementation(() => new Promise(resolve => { deliver = resolve; }));
+    const model = { id: 'alias', model: 'custom', protocol: 'grok', capabilities: {
+        standard: { max_resolution: 1080, max_seconds: 15 }, reference: { max_resolution: 480, max_seconds: 8 }, max_frames: 2, max_references: 3
+    } };
+    const references = ['one', 'two'].map(id => ({ id, name: id, blob: new Blob([id]) }));
+    const parameters = { mode: 'frames', size: '1921x1080', seconds: 19, resolution: '1080p' };
+    mocks.list.mockImplementation(async store => store === 'drafts' ? [{ id: 'current', modelID: 'alias', prompt: 'draft', parameters, references }] : []);
+    const { studio, wrapper } = start();
+    await flushPromises();
+    expect(studio.parameters.value).toEqual(parameters);
+    deliver({ enabled: true, models: [model] });
+    await flushPromises();
+    const expected = { mode: 'frames', size: '853x480', seconds: 8, resolution: '480' };
+    expect(studio.parameters.value).toEqual(expected);
+    studio.reuse({ model, prompt: 'reused', parameters, references } as unknown as VideoRecord);
+    await studio.submit();
+    expect(mocks.generate.mock.calls[0][0]).toMatchObject(expected);
+    expect(studio.parameters.value).toEqual(expected);
+    expect(studio.references.value).toHaveLength(2);
+    wrapper.unmount();
+});
+
+it('retains overlong imported prompts and blocks submission until within the UTF-16 limit', async () => {
+    const { studio, wrapper } = start();
+    await flushPromises();
+    const boundary = '🎥'.repeat(16000);
+    studio.prompt.value = boundary + 'a';
+    await studio.submit();
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(studio.prompt.value).toBe(boundary + 'a');
+    studio.prompt.value = boundary;
+    expect(studio.canGenerate.value).toBe(true);
+    wrapper.unmount();
+});
+
+it('updates generation eligibility across loading, model changes and reference removal without discarding images', async () => {
+    const models = ['grok-imagine-video-1.5', 'grok-imagine-video-1.5-lite'].map(model => ({ id: model, model, protocol: 'grok' }));
+    mocks.catalog.mockResolvedValue({ enabled: true, models });
+    const { studio, wrapper } = start();
+    expect(studio.canGenerate.value).toBe(false);
+    await flushPromises();
+    studio.prompt.value = 'pan';
+    studio.references.value = ['one', 'two'].map(id => ({ id, name: id, blob: new Blob([id]) }));
+    studio.parameters.value = { mode: 'reference', resolution: '1080', size: '1920x1080', seconds: 15 };
+    await flushPromises();
+    expect(studio.canGenerate.value).toBe(true);
+    expect(studio.parameters.value.resolution).toBe('720');
+    studio.modelID.value = models[1].id;
+    await flushPromises();
+    expect(studio.parameters.value.mode).toBe('frames');
+    expect(studio.references.value.map(r => r.id)).toEqual(['one', 'two']);
+    await studio.submit();
+    expect(mocks.generate).not.toHaveBeenCalled();
+    studio.removeReference('two');
+    await flushPromises();
+    expect(studio.parameters.value.size).toBe('auto');
+    expect(studio.canGenerate.value).toBe(true);
+    wrapper.unmount();
+});

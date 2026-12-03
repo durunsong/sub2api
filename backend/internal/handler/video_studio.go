@@ -9,16 +9,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -26,12 +30,13 @@ import (
 )
 
 type videoStudioModel struct {
-	ID        string `json:"id"`
-	GroupID   int64  `json:"group_id"`
-	GroupName string `json:"group_name"`
-	Model     string `json:"model"`
-	Label     string `json:"label"`
-	Protocol  string `json:"protocol"`
+	ID           string          `json:"id"`
+	GroupID      int64           `json:"group_id"`
+	GroupName    string          `json:"group_name"`
+	Model        string          `json:"model"`
+	Label        string          `json:"label"`
+	Protocol     string          `json:"protocol"`
+	Capabilities videoStudioCaps `json:"capabilities"`
 }
 type videoStudioCatalog struct {
 	Enabled bool               `json:"enabled"`
@@ -62,7 +67,7 @@ func buildVideoStudioRequest(model string, v videoStudioRequest) ([]byte, error)
 }
 
 func videoStudioProtocol(model string) string {
-	m := strings.ToLower(strings.TrimSpace(model))
+	m := strings.ToLower(xai.StripGrokProviderPrefix(model))
 	if m == "muse-video" {
 		return "muse"
 	}
@@ -73,38 +78,99 @@ func videoStudioProtocol(model string) string {
 }
 
 func buildVideoStudioProtocolRequest(model, protocol string, v videoStudioRequest) ([]byte, error) {
-	if strings.TrimSpace(v.Prompt) == "" || len(v.Prompt) > 32000 || v.Seconds < 4 || v.Seconds > 30 || v.Mode != "frames" && v.Mode != "reference" || len(v.References) > 9 || v.Mode == "frames" && len(v.References) > 2 {
-		return nil, errors.New("invalid video parameters")
+	return buildVideoStudioPayload(model, protocol, studioVideoCaps(protocol, model), v)
+}
+
+type videoStudioLimits struct {
+	MaxResolution int `json:"max_resolution"`
+	MaxSeconds    int `json:"max_seconds"`
+}
+type videoStudioCaps struct {
+	Standard      videoStudioLimits `json:"standard"`
+	Reference     videoStudioLimits `json:"reference"`
+	MaxReferences int               `json:"max_references"`
+	MaxFrames     int               `json:"max_frames"`
+}
+
+func studioVideoCaps(protocol string, models ...string) videoStudioCaps {
+	if protocol == "muse" {
+		return videoStudioCaps{videoStudioLimits{1080, 15}, videoStudioLimits{1080, 15}, 9, 0}
+	}
+	res, sec, _, _ := service.GrokVideoEffectiveLimits(false, models...)
+	refRes, refSec, refs, lastFrame := service.GrokVideoEffectiveLimits(true, models...)
+	frames := 1
+	if lastFrame {
+		frames = 2
+	}
+	return videoStudioCaps{videoStudioLimits{res, sec}, videoStudioLimits{refRes, refSec}, min(refs, 9), frames}
+}
+
+// Only dimensions generated from a supported ratio and the selected short edge
+// are meaningful to these protocols. Both send a ratio, never pixel dimensions.
+func studioVideoRatio(size, protocol string, resolution int) (string, error) {
+	if size == "auto" {
+		return "auto", nil
+	}
+	for _, r := range [][2]int{{1, 1}, {3, 4}, {4, 3}, {16, 9}, {9, 16}, {21, 9}} {
+		if protocol == "muse" && r != [2]int{16, 9} && r != [2]int{9, 16} {
+			continue
+		}
+		scale := float64(resolution) / float64(min(r[0], r[1]))
+		w, h := int(math.Round(scale*float64(r[0]))), int(math.Round(scale*float64(r[1])))
+		if fmt.Sprintf("%dx%d", w, h) == size {
+			return fmt.Sprintf("%d:%d", r[0], r[1]), nil
+		}
+	}
+	return "", errors.New("video dimensions must match the selected resolution and aspect ratio")
+}
+func buildVideoStudioPayload(model, protocol string, caps videoStudioCaps, v videoStudioRequest) ([]byte, error) {
+	units := 0
+	for _, r := range v.Prompt {
+		units += utf16.RuneLen(r)
+	}
+	if strings.TrimSpace(v.Prompt) == "" || units > 32000 {
+		return nil, errors.New("video prompt must contain 1 to 32000 UTF-16 units")
+	}
+	refsCount := len(v.References)
+	limits := caps.Standard
+	switch v.Mode {
+	case "frames":
+		if caps.MaxFrames == 0 || refsCount > caps.MaxFrames {
+			return nil, errors.New("unsupported frame count for this model")
+		}
+		if refsCount > 1 {
+			limits = caps.Reference
+		}
+	case "reference":
+		if caps.MaxReferences == 0 || refsCount > caps.MaxReferences {
+			return nil, errors.New("unsupported reference image count for this model")
+		}
+		if refsCount > 0 {
+			limits = caps.Reference
+		}
+	default:
+		return nil, errors.New("invalid video mode")
+	}
+	if v.Seconds < 4 || v.Seconds > limits.MaxSeconds {
+		return nil, fmt.Errorf("video duration must be between 4 and %d seconds", limits.MaxSeconds)
 	}
 	resolution, err := strconv.Atoi(strings.TrimSuffix(v.Resolution, "p"))
-	if err != nil || resolution < 1 || resolution > 4320 {
-		return nil, errors.New("invalid video resolution")
+	if err != nil || (resolution != 480 && resolution != 720 && resolution != 1080) || resolution > limits.MaxResolution {
+		return nil, errors.New("unsupported video resolution for this model and input mode")
 	}
-	if protocol == "muse" && (v.Mode != "reference" || v.Seconds > 15 || resolution != 480 && resolution != 720 && resolution != 1080) {
-		return nil, errors.New("Muse requires reference mode, 4-15 seconds and 480p, 720p or 1080p resolution")
+	ratio, err := studioVideoRatio(v.Size, protocol, resolution)
+	if err != nil {
+		return nil, err
 	}
-	ratio := "16:9"
-	if v.Size != "auto" {
-		var w, h int
-		if n, err := fmt.Sscanf(v.Size, "%dx%d", &w, &h); err != nil || n != 2 || w < 1 || h < 1 || w > 8192 || h > 8192 || fmt.Sprintf("%dx%d", w, h) != v.Size {
-			return nil, errors.New("invalid video size")
+	body := map[string]any{"model": model, "prompt": v.Prompt, "duration": v.Seconds, "resolution": fmt.Sprintf("%dp", resolution)}
+	if protocol == "grok" {
+		body["generate_audio"] = true
+		if v.Mode == "frames" && refsCount == 1 && ratio != "auto" {
+			return nil, errors.New("single-frame video inherits its source aspect ratio")
 		}
-		// Match upstream inferVideoRatio for custom dimensions.
-		best := 1e9
-		for _, p := range [][2]int{{1, 1}, {3, 4}, {4, 3}, {16, 9}, {9, 16}, {21, 9}} {
-			diff := float64(w)/float64(h) - float64(p[0])/float64(p[1])
-			if diff < 0 {
-				diff = -diff
-			}
-			if diff < best {
-				best = diff
-				ratio = fmt.Sprintf("%d:%d", p[0], p[1])
-			}
+		if ratio != "auto" {
+			body["aspect_ratio"] = ratio
 		}
-	}
-	body := map[string]any{"model": model, "prompt": v.Prompt, "duration": v.Seconds, "resolution": fmt.Sprintf("%dp", resolution), "aspect_ratio": ratio, "generate_audio": true}
-	if protocol == "muse" && ratio != "16:9" && ratio != "9:16" {
-		return nil, errors.New("Muse supports 16:9 or 9:16 video aspect ratios")
 	}
 	refs := []map[string]string{}
 	total := 0
@@ -120,8 +186,6 @@ func buildVideoStudioProtocolRequest(model, protocol string, v videoStudioReques
 		refs = append(refs, map[string]string{"url": raw})
 	}
 	if protocol == "muse" {
-		delete(body, "generate_audio")
-		delete(body, "aspect_ratio")
 		body["size"] = ratio
 		if len(refs) > 0 {
 			body["images"] = refs
@@ -204,6 +268,7 @@ func (h *ImageStudioHandler) videoCatalog(ctx context.Context, userID int64, adm
 		} else if models == nil {
 			models = defaultModelIDsForPlatform(g.Platform)
 		}
+		grokTargets := h.gateway.gatewayService.StudioGrokVideoTargets(ctx, &g)
 		for _, name := range models {
 			if !g.EffectiveModelAllowlist().Allows(name) || strings.ContainsAny(name, "\\?#\r\n\x00*") {
 				continue
@@ -213,6 +278,10 @@ func (h *ImageStudioHandler) videoCatalog(ctx context.Context, userID int64, adm
 			protocol := videoStudioProtocol(name)
 			if configured && setting.Protocol != "" {
 				protocol = setting.Protocol
+			}
+			input, targets := grokTargets(name)
+			if protocol == "" && len(targets) > 0 && !slices.ContainsFunc(targets, func(model string) bool { return videoStudioProtocol(model) != "grok" }) {
+				protocol = "grok"
 			}
 			if protocol == "" || protocol == "muse" && g.Platform == service.PlatformGrok || protocol == "grok" && g.Platform == service.PlatformOpenAI {
 				continue
@@ -224,7 +293,21 @@ func (h *ImageStudioHandler) videoCatalog(ctx context.Context, userID int64, adm
 			if configured && setting.Label != "" {
 				label = setting.Label
 			}
-			out.Models = append(out.Models, videoStudioModel{ID: id, GroupID: g.ID, GroupName: g.Name, Model: name, Label: label, Protocol: protocol})
+			caps := studioVideoCaps(protocol, name)
+			if protocol == "grok" {
+				if len(targets) == 0 {
+					continue
+				}
+				caps = studioVideoCaps(protocol, name, input, targets[0])
+				for _, target := range targets[1:] {
+					other := studioVideoCaps(protocol, name, input, target)
+					caps.Standard = videoStudioLimits{min(caps.Standard.MaxResolution, other.Standard.MaxResolution), min(caps.Standard.MaxSeconds, other.Standard.MaxSeconds)}
+					caps.Reference = videoStudioLimits{min(caps.Reference.MaxResolution, other.Reference.MaxResolution), min(caps.Reference.MaxSeconds, other.Reference.MaxSeconds)}
+					caps.MaxFrames = min(caps.MaxFrames, other.MaxFrames)
+					caps.MaxReferences = min(caps.MaxReferences, other.MaxReferences)
+				}
+			}
+			out.Models = append(out.Models, videoStudioModel{Capabilities: caps, ID: id, GroupID: g.ID, GroupName: g.Name, Model: name, Label: label, Protocol: protocol})
 		}
 	}
 	sort.Slice(out.Models, func(i, j int) bool { return out.Models[i].ID < out.Models[j].ID })
@@ -330,7 +413,7 @@ func (h *ImageStudioHandler) GenerateVideo(c *gin.Context) {
 		response.Forbidden(c, "This video model is unavailable")
 		return
 	}
-	body, err := buildVideoStudioProtocolRequest(model.Model, model.Protocol, input)
+	body, err := buildVideoStudioPayload(model.Model, model.Protocol, model.Capabilities, input)
 	if err != nil {
 		response.BadRequest(c, err.Error())
 		return

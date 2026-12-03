@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { computeVideoSize, inferVideoRatio, normalizeParameters, normalizeModelParameters, groupSessions } from './parameters';
+import { computeVideoSize, inferVideoRatio, normalizeParameters, videoOptions, groupSessions } from './parameters';
 describe('video parameters and sessions', () => {
-    it('uses references and priced resolutions for Muse without changing Grok', () => {
-        const input = normalizeParameters({ mode: 'frames', resolution: '1440', seconds: 8 });
-        expect(normalizeModelParameters(input, 'muse')).toEqual({ ...input, mode: 'reference', resolution: '720' });
-        expect(normalizeModelParameters(input, 'grok')).toEqual(input);
-        expect(normalizeModelParameters({ ...input, seconds: 30 }, 'muse').seconds).toBe(15);
+    const input = { mode: 'reference' as const, resolution: '1080', seconds: 15, size: '1920x1080' };
+    it.each([
+        ['grok-imagine-video', 'reference', 0, '720', 15, 7],
+        ['grok-imagine-video', 'reference', 1, '720', 10, 7],
+        ['grok-imagine-video', 'frames', 1, '720', 15, 1],
+        ['grok-imagine-video-1.5', 'frames', 1, '1080', 15, 2],
+        ['grok-imagine-video-1.5', 'frames', 2, '720', 15, 2],
+        ['grok-imagine-video-1.5', 'reference', 1, '720', 15, 9],
+        ['grok-imagine-video-1.5-lite', 'reference', 0, '1080', 15, 1],
+        ['muse', 'frames', 1, '1080', 15, 9],
+    ] as const)('resolves legacy %s %s with %i inputs', (model, mode, count, resolution, seconds, limit) => {
+        const result = videoOptions({ model, protocol: model === 'muse' ? 'muse' : 'grok' }, { ...input, mode }, count);
+        expect(result.parameters).toMatchObject({ resolution, seconds, mode: model === 'muse' ? 'reference' : model.endsWith('lite') ? 'frames' : mode });
+        expect(result.limit).toBe(limit);
+        expect(result.ratioLocked).toBe(mode === 'frames' && count === 1 && model !== 'muse');
+        expect(result.parameters.size).toBe(result.ratioLocked ? 'auto' : computeVideoSize(resolution, '16:9'));
     });
     it('matches upstream short-edge sizing and automatic ratio', () => {
         expect(computeVideoSize('720', '16:9')).toBe('1280x720');

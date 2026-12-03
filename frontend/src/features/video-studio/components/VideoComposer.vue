@@ -6,12 +6,13 @@ import Icon from '@/components/icons/Icon.vue';
 import { vTooltip } from '@/components/common/tooltip';
 import VideoMedia from './VideoMedia.vue';
 import VideoSettings from './VideoSettings.vue';
-import { inferVideoRatio } from '../parameters';
+import { inferVideoRatio, videoPromptLimit, type VideoOptions } from '../parameters';
 import type { VideoModel, VideoParameters, VideoReference } from '../types';
 const props = defineProps<{
     prompt: string;
     modelID: string;
     models: VideoModel[];
+    options?: VideoOptions;
     parameters: VideoParameters;
     references: VideoReference[];
     canGenerate: boolean;
@@ -66,8 +67,8 @@ async function toggleSettings() {
         positionSettings();
     }
 }
-const options = computed(() => props.models.map(m => ({ value: m.id, label: `${m.label} · ${m.group_name}` })));
-const summary = computed(() => `${props.parameters.resolution}p · ${inferVideoRatio(props.parameters.size) === 'auto' ? t('videoStudio.auto') : inferVideoRatio(props.parameters.size)} · ${props.parameters.seconds}s`);
+const modelChoices = computed(() => props.models.map(m => ({ value: m.id, label: `${m.label} · ${m.group_name}` })));
+const summary = computed(() => `${props.parameters.resolution}p · ${inferVideoRatio(props.parameters.size || 'auto') === 'auto' ? t('videoStudio.auto') : inferVideoRatio(props.parameters.size || 'auto')} · ${props.parameters.seconds}s`);
 function escape(event: KeyboardEvent) { if (settings.value || mention.value) {
     event.stopPropagation();
     event.preventDefault();
@@ -99,39 +100,40 @@ function paste(event: ClipboardEvent) { const files = Array.from(event.clipboard
 <div ref="root" class="video-composer-wrap" :class="{inline}" @keydown.esc="escape">
   <form class="video-composer" @submit.prevent="emit('generate')" @paste="paste">
    <div class="reference-strip" @dragover.prevent @drop.prevent="emit('files',Array.from($event.dataTransfer?.files || []))">
-    <button class="reference-add" type="button" :aria-label="t('videoStudio.addReference')" @click="upload?.click()">
+    <button class="reference-add" :disabled="!options || references.length >= options.limit" type="button" :aria-label="t('videoStudio.addReference')" @click="upload?.click()">
 <Icon name="plus" />
 </button>
     <div v-for="(item,index) in references" :key="item.id" class="video-reference group">
 <button type="button" :aria-label="t('videoStudio.previewReference',{n:index+1})" @click="emit('preview',index)">
 <VideoMedia :blob="item.blob" kind="image" :alt="item.name" />
 </button>
-<span>{{parameters.mode==='frames'?t(index===0?'videoStudio.firstFrame':'videoStudio.lastFrame'):index+1}}</span>
+<span>{{parameters.mode==='frames' && index<2?t(index===0?'videoStudio.firstFrame':'videoStudio.lastFrame'):index+1}}</span>
 <button v-tooltip="t('videoStudio.removeReference')" type="button" class="reference-remove" :aria-label="t('videoStudio.removeReference')" @click="emit('remove',item.id)">
 <Icon name="x" size="xs" />
 </button>
 </div>
-    <span class="text-xs text-gray-500 dark:text-gray-400">{{t('videoStudio.referenceHint',{count:parameters.mode==='frames'?2:9})}}</span>
+    <span v-if="options" class="text-xs text-gray-500 dark:text-gray-400">{{t(references.length > options.limit ? 'videoStudio.excessReferences' : 'videoStudio.referenceHint',{count:options.limit})}}</span>
    </div>
    <input ref="upload" hidden type="file" accept="image/png,image/jpeg,image/webp" multiple @change="emit('files',Array.from(($event.target as HTMLInputElement).files || [])); ($event.target as HTMLInputElement).value=''" />
    <div class="relative">
-<textarea ref="text" :value="prompt" maxlength="32000" class="video-prompt" :placeholder="t('videoStudio.promptPlaceholder')" :aria-label="t('videoStudio.prompt')" @input="input" @keydown.ctrl.enter.prevent="emit('generate')" @keydown.meta.enter.prevent="emit('generate')">
+<textarea ref="text" :value="prompt" :maxlength="videoPromptLimit" :aria-invalid="prompt.length > videoPromptLimit" class="video-prompt" :placeholder="t('videoStudio.promptPlaceholder')" :aria-label="t('videoStudio.prompt')" @input="input" @keydown.ctrl.enter.prevent="emit('generate')" @keydown.meta.enter.prevent="emit('generate')">
 </textarea>
+<p v-if="prompt.length > videoPromptLimit" role="alert" class="text-xs text-red-700">{{t('videoStudio.promptTooLong')}}</p>
 <div v-if="mention" class="mention-list" role="listbox" :aria-label="t('videoStudio.references')">
 <button v-for="(reference,index) in references" :key="reference.id" type="button" role="option" :aria-selected="false" @click="insertReference(index)">{{t('videoStudio.referenceNumber',{n:index+1})}} · {{reference.name}}</button>
 </div>
 </div>
    <div class="video-composer-tools">
     <span class="video-kind">{{t('videoStudio.videoTab')}}</span>
-    <Select :model-value="modelID" :options="options" searchable :placeholder="t('videoStudio.selectModel')" :aria-label="t('videoStudio.selectModel')" class="video-model-select" @update:model-value="emit('update:modelID',String($event || ''))" />
+    <Select :model-value="modelID" :options="modelChoices" searchable :placeholder="t('videoStudio.selectModel')" :aria-label="t('videoStudio.selectModel')" class="video-model-select" @update:model-value="emit('update:modelID',String($event || ''))" />
     <div>
-<button ref="settingsTrigger" type="button" class="video-tool video-parameter-trigger" :aria-label="t('videoStudio.parameters')" :aria-expanded="settings" @click="toggleSettings">
+<button ref="settingsTrigger" type="button" class="video-tool video-parameter-trigger" :disabled="!options" :aria-label="t('videoStudio.parameters')" :aria-expanded="settings" @click="toggleSettings">
 <Icon name="cog" size="sm" />
 <span>{{summary}}</span>
 </button>
 <Teleport to="body">
-<div v-if="settings" ref="settingsPanel" class="video-settings-popover" :style="settingsPosition" role="region" :aria-label="t('videoStudio.parameters')" @keydown.esc="escape">
-<VideoSettings :model-value="parameters" :protocol="models.find(m=>m.id===modelID)?.protocol" @update:model-value="emit('update:parameters',$event)" />
+<div v-if="settings && options" ref="settingsPanel" class="video-settings-popover" :style="settingsPosition" role="region" :aria-label="t('videoStudio.parameters')" @keydown.esc="escape">
+<VideoSettings :model-value="parameters" :options="options" @update:model-value="emit('update:parameters',$event)" />
 </div>
 </Teleport>
 </div>

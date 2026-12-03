@@ -1,3 +1,6 @@
+import { isValidCustomSize } from './components/customSize'
+import { GEMINI_IMAGE_ASPECT_RATIOS } from './types'
+import { imagePromptTooLong } from './prompt'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -31,7 +34,6 @@ export function useImageStudio() {
   const quality = ref('auto')
   const count = ref(1)
   const aspectRatio = ref('1:1')
-  const resolution = ref('1K')
   const references = shallowRef<Blob[]>([])
   const layout = ref<'side' | 'bottom'>('side')
   const history = shallowRef<ImageHistory[]>([])
@@ -44,8 +46,10 @@ export function useImageStudio() {
   const prompts = shallowRef<ImagePrompt[]>([])
   const categoryID = ref<string | null>(null)
   const selectedModel = computed(() => models.value.find(model => model.id === modelID.value))
+  const resolution = computed(() => selectedModel.value?.protocol === 'gemini' ? size.value : '1K')
   const activeCount = computed(() => tasks.value.filter(task => ['queued', 'running'].includes(task.status)).length)
-  const canGenerate = computed(() => !importing.value && enabled.value && !!selectedModel.value && !!prompt.value.trim() && activeCount.value < 30)
+  const promptTooLong = computed(() => imagePromptTooLong(prompt.value))
+  const canGenerate = computed(() => !importing.value && enabled.value && !!selectedModel.value && !!prompt.value.trim() && !promptTooLong.value && activeCount.value < 30)
   let db: ReturnType<typeof createImageStudioDB> | undefined
   let owner: ReturnType<typeof createTaskOwner> | undefined
   let epoch = 0
@@ -74,7 +78,7 @@ export function useImageStudio() {
     quality.value = saved.quality
     count.value = saved.count
     aspectRatio.value = saved.aspectRatio || '1:1'
-    resolution.value = saved.resolution || '1K'
+    normalizeParameters(selectedModel.value)
     references.value = [...images]
   }
   async function readLocal(currentEpoch = epoch) {
@@ -260,7 +264,8 @@ export function useImageStudio() {
     const texts = series || Array.from({ length: Math.min(10, Math.max(1, Number(count.value) || 1)) }, () => prompt.value)
     if (!enabled.value || !model) { error.value = 'imageStudio.errors.modelUnavailable'; return }
     if (edit && (edit.modelID !== model.id || !edit.references.length || (edit.mask && (!model.supports_mask || edit.mask.type !== 'image/png')))) { error.value = 'imageStudio.maskUnsupported'; return }
-    if (!texts.length || texts.some(text => !text.trim() || Array.from(text).length > 16000) || texts.length + activeCount.value > 30) { error.value = 'imageStudio.errors.invalidPrompt'; return }
+    if (texts.some(imagePromptTooLong)) { error.value = 'imageStudio.errors.promptTooLong'; return }
+    if (!texts.length || texts.some(text => !text.trim()) || texts.length + activeCount.value > 30) { error.value = 'imageStudio.errors.invalidPrompt'; return }
     const input = [...(edit?.references || references.value)]
     if (input.length > model.max_references) { error.value = 'imageStudio.errors.tooManyReferences'; return }
     if (edit && [...input, ...(edit.mask ? [edit.mask] : [])].some(image => !image.size || image.size > 10 * 1024 * 1024)) { error.value = 'imageStudio.errors.invalidImage'; return }
@@ -392,11 +397,15 @@ export function useImageStudio() {
   }
   function onFocus() { if (document.visibilityState !== 'hidden') void refresh() }
   function beforeUnload(event: BeforeUnloadEvent) { if (activeCount.value || tasks.value.some(task => task.images?.length && !task.saved)) { event.preventDefault(); event.returnValue = '' } }
-  watch(selectedModel, model => {
+  function normalizeParameters(model: StudioModel | undefined) {
     if (!model) return
-    if (!model.sizes.includes(size.value) && !(model.supports_custom_size && /^\d+x\d+$/.test(size.value))) size.value = model.sizes[0] || 'auto'
+    if (!model.sizes.includes(size.value) && !(model.supports_custom_size && isValidCustomSize(size.value, model.size_multiple || 16))) {
+      size.value = model.sizes[0] || 'auto'
+    }
     if (!model.qualities.includes(quality.value)) quality.value = model.qualities[0] || 'auto'
-  })
+    if (!GEMINI_IMAGE_ASPECT_RATIOS.includes(aspectRatio.value)) aspectRatio.value = '1:1'
+  }
+  watch(selectedModel, normalizeParameters)
   function scheduleDraft() {
     clearTimeout(draftTimer)
     if (loading.value || draftImportEpoch === epoch || !selectedModel.value || !db) return
@@ -417,7 +426,7 @@ export function useImageStudio() {
     controllers.clear(); owner?.release(); db?.close(); broadcast?.close()
     window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.removeEventListener('beforeunload', beforeUnload)
   })
-  return { models, enabled, catalogLoading, loading, importing, error, storageError, modelID, prompt, size, quality, count, aspectRatio, resolution, references, layout, history, tasks, completedBatch, externalTasksCount, assets, categories, prompts, categoryID, selectedModel, activeCount, canGenerate, refresh, submit, cancel, retry, dismissTask, loadHistory, newDraft, addReferences, removeReference, deleteHistory, favorite, categorize, saveCategory, deleteCategory, saveAsset, deleteAsset, savePrompt, deletePrompt, exportBackup, importBackup, saveUnsaved }
+  return { models, enabled, catalogLoading, loading, importing, error, storageError, modelID, prompt, size, quality, count, aspectRatio, resolution, references, layout, history, tasks, completedBatch, externalTasksCount, assets, categories, prompts, categoryID, selectedModel, activeCount, canGenerate, promptTooLong, refresh, submit, cancel, retry, dismissTask, loadHistory, newDraft, addReferences, removeReference, deleteHistory, favorite, categorize, saveCategory, deleteCategory, saveAsset, deleteAsset, savePrompt, deletePrompt, exportBackup, importBackup, saveUnsaved }
 }
 
 export function downloadImage(image: Blob, name = `image-${Date.now()}.${image.type === 'image/jpeg' ? 'jpg' : image.type === 'image/webp' ? 'webp' : 'png'}`) {

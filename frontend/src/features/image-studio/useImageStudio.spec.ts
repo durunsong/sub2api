@@ -30,6 +30,32 @@ beforeEach(() => {
 afterEach(() => { wrapper?.unmount(); vi.useRealTimers() })
 
 describe('image studio task lifecycle', () => {
+  it('validates trimmed prompts by Unicode code point before any task is queued', async () => {
+    await setup()
+    const limit = '🎨中'.repeat(8000)
+    studio.prompt.value = limit + '中'
+    expect(studio.canGenerate.value).toBe(false)
+    await studio.submit(['valid', studio.prompt.value])
+    expect(studio.tasks.value).toHaveLength(0)
+    expect(mocks.generate).not.toHaveBeenCalled()
+    studio.prompt.value = ` ${limit} `
+    expect(studio.canGenerate.value).toBe(true)
+    await studio.submit()
+    await flushPromises()
+    expect(mocks.generate.mock.calls[0]?.[0].prompt === limit).toBe(true)
+  })
+
+  it('submits one n=1 request per generation and counts every returned image', async () => {
+    await setup()
+    mocks.generate.mockResolvedValue({ images: [new Blob(['one']), new Blob(['two'])] })
+    studio.count.value = 2
+    studio.prompt.value = 'variations'
+    await studio.submit()
+    await flushPromises()
+    expect(mocks.generate.mock.calls.map(([request]) => request.n)).toEqual([1, 1])
+    expect(studio.completedBatch.value?.success).toBe(4)
+  })
+
   it('normalizes imported references and assets before storing them', async () => {
     await setup()
     const source = new Blob(['heic'], { type: 'image/heic' })
@@ -362,6 +388,42 @@ describe('image studio task lifecycle', () => {
     await studio.submit()
     expect(mocks.generate).not.toHaveBeenCalled()
   })
+  it('restores a same-model draft using the current catalog before submitting', async () => {
+    mocks.catalog.mockResolvedValue({ enabled: true, models: [{ ...model, qualities: ['low', 'high'] }] })
+    const snapshot = { modelID: model.id, groupID: 7, model: model.model, prompt: 'saved', size: '2048x2048', quality: 'retired', count: 1 }
+    mocks.db.getDraft.mockResolvedValue({ snapshot, references: [] })
+    await setup()
+    expect([studio.size.value, studio.quality.value]).toEqual(['1024x1024', 'low'])
+    await studio.submit()
+    await flushPromises()
+    expect(mocks.generate.mock.calls[0][0]).toMatchObject({ size: '1024x1024', quality: 'low' })
+  })
+
+  it.each([
+    ['1600x1024', '1600x1024'], ['1601x1024', '1024x1024'], ['3200x800', '1024x1024'],
+  ])('immediately retries a saved custom size %s as %s', async (size, expected) => {
+    mocks.catalog.mockResolvedValue({ enabled: true, models: [{ ...model, supports_custom_size: true, size_multiple: 16, qualities: ['low', 'high'] }] })
+    await setup()
+    const snapshot = { modelID: model.id, model: model.model, groupID: 7, prompt: 'retry', size, quality: 'high', count: 1 }
+    await studio.retry({ id: 'old', createdAt: 1, status: 'failed', references: [], snapshot })
+    await flushPromises()
+    expect(mocks.generate.mock.calls[0][0]).toMatchObject({ size: expected, quality: 'high' })
+    expect(snapshot.size).toBe(size)
+  })
+
+  it.each([['invalid', '1:1'], ['4:5', '4:5']])('restores Gemini ratio %s and submits immediately with the current resolution', async (ratio, expected) => {
+    mocks.catalog.mockResolvedValue({ enabled: true, models: [{ ...model, protocol: 'gemini', sizes: ['2K'], qualities: [] }] })
+    await setup()
+    const snapshot = { modelID: model.id, model: model.model, groupID: 7, prompt: 'history', size: '4K', quality: 'retired', count: 1, aspectRatio: ratio, resolution: '4K' }
+    studio.loadHistory({ id: 'saved', createdAt: 1, status: 'success', favorite: false, images: [], references: [], snapshot })
+    const submission = studio.submit()
+    expect([studio.aspectRatio.value, studio.resolution.value]).toEqual([expected, '2K'])
+    await submission
+    await flushPromises()
+    expect(mocks.generate.mock.calls[0][0]).toMatchObject({ size: '2K', resolution: '2K', aspect_ratio: expected })
+    expect(mocks.generate.mock.calls[0][0]).not.toHaveProperty('quality')
+  })
+
   it('preserves a supported custom size across catalog refreshes', async () => {
     mocks.catalog.mockImplementation(async () => ({ enabled: true, models: [{ ...model, supports_custom_size: true, size_multiple: 16 }] }))
     await setup()

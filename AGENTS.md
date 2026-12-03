@@ -57,7 +57,7 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 - **Muse 媒体兼容**：通过显式模型映射的 OpenAI API-key 自定义网关接入 Muse2API，支持图片生成/参考图编辑及视频创建/状态/内容与双工作台。Muse 不得进入 GPT Responses 图片工具转换；图片必须配置三档按张价格，视频必须配置显式每秒价格。保留任务归属、成功后一次结算、不自动重发付费创建、审核及 `NoContentPersistence`；上游 Muse2API 自身存储不属于本地隐私承诺。配置见 `docs/MUSE_MEDIA_SETUP.md`。
   Muse 视频可使用原任务返回的同源媒体地址或独立公网 IP 媒体地址（独立域名不开放），必须保留出站策略、公网校验、路径限制和禁止跳转，媒体下载不带账号凭据。视频内容流式传入浏览器 IndexedDB，不在应用服务器落盘或完整缓冲；中断/超限必须终止响应，不能保存为成功视频。反向代理禁用内容缓存/缓冲，流式中转仍消耗带宽。 CSP 默认策略与旧自定义策略增强必须允许 `media-src blob:`，用于本地视频元数据读取和播放；不得向脚本或默认来源放开 Blob。
 
-- **AI图片/视频工作台**：`/image-studio` 与 `/admin/image-studio` 保持原路由并用 Tab 切换。视频移植 basketikun/infinite-canvas 新版统一创作页，代码在独立 `features/video-studio`，数据按用户保存在独立 IndexedDB；管理员使用独立 `video_studio_config`。只接通已有 Grok/聚合视频网关，分组媒体开关、审核（含尾帧）、任务归属及结算不可绕过；刷新只查原任务，不自动重发付费生成。单条记录可经确认从当前用户的本地历史删除，保留素材库副本与草稿，不取消远端任务或退费。不得为视频更新改动图片生成/存储/遮罩/工作流逻辑。上游基线与维护映射见 `docs/VIDEO_STUDIO_UPSTREAM.md`。
+- **AI图片/视频工作台**：`/image-studio` 与 `/admin/image-studio` 保持原路由并用 Tab 切换。视频移植 basketikun/infinite-canvas 新版统一创作页，代码在独立 `features/video-studio`，数据按用户保存在独立 IndexedDB；管理员使用独立 `video_studio_config`。只接通已有 Grok/聚合视频网关，分组媒体开关、审核（含尾帧）、任务归属及结算不可绕过；刷新只查原任务，不自动重发付费生成。单条记录可经确认从当前用户的本地历史删除，保留素材库副本与草稿，不取消远端任务或退费。不得为视频更新改动图片生成/存储/遮罩/工作流逻辑。视频目录和生成校验须共用模型与模式的能力限制；自动比例、分辨率和成功结算的请求档位须保持一致。上游基线与维护映射见 `docs/VIDEO_STUDIO_UPSTREAM.md`。
 
 - **视频错误透传**：Muse 的 `error/message/msg/detail/last_error` 经网址和凭据过滤后返回请求方，以纯文本保存在浏览器 IndexedDB。直接 API 与工作台均遵守 `NoContentPersistence`，不得把创作错误正文写入 Ops。状态 GET 最多连续重试三次；已完成任务的内容 GET 对网络/超时/临时 HTTP 错误最多重试两次，取消立即停止。查询、下载、解析失败及解析超时分别提示，保留原任务与安全上游原因；不自动重发创建或确认。Muse2API 当前视频协议无会话接续确认接口，不得伪造二次确认能力。
   部署中的 Muse 使用 `in_progress` 表示生成中，适配器必须归一为 `processing` 并继续查询；不能按未知状态返回 502 或提前结束任务。

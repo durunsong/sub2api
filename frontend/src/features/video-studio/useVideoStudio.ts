@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/auth';
 import { imageToDataURL } from '@/features/image-studio/api';
 import { videoStudioAPI } from './api';
 import { createVideoStudioDB, type VideoStudioDB } from './storage';
-import { groupSessions, normalizeParameters, normalizeModelParameters } from './parameters';
+import { groupSessions, normalizeParameters, videoOptions, videoPromptLimit } from './parameters';
 import { followVideo, type VideoRetrievalStage } from './tasks';
 import type { VideoAsset, VideoDraft, VideoModel, VideoParameters, VideoPrompt, VideoRecord, VideoReference } from './types';
 function requestMessage(err: unknown): string | undefined {
@@ -19,26 +19,31 @@ function retrievalError(err: unknown, stage: VideoRetrievalStage): string {
     return { status: 'videoStudio.statusFailed', download: 'videoStudio.downloadFailed', metadata: 'videoStudio.metadataFailed' }[stage];
 }
 export function useVideoStudio() {
-    const auth = useAuthStore(), models = ref<VideoModel[]>([]), enabled = ref(true), loading = ref(true), error = ref(''), storageError = ref(''), notice = ref('');
+    const auth = useAuthStore(), models = shallowRef<VideoModel[]>([]), enabled = ref(true), loading = ref(true), error = ref(''), storageError = ref(''), notice = ref('');
     const records = shallowRef<VideoRecord[]>([]), assets = shallowRef<VideoAsset[]>([]), prompts = shallowRef<VideoPrompt[]>([]);
     const sessionID = ref<string>(crypto.randomUUID()), modelID = ref(''), prompt = ref(''), parameters = ref<VideoParameters>(normalizeParameters()), references = shallowRef<VideoReference[]>([]);
     const active = ref<string[]>([]), unsaved = shallowRef<Record<string, VideoRecord>>({});
-    let db: VideoStudioDB | undefined, epoch = 0, ready = false, closed = false, saveTimer: ReturnType<typeof setTimeout> | undefined, noticeTimer: ReturnType<typeof setTimeout> | undefined;
+    const ready = ref(false);
+    let db: VideoStudioDB | undefined, epoch = 0, closed = false, saveTimer: ReturnType<typeof setTimeout> | undefined, noticeTimer: ReturnType<typeof setTimeout> | undefined;
     let loadedUserID: number | undefined;
     let refreshVersion = 0;
     let channel: BroadcastChannel | undefined, loadAbort = new AbortController();
     let saveQueue: Promise<unknown> = Promise.resolve();
     const controllers = new Map<string, AbortController>();
     const selectedModel = computed(() => models.value.find(m => m.id === modelID.value));
-    watch([selectedModel, parameters], () => {
-        const next = normalizeModelParameters(parameters.value, selectedModel.value?.protocol);
-        if (next.mode !== parameters.value.mode || next.resolution !== parameters.value.resolution || next.seconds !== parameters.value.seconds || next.size !== parameters.value.size) parameters.value = next;
+    const options = computed(() => selectedModel.value && videoOptions(selectedModel.value, parameters.value, references.value.length));
+    watch(options, value => {
+        if (!value) return;
+        const next = value.parameters;
+        const current = parameters.value;
+        if (next.mode !== current.mode || next.resolution !== current.resolution || next.seconds !== current.seconds || next.size !== current.size)
+            parameters.value = next;
     });
     const entries = computed(() => records.value.filter(row => row.sessionId === sessionID.value).sort((a, b) => a.createdAt - b.createdAt));
     const sessions = computed(() => groupSessions(records.value));
     const currentRunning = computed(() => records.value.some(r => r.sessionId === sessionID.value && active.value.includes(r.id)));
-    const referenceLimit = computed(() => parameters.value.mode === 'frames' ? 2 : 9);
-    const canGenerate = computed(() => ready && !loading.value && enabled.value && !!selectedModel.value && !!prompt.value.trim() && !currentRunning.value && references.value.length <= referenceLimit.value);
+    const referenceLimit = computed(() => options.value?.limit ?? 0);
+    const canGenerate = computed(() => ready.value && !loading.value && enabled.value && !!options.value?.modes.length && !!options.value.resolutions.length && options.value.maxSeconds >= 4 && !!prompt.value.trim() && prompt.value.length <= videoPromptLimit && !currentRunning.value && references.value.length <= referenceLimit.value);
     function notify(message: string) { notice.value = message; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { notice.value = ''; }, 5000); }
     function announce() { channel?.postMessage('refresh'); }
     async function refresh() {
@@ -60,14 +65,14 @@ export function useVideoStudio() {
     }
     function rawReferences() { return references.value.map(r => ({ ...r, blob: r.blob })); }
     function saveDraft() {
-        if (!ready || !db)
+        if (!ready.value || !db)
             return;
         const local = db, version = epoch;
         const draft: VideoDraft = { id: 'current', sessionId: sessionID.value, modelID: modelID.value, prompt: prompt.value, parameters: { ...parameters.value }, references: rawReferences() };
         saveQueue = saveQueue.catch(() => { }).then(() => local.put('drafts', draft)).catch(() => { if (version === epoch)
             storageError.value = 'videoStudio.storageFailed'; });
     }
-    watch([sessionID, modelID, prompt, parameters, references], () => { clearTimeout(saveTimer); if (ready)
+    watch([sessionID, modelID, prompt, parameters, references], () => { clearTimeout(saveTimer); if (ready.value)
         saveTimer = setTimeout(saveDraft, 250); }, { deep: true });
     function stop(id: string) { controllers.get(id)?.abort(); }
     async function resume(row: VideoRecord) {
@@ -115,10 +120,10 @@ export function useVideoStudio() {
         }
     }
     async function submit() {
-        if (!canGenerate.value || !db || !selectedModel.value)
+        if (!canGenerate.value || !db || !selectedModel.value || !options.value)
             return;
         const local = db, version = epoch, abort = new AbortController();
-        const row: VideoRecord = { id: crypto.randomUUID(), generationId: crypto.randomUUID(), sessionId: sessionID.value, createdAt: Date.now(), prompt: prompt.value, model: { ...selectedModel.value }, parameters: { ...parameters.value }, references: rawReferences(), status: 'pending' };
+        const row: VideoRecord = { id: crypto.randomUUID(), generationId: crypto.randomUUID(), sessionId: sessionID.value, createdAt: Date.now(), prompt: prompt.value, model: { ...selectedModel.value }, parameters: { ...options.value.parameters }, references: rawReferences(), status: 'pending' };
         controllers.set(row.id, abort);
         active.value = [...controllers.keys()];
         refreshVersion++;
@@ -361,7 +366,7 @@ export function useVideoStudio() {
         saveDraft();
         const previous = db;
         const queued = saveQueue;
-        ready = false;
+        ready.value = false;
         epoch++;
         const version = epoch;
         for (const c of controllers.values())
@@ -421,13 +426,13 @@ export function useVideoStudio() {
                 sessionID.value = draft.sessionId;
                 modelID.value = draft.modelID;
                 prompt.value = draft.prompt;
-                parameters.value = normalizeParameters(draft.parameters);
+                parameters.value = draft.parameters ?? normalizeParameters();
                 references.value = draft.references;
             }
             await refresh();
             if (version !== epoch)
                 return;
-            ready = true;
+            ready.value = true;
             for (const row of records.value) {
                 if (row.status === 'pending' && row.taskID && !unsaved.value[row.id])
                     void resume(row);
@@ -449,7 +454,7 @@ export function useVideoStudio() {
         void refresh(); };
     window.addEventListener('focus', focus);
     watch(() => auth.user?.id, () => { void load(); }, { immediate: true });
-    onBeforeUnmount(() => { saveDraft(); closed = true; epoch++; ready = false; clearTimeout(saveTimer); clearTimeout(noticeTimer); loadAbort.abort(); for (const c of controllers.values())
+    onBeforeUnmount(() => { saveDraft(); closed = true; epoch++; ready.value = false; clearTimeout(saveTimer); clearTimeout(noticeTimer); loadAbort.abort(); for (const c of controllers.values())
         c.abort(); channel?.close(); window.removeEventListener('focus', focus); const local = db; void saveQueue.finally(() => local?.close()); });
-    return { models, enabled, loading, error, storageError, notice, records, assets, prompts, sessionID, modelID, prompt, parameters, references, active, unsaved, entries, sessions, selectedModel, currentRunning, canGenerate, referenceLimit, load, submit, resume, stop, saveUnsaved, addReferences, removeReference, newSession, openSession, reuse, deleteRecord, deleteSession, savePrompt, saveAsset, uploadAssets, removeLibrary, refresh };
+    return { models, enabled, loading, error, storageError, notice, records, assets, prompts, sessionID, modelID, prompt, parameters, references, active, unsaved, entries, sessions, selectedModel, options, currentRunning, canGenerate, referenceLimit, load, submit, resume, stop, saveUnsaved, addReferences, removeReference, newSession, openSession, reuse, deleteRecord, deleteSession, savePrompt, saveAsset, uploadAssets, removeLibrary, refresh };
 }

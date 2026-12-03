@@ -13,6 +13,15 @@ describe('image studio transport', () => {
       await expect(generateWorkflow({ model_id: 'text', mode: 'draft' in data ? 'workflow' : 'series', prompt: 'brief', count: 2 }, new AbortController().signal)).rejects.toThrow('imageStudio.aiFailed')
     }
   })
+  it('accepts 10,000 Unicode code points per suggested prompt and rejects 10,001', async () => {
+    const limit = '🎨'.repeat(10000)
+    const request = { model_id: 'text', mode: 'series' as const, prompt: 'brief', count: 1 }
+    const signal = new AbortController().signal
+    post.mockResolvedValueOnce({ data: { prompts: [limit] } })
+    expect('prompts' in await generateWorkflow(request, signal)).toBe(true)
+    post.mockResolvedValueOnce({ data: { prompts: [limit + 'x'] } })
+    await expect(generateWorkflow(request, signal)).rejects.toThrow('imageStudio.aiFailed')
+  })
   it('uses a cancellable non-replayed request for AI series generation', async () => {
     post.mockResolvedValueOnce({ data: { prompts: ['one', 'two'] } })
     const signal = new AbortController().signal

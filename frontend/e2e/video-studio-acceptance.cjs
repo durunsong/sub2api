@@ -7,7 +7,16 @@ const base=process.env.STUDIO_TEST_URL||'http://127.0.0.1:5179'
 const output=process.env.STUDIO_SCREENSHOT_DIR||'/tmp/sub2api-video-acceptance-20261126'
 const video=fs.readFileSync(process.env.STUDIO_VIDEO_FIXTURE||'/tmp/sub2api-video-fixture.mp4')
 const user={id:900021,email:'video@example.invalid',username:'Video',role:'admin',status:'active',balance:100,concurrency:5,allowed_groups:[7]}
-const videoModel={id:'7:grok-imagine-video',group_id:7,group_name:'Video Group',model:'grok-imagine-video',label:'Grok Video',protocol:'grok'}
+const model='grok-imagine-video-1.5'
+const videoModel={
+ id:`7:${model}`,group_id:7,group_name:'Video Group',model,
+ label:'Grok Video 1.5',protocol:'grok',
+ capabilities:{
+  standard:{max_resolution:1080,max_seconds:15},
+  reference:{max_resolution:720,max_seconds:15},
+  max_references:9,max_frames:2
+ }
+}
 const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-image-2',label:'GPT Image 2',protocol:'images',sizes:['1024x1024'],qualities:['auto'],max_images:1,max_references:3,supports_mask:true,pricing:{currency:'USD',mode:'image',rate_multiplier:1,image_price_1k:0.03,image_price_2k:0.06,image_price_4k:0.12}}
 ;(async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'})
@@ -57,6 +66,10 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   await page.getByRole('button',{name:'选择视频模型',exact:true}).click()
   await shot('03-model-picker','授权分组视频模型选择')
   await close()
+  await click('生成参数')
+  await click('1080p')
+  assert.equal(await page.getByRole('button',{name:'1080p',exact:true}).getAttribute('aria-pressed'),'true')
+  await close()
   const png=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=640;c.height=360;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,0,360);g.addColorStop(0,'#b6d4df');g.addColorStop(1,'#426f86');x.fillStyle=g;x.fillRect(0,0,640,360);x.fillStyle='#fff1c5';x.beginPath();x.arc(440,80,32,0,Math.PI*2);x.fill();x.fillStyle='#385e68';x.beginPath();x.moveTo(0,230);x.lineTo(160,80);x.lineTo(290,220);x.lineTo(380,130);x.lineTo(640,260);x.lineTo(640,360);x.lineTo(0,360);x.fill();x.fillStyle='#6098aa';x.fillRect(0,265,640,95);return c.toDataURL('image/png').split(',')[1]}),'base64')
   const imageFile={name:'山湖首帧.png',mimeType:'image/png',buffer:png}
   await studio().locator('input[type=file]').first().setInputFiles([imageFile,{...imageFile,name:'山湖尾帧.png'}])
@@ -74,13 +87,18 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   await click('生成参数')
   assert(await page.locator('.video-settings-popover').evaluate(el=>{const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+6))}),'settings top must not be clipped by workspace')
   await page.getByRole('button',{name:'16:9',exact:true}).click()
-  await shot('07-settings','清晰度、尺寸、比例、秒数与生成模式')
-  await click('1080p')
-  assert.equal(await page.getByRole('spinbutton',{name:'宽度',exact:true}).inputValue(),'1920')
+  const settings=page.locator('.video-settings-popover')
+  assert.equal(await settings.getByRole('button',{name:'1080p',exact:true}).count(),0)
+  assert.equal(await settings.getByRole('button',{name:'720p',exact:true}).getAttribute('aria-pressed'),'true')
+  assert.equal(await settings.getByRole('spinbutton').count(),1)
+  assert.equal(await settings.getByRole('spinbutton',{name:'输入秒数'}).getAttribute('max'),'15')
+  await shot('07-settings','首尾双帧使用参考档，清晰度上限为 720p')
   await page.getByRole('spinbutton',{name:'输入秒数'}).fill('10');await page.getByRole('spinbutton',{name:'输入秒数'}).press('Tab')
   await click('全能参考模式')
-  await shot('08-reference-mode','全能参考模式与 1080p / 10 秒参数')
-  await click('首尾帧模式');await click('720p');await close()
+  assert.equal(await settings.getByRole('button',{name:'720p',exact:true}).getAttribute('aria-pressed'),'true')
+  assert.equal(await settings.getByRole('button',{name:'1080p',exact:true}).count(),0)
+  await shot('08-reference-mode','全能参考模式与 720p / 10 秒参数')
+  await click('首尾帧模式');await close()
   await click('提示词库');await dialog().waitFor();await page.getByRole('tab',{name:'我的自定义',exact:true}).click()
   await shot('09-prompts-empty','本地提示词库空状态')
   await page.getByRole('textbox',{name:'提示词名称',exact:true}).fill('山湖航拍')
@@ -103,7 +121,7 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   await page.getByRole('tab',{name:'视频创作',exact:true}).click()
   await click('生成视频')
   await waitRecords(rows=>rows[0]?.taskID==='task-1')
-  assert.equal(generates,1);assert.equal(bodies[0].size,'1280x720');assert.equal(bodies[0].seconds,10);assert.equal(bodies[0].references.length,2)
+  assert.equal(generates,1);assert.equal(bodies[0].model_id,videoModel.id);assert.equal(bodies[0].resolution,'720');assert.equal(bodies[0].size,'1280x720');assert.equal(bodies[0].seconds,10);assert.equal(bodies[0].references.length,2)
   await shot('14-generating','生成中进度、暂停与底部输入区')
   await page.locator('[data-video-record]').getByRole('button',{name:'暂停获取',exact:true}).click()
   await page.getByRole('button',{name:'继续获取结果',exact:true}).waitFor()
@@ -173,13 +191,13 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   await page.getByRole('tab',{name:'视频创作',exact:true}).click()
   await page.getByRole('heading',{name:'视频创作',exact:true}).waitFor()
   await shot('31-admin-videos','视频模型发现、分组筛选、展示控制和独立保存')
-  await page.getByRole('textbox',{name:'显示名称 grok-imagine-video'}).fill('Grok 视频创作')
+  await page.getByRole('textbox',{name:`显示名称 ${videoModel.model}`,exact:true}).fill('Grok 视频创作')
   await page.locator('#studio-panel-video').getByRole('button',{name:'保存',exact:true}).click()
   await page.waitForTimeout(250);assert.equal(savedConfig.models[0]?.label,'Grok 视频创作')
   await shot('32-admin-saved','自定义模型显示名称并保存')
   await click('添加视频模型别名');await dialog().waitFor()
   await shot('33-admin-alias','添加分组视频模型别名及协议提示')
-  await dialog().getByRole('button',{name:'Select option',exact:true}).click()
+  await dialog().locator('#video-group').click()
   await page.getByRole('option',{name:'Video Group',exact:true}).click()
   await dialog().getByRole('textbox',{name:'模型 ID',exact:true}).fill('grok-video-alias')
   await dialog().getByRole('textbox',{name:'显示名称',exact:true}).fill('视频模型别名')
@@ -189,7 +207,7 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   await page.locator('#studio-panel-video').getByRole('button',{name:'保存',exact:true}).click()
   await page.waitForTimeout(200)
   assert.equal(savedConfig.models.find(m=>m.model==='grok-video-alias').enabled,false)
-  assert.equal(savedConfig.models.find(m=>m.model==='grok-imagine-video').enabled,true)
+  assert.equal(savedConfig.models.find(m=>m.model===videoModel.model).enabled,true)
   await shot('35-admin-filtered','筛选后批量隐藏只作用于当前模型')
   await click('全选当前筛选')
   await page.locator('#studio-panel-video').getByRole('button',{name:'保存',exact:true}).click()

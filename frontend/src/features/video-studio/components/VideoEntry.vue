@@ -44,7 +44,7 @@ const { t } = useI18n();
 </div>
   <div class="mb-3 flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
 <time>{{new Date(record.createdAt).toLocaleString()}}</time>
-<span>{{record.model.label}} · {{record.parameters.resolution}}p · {{record.parameters.seconds}}s</span>
+<span>{{record.model.label}} · {{t('videoStudio.requested')}} · {{record.parameters.resolution}}p · {{record.parameters.seconds}}s</span>
 <button type="button" class="entry-action" @click="emit('reuse')">
 <Icon name="refresh" size="xs" />{{t('videoStudio.reuse')}}</button>
 <button type="button" class="entry-action ml-auto text-red-700 dark:text-red-400" @click="emit('remove')">
@@ -56,7 +56,7 @@ const { t } = useI18n();
 <VideoMedia :blob="record.video" kind="video" :alt="record.prompt" controls class="max-h-[360px] w-full bg-black" />
 <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
 <span class="text-[11px] tabular-nums text-gray-600 dark:text-gray-400">
-<template v-if="record.width && record.height">{{record.width}} × {{record.height}} · </template> {{(record.video.size/1024/1024).toFixed(1)}} MB · {{((record.videoDurationMs||0)/1000).toFixed(1)}}s</span>
+{{t('videoStudio.actualFile')}} · <template v-if="record.width && record.height">{{record.width}} × {{record.height}} · </template> {{(record.video.size/1024/1024).toFixed(1)}} MB<template v-if="record.videoDurationMs"> · {{(record.videoDurationMs/1000).toFixed(1)}}s</template></span>
 <div class="flex gap-2">
 <button type="button" class="entry-action" @click="emit('asset')">
 <Icon name="inbox" size="xs" />{{t('videoStudio.addAsset')}}</button>

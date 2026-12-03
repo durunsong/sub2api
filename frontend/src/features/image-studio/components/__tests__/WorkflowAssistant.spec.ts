@@ -22,6 +22,18 @@ async function render(mode: 'workflow' | 'series' = 'series', references: Blob[]
 function button(key: string) { return wrapper.findAll('button').find(item => item.text() === `imageStudio.${key}`)! }
 
 describe('workflow assistant lifecycle', () => {
+  it('accepts a full brief of emoji and blocks oversized briefs loaded from a template', async () => {
+    await render()
+    const limit = '🎨'.repeat(16000)
+    const textarea = wrapper.get('textarea').element
+    expect(textarea.maxLength === -1 || textarea.maxLength >= limit.length).toBe(true)
+    await wrapper.setProps({ initialPrompt: limit })
+    expect(button('aiGenerateSeries').attributes('disabled')).toBeUndefined()
+    await wrapper.setProps({ initialPrompt: limit + '中' })
+    expect(button('aiGenerateSeries').attributes('disabled')).toBeDefined()
+    expect(mocks.post).not.toHaveBeenCalled()
+  })
+
   it('discards an old series response when its template variables change', async () => {
     let finish!: (data: unknown) => void
     mocks.post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))

@@ -1,3 +1,4 @@
+import { exceedsCodePointLimit } from './prompt'
 import { apiClient } from '@/api/client'
 import type { AxiosRequestConfig } from 'axios'
 
@@ -101,7 +102,7 @@ export async function generateImages(request: GenerateRequest, signal: AbortSign
 export async function generateWorkflow(request: WorkflowRequest, signal: AbortSignal): Promise<WorkflowResult> {
   const config: AxiosRequestConfig & { _retry: boolean } = { signal, timeout: 180000, _retry: true }
   const data = (await apiClient.post('/image-studio/workflow', request, config)).data
-  const text = (value: unknown, max: number, empty = false) => typeof value === 'string' && value.length <= max && (empty || !!value.trim())
+  const text = (value: unknown, max: number, empty = false) => typeof value === 'string' && !exceedsCodePointLimit(value, max) && (empty || !!value.trim())
   const texts = (value: unknown, limit: number, length: number): value is string[] => Array.isArray(value) && value.length <= limit && value.every(item => text(item, length))
   if (request.mode === 'series' && texts(data?.prompts, 20, 10000) && data.prompts.length === request.count) return { prompts: data.prompts }
   const draft = data?.draft

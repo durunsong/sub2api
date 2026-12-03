@@ -1,4 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import en from '@/i18n/locales/en/imageStudio'
+import zh from '@/i18n/locales/zh/imageStudio'
 import MaskEditor from '../MaskEditor.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { nextTick, reactive } from 'vue'
@@ -54,6 +56,30 @@ describe('ImageStudioView', () => {
     await nextTick()
     expect(card.text()).toContain('imageStudio.outputSize: 1920×1920')
     expect(fixture.state.history[0].snapshot.size).toBe('1024x1024')
+  })
+
+  it.each([
+    { sizes: ['1024x1024', '576x1024'], tiers: ['1K'] },
+    { sizes: ['2304x4096'], tiers: ['4K'] },
+    { sizes: ['2K', '1K'], tiers: ['1K', '2K'] },
+    { sizes: ['auto', '1024x1536', '720x1280'], tiers: ['2K'] },
+    { sizes: ['auto'], tiers: [] },
+    { sizes: ['1024x1024'], custom: true, tiers: ['1K', '2K', '4K'] },
+  ])('quotes only selectable billing tiers for $sizes (custom: $custom)', ({ sizes, custom, tiers }) => {
+    fixture.state.selectedModel = { sizes, supports_custom_size: custom, qualities: [], pricing: { mode: 'image', image_price_1k: 0, image_price_2k: null, image_price_4k: 0.75 } }
+    const text = render().get('.composer-settings').text()
+    expect(text.match(/[124]K(?=:)/g) || []).toEqual(tiers)
+    if (tiers.includes('1K')) expect(text).toContain('1K: $0 imageStudio.perImage')
+    if (tiers.includes('2K')) expect(text).toContain('2K: imageStudio.priceUnavailable')
+  })
+
+  it.each([
+    { copy: en.imageStudio, request: /request/i, multi: /multiple images/i },
+    { copy: zh.imageStudio, request: /请求|次/, multi: /多张/ },
+  ])('distinguishes independent requests from multiple output images', ({ copy, request, multi }) => {
+    for (const label of [copy.count, copy.batchCount, copy.confirmContinueMessage, copy.queueHint, copy.generateSeries]) expect(label).toMatch(request)
+    expect(copy.queueHint).toMatch(multi)
+    expect(copy.workflowUsesSettings).toMatch(request)
   })
 
   it.each(['image', 'per_request'])('shows the correct pricing unit for %s', mode => {

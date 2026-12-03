@@ -19,8 +19,8 @@ import BlobImage from '@/features/image-studio/components/BlobImage.vue'
 import MaskEditor from '@/features/image-studio/components/MaskEditor.vue'
 import WorkflowLibrary from '@/features/image-studio/components/WorkflowLibrary.vue'
 import { downloadImage, useImageStudio, type StudioTask } from '@/features/image-studio/useImageStudio'
-import { normalizeDimensions, isValidCustomSize } from '@/features/image-studio/components/customSize'
-import type { ImageCategory, ImageEdit, ImageHistory, MaskEditResult } from '@/features/image-studio/types'
+import { normalizeDimensions, isValidCustomSize, selectablePriceTiers } from '@/features/image-studio/components/customSize'
+import { GEMINI_IMAGE_ASPECT_RATIOS, type ImageCategory, type ImageEdit, type ImageHistory, type MaskEditResult } from '@/features/image-studio/types'
 
 const { t, te, locale } = useI18n()
 const props = withDefaults(defineProps<{ inactive?: boolean; workspaceFullscreen?: boolean }>(), { inactive: false, workspaceFullscreen: false })
@@ -151,6 +151,7 @@ const timer = window.setInterval(() => { now.value = Date.now() }, 1000)
 onBeforeUnmount(() => window.clearInterval(timer))
 
 const options = computed(() => studio.models.map(model => ({ value: model.id, label: `${model.label || model.model} · ${model.group_name}` })))
+const pricingTiers = computed(() => selectablePriceTiers(studio.selectedModel?.sizes || [], !!studio.selectedModel?.supports_custom_size))
 const sizes = computed(() => [...(studio.selectedModel?.sizes || []).map(value => ({ value, label: value === 'auto' ? t('imageStudio.auto') : value })), ...(studio.selectedModel?.supports_custom_size ? [{ value: '__custom', label: t('imageStudio.customSize') }] : [])])
 const qualities = computed(() => (studio.selectedModel?.qualities || []).map(value => ({ value, label: te(`imageStudio.qualityLabels.${value}`) ? t(`imageStudio.qualityLabels.${value}`) : value })))
 const filteredHistory = computed(() => studio.history.filter(item => {
@@ -400,7 +401,8 @@ function previewHistory(item: ImageHistory) {
           <div class="composer-main space-y-4">
             <div>
               <div class="mb-2 flex items-center justify-between gap-2"><label for="studio-prompt" class="text-sm font-semibold">{{ t('imageStudio.prompt') }}</label><button type="button" class="text-xs text-gray-500 hover:text-primary-600 dark:text-dark-300" @click="studio.prompt = ''">{{ t('imageStudio.clear') }}</button></div>
-              <textarea id="studio-prompt" v-model="studio.prompt" rows="6" maxlength="32000" class="input resize-y leading-6" :placeholder="t('imageStudio.promptPlaceholder')" @keydown="enterPrompt" />
+              <textarea id="studio-prompt" v-model="studio.prompt" rows="6" :aria-invalid="studio.promptTooLong" :aria-describedby="studio.promptTooLong ? 'studio-prompt-limit' : undefined" class="input resize-y leading-6" :placeholder="t('imageStudio.promptPlaceholder')" @keydown="enterPrompt" />
+              <p v-if="studio.promptTooLong" id="studio-prompt-limit" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ t('imageStudio.errors.promptTooLong') }}</p>
               <div class="mt-2 flex flex-wrap gap-2">
                 <button type="button" class="text-button" @click="pastePrompt"><Icon name="clipboard" size="sm" />{{ t('imageStudio.paste') }}</button>
                 <button type="button" class="text-button" @click="libraryTab = 'upstream'; libraryOpen = true"><Icon name="book" size="sm" />{{ t('imageStudio.promptLibrary') }}</button>
@@ -429,13 +431,13 @@ function previewHistory(item: ImageHistory) {
             <p v-if="!studio.catalogLoading && (!studio.enabled || !studio.models.length)" class="text-xs leading-5 text-amber-700 dark:text-amber-300">{{ !studio.enabled ? t('imageStudio.disabled') : t('imageStudio.noModelsHelp') }}</p>
             <div v-if="studio.selectedModel" class="space-y-1 text-xs leading-5 text-gray-500 dark:text-dark-300">
               <p v-if="studio.selectedModel.pricing.mode === 'token'">{{ t('imageStudio.tokenPricing') }}</p>
-              <div v-else class="flex flex-wrap gap-x-3"><span v-for="tier in (['1k', '2k', '4k'] as const)" :key="tier">{{ tier.toUpperCase() }}: {{ studio.selectedModel.pricing[`image_price_${tier}`] == null ? t('imageStudio.priceUnavailable') : `$${studio.selectedModel.pricing[`image_price_${tier}`]} ${t(studio.selectedModel.pricing.mode === 'per_request' ? 'imageStudio.perRequest' : 'imageStudio.perImage')}` }}</span></div>
+              <div v-else class="flex flex-wrap gap-x-3"><span v-for="tier in pricingTiers" :key="tier">{{ tier.toUpperCase() }}: {{ studio.selectedModel.pricing[`image_price_${tier}`] == null ? t('imageStudio.priceUnavailable') : `$${studio.selectedModel.pricing[`image_price_${tier}`]} ${t(studio.selectedModel.pricing.mode === 'per_request' ? 'imageStudio.perRequest' : 'imageStudio.perImage')}` }}</span></div>
               <p>{{ t('imageStudio.billingNotice') }}</p>
             </div>
             <div class="parameter-grid grid grid-cols-2 gap-3">
               <div><label class="mb-2 block text-xs font-medium">{{ studio.selectedModel?.protocol === 'gemini' ? t('imageStudio.resolution') : t('imageStudio.requestedSize') }}</label><Select v-model="sizeChoice" :options="sizes" :aria-label="studio.selectedModel?.protocol === 'gemini' ? t('imageStudio.resolution') : t('imageStudio.requestedSize')" :disabled="!sizes.length" /></div>
               <div v-if="qualities.length"><label class="mb-2 block text-xs font-medium">{{ t('imageStudio.quality') }}</label><Select v-model="studio.quality" :options="qualities" :aria-label="t('imageStudio.quality')" :disabled="!qualities.length" /></div>
-              <div v-if="studio.selectedModel?.protocol === 'gemini'"><label class="mb-2 block text-xs font-medium">{{ t('imageStudio.aspectRatio') }}</label><Select v-model="studio.aspectRatio" :options="['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9', '21:9'].map(value => ({ value, label: value }))" :aria-label="t('imageStudio.aspectRatio')" /></div>
+              <div v-if="studio.selectedModel?.protocol === 'gemini'"><label class="mb-2 block text-xs font-medium">{{ t('imageStudio.aspectRatio') }}</label><Select v-model="studio.aspectRatio" :options="GEMINI_IMAGE_ASPECT_RATIOS.map(value => ({ value, label: value }))" :aria-label="t('imageStudio.aspectRatio')" /></div>
             </div>
             <div v-if="studio.selectedModel?.supports_custom_size && sizeChoice === '__custom'" class="space-y-2">
               <div class="grid grid-cols-2 gap-3">

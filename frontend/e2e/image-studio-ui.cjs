@@ -161,13 +161,13 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: '图像创作', mo
     assert.equal(await page.getByRole('dialog').getByRole('button',{name:'预览生成提示词',exact:true}).isDisabled(),true)
     await page.getByRole('dialog').getByLabel('产品',{exact:true}).fill('白色咖啡杯')
     await page.getByRole('dialog').getByRole('button',{name:'预览生成提示词',exact:true}).click()
-    await page.getByRole('dialog').getByRole('button',{name:'生成全部 2 张',exact:true}).click()
+    await page.getByRole('dialog').getByRole('button',{name:'提交全部 2 次请求',exact:true}).click()
     await waitForLocal(records => records.length === 5)
     assert.equal(generation,6)
     // Concurrent tasks can reach the fixture in either order; both prompts must arrive once.
     assert.deepEqual(generationBodies.slice(4,6).map(body => body.prompt).sort(), ['白色咖啡杯，自然光产品摄影\n\n正面视角','白色咖啡杯，自然光产品摄影\n\n俯拍视角'].sort())
     // Arbitrary allowed dimensions survive alignment, generation and refresh.
-    await page.getByRole('button',{name:'尺寸',exact:true}).click()
+    await page.getByRole('button',{name:'请求尺寸',exact:true}).click()
     await page.getByRole('option',{name:'自定义尺寸',exact:true}).click()
     await page.getByLabel('宽度 W',{exact:true}).fill('1050')
     await page.getByLabel('高度 H',{exact:true}).click()

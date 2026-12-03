@@ -67,7 +67,7 @@ const model = { id: 'image', group_id: 7, group_name: '图像', model: 'gpt-imag
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true)
     await dialog.getByRole('button', { name: 'AI 生成系列提示词', exact: true }).scrollIntoViewIfNeeded()
     assert.equal(await dialog.getByRole('button', { name: 'AI 生成系列提示词', exact: true }).isVisible(), true)
-    await dialog.getByRole('button', { name: '生成全部 20 张', exact: true }).scrollIntoViewIfNeeded()
+    await dialog.getByRole('button', { name: '提交全部 20 次请求', exact: true }).scrollIntoViewIfNeeded()
     await dialog.screenshot({ path: `${output}/workflow-mobile.png`, animations: 'disabled' })
     assert.deepEqual(writes, [], 'scrolling and local template saves never submit billable requests')
     assert.deepEqual(errors, [])

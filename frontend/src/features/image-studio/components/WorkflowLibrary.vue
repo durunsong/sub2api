@@ -2,6 +2,7 @@
 import { vTooltip } from '@/components/common/tooltip'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { imagePromptTooLong, validImagePrompt } from '../prompt'
 import PromptLibraryDialog from '@/features/prompt-library/PromptLibraryDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
@@ -71,9 +72,10 @@ function move(index: number, offset: number) {
   if (target < 0 || target >= drafts.value.length) return
   ;[drafts.value[index], drafts.value[target]] = [drafts.value[target], drafts.value[index]]
 }
+const nonemptyDrafts = computed(() => drafts.value.filter(item => item.trim()))
 function run(items: string[]) {
-  const prompts = items.map((item) => item.trim()).filter(Boolean)
-  if (!props.canRun || !prompts.length || prompts.length > 30) return
+  const prompts = items.map((item) => item.trim())
+  if (!props.canRun || !prompts.length || prompts.length > 30 || !prompts.every(validImagePrompt)) return
   emit('run', prompts)
   emit('close')
 }
@@ -121,16 +123,17 @@ function run(items: string[]) {
             <div class="flex flex-wrap gap-2"><input v-model="appendText" class="input min-w-0 flex-1" :aria-label="t('imageStudio.appendInstructions')" :placeholder="t('imageStudio.appendInstructions')" /><button class="btn btn-secondary" :disabled="!appendText.trim()" @click="drafts = drafts.map(item => item + '\n' + appendText.trim()); appendText = ''">{{ t('imageStudio.appendAll') }}</button></div>
             <div class="space-y-4">
               <div v-for="(_, index) in drafts" :key="index" class="space-y-2 border-b border-gray-200 pb-4 dark:border-dark-700">
-                <label class="text-sm font-medium">{{ t('imageStudio.seriesItem', { number: index + 1 }) }}<textarea v-model="drafts[index]" rows="4" maxlength="10000" class="input mt-2" /></label>
+                <label class="text-sm font-medium">{{ t('imageStudio.seriesItem', { number: index + 1 }) }}<textarea v-model="drafts[index]" rows="4" :aria-invalid="imagePromptTooLong(drafts[index])" class="input mt-2" /></label>
+                <p v-if="imagePromptTooLong(drafts[index])" class="text-xs text-red-600 dark:text-red-400">{{ t('imageStudio.errors.promptTooLong') }}</p>
                 <div class="flex flex-wrap justify-end gap-2">
                   <button v-tooltip class="btn btn-secondary btn-sm" :disabled="index === 0" :aria-label="t('imageStudio.moveUp')" @click="move(index, -1)"><Icon name="arrowUp" size="sm" /></button>
                   <button v-tooltip class="btn btn-secondary btn-sm" :disabled="index === drafts.length - 1" :aria-label="t('imageStudio.moveDown')" @click="move(index, 1)"><Icon name="arrowDown" size="sm" /></button>
                   <button v-tooltip class="btn btn-secondary btn-sm" :aria-label="t('imageStudio.delete')" @click="drafts.splice(index, 1)"><Icon name="trash" size="sm" /></button>
-                  <button class="btn btn-secondary btn-sm" :disabled="!canRun || !drafts[index].trim()" @click="run([drafts[index]])">{{ t('imageStudio.generateOne') }}</button>
+                  <button class="btn btn-secondary btn-sm" :disabled="!canRun || !validImagePrompt(drafts[index])" @click="run([drafts[index]])">{{ t('imageStudio.generateOne') }}</button>
                 </div>
               </div>
             </div>
-            <button class="btn btn-primary w-full" :disabled="!canRun || !drafts.some(item => item.trim()) || drafts.length > 30" @click="run(drafts)">{{ t('imageStudio.generateSeries', { count: drafts.length }) }}</button>
+            <button class="btn btn-primary w-full" :disabled="!canRun || !nonemptyDrafts.length || !nonemptyDrafts.every(validImagePrompt) || nonemptyDrafts.length > 30" @click="run(nonemptyDrafts)">{{ t('imageStudio.generateSeries', { count: nonemptyDrafts.length }) }}</button>
           </template>
         </div>
       </div>

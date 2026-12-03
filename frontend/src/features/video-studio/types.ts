@@ -1,4 +1,15 @@
+interface VideoLimits {
+    max_resolution: number;
+    max_seconds: number;
+}
+export interface VideoCapabilities {
+    standard: VideoLimits;
+    reference: VideoLimits;
+    max_references: number;
+    max_frames: number;
+}
 export interface VideoModel {
+    capabilities?: VideoCapabilities;
     id: string;
     group_id: number;
     group_name: string;

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { imagePromptTooLong } from '../prompt'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { generateWorkflow, imageStudioAPI, imageToDataURL, type WorkflowDraft, type WorkflowModel } from '../api'
@@ -21,7 +22,8 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const selected = computed(() => models.value.find(model => model.id === modelID.value))
-const canSubmit = computed(() => !loading.value && !busy.value && !!selected.value && !!prompt.value.trim() &&
+const promptTooLong = computed(() => imagePromptTooLong(prompt.value))
+const canSubmit = computed(() => !loading.value && !busy.value && !!selected.value && !!prompt.value.trim() && !promptTooLong.value &&
   (props.mode !== 'series' || (Number.isInteger(count.value) && count.value >= 1 && count.value <= 20)))
 let sequence = 0
 let request: AbortController | undefined
@@ -92,7 +94,8 @@ onBeforeUnmount(() => { cancel(); catalog?.abort() })
     </div>
     <p v-if="loading" role="status" class="text-sm text-gray-600 dark:text-dark-300">{{ t('imageStudio.aiLoadingModels') }}</p>
     <div v-else-if="!models.length" class="space-y-2 text-sm text-gray-600 dark:text-dark-300"><p>{{ t('imageStudio.aiNoModels') }}</p><button type="button" class="btn btn-secondary btn-sm" @click="load">{{ t('imageStudio.refresh') }}</button></div>
-    <label class="block text-sm font-medium">{{ t(mode === 'workflow' ? 'imageStudio.aiBrief' : 'imageStudio.aiSeriesBrief') }}<textarea v-model="prompt" rows="5" maxlength="16000" class="input mt-2" :disabled="busy" :placeholder="t('imageStudio.aiBriefPlaceholder')" /></label>
+    <label class="block text-sm font-medium">{{ t(mode === 'workflow' ? 'imageStudio.aiBrief' : 'imageStudio.aiSeriesBrief') }}<textarea v-model="prompt" rows="5" :aria-invalid="promptTooLong" class="input mt-2" :disabled="busy" :placeholder="t('imageStudio.aiBriefPlaceholder')" /></label>
+    <p v-if="promptTooLong" role="alert" class="text-xs text-red-600 dark:text-red-400">{{ t('imageStudio.errors.promptTooLong') }}</p>
     <label v-if="references.length && selected?.supports_references" class="flex items-center gap-2 text-sm"><input v-model="includeReferences" type="checkbox" class="h-4 w-4 accent-primary-600" :disabled="busy" />{{ t('imageStudio.aiUseReferences', { count: references.length }) }}</label>
     <p v-else-if="references.length && selected" class="text-sm text-gray-600 dark:text-dark-300">{{ t('imageStudio.aiTextOnly') }}</p>
     <p class="text-sm leading-6 text-gray-600 dark:text-dark-300">{{ t('imageStudio.aiBilling') }}</p>
