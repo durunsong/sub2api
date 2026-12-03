@@ -40,6 +40,11 @@ func StartOpenAIImagesJSONKeepalive(c *gin.Context, interval time.Duration) func
 	if c == nil || c.Writer == nil || interval <= 0 {
 		return func() {}
 	}
+	// The studio buffers this relay in-process. Heartbeats cannot reach the
+	// browser and would commit HTTP 200 before a late error is available.
+	if c.Request != nil && c.Request.Context().Value(imageStudioModelContextKey{}) != nil {
+		return func() {}
+	}
 	if c.GetHeader("X-Codex-Image-Turn-Id") != "" {
 		return func() {}
 	}

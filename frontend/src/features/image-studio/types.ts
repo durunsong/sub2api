@@ -83,6 +83,7 @@ export interface ImageTask {
   batch?: ImageBatch
   id: string
   ownerID?: string
+  completedAt?: number
   createdAt: number
   status: ImageTaskStatus
   snapshot: ImageSnapshot

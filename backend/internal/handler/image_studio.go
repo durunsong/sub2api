@@ -397,6 +397,25 @@ func (h *ImageStudioHandler) Generate(c *gin.Context) {
 			message = "Image generation capacity or quota is exhausted"
 		case 499:
 			message = "Image generation was cancelled"
+		case http.StatusGatewayTimeout:
+			message = "Image request timed out; it was not automatically resubmitted by the studio"
+		case http.StatusBadGateway:
+			var envelope struct {
+				Error struct {
+					Code   string `json:"code"`
+					Status int    `json:"status"`
+				} `json:"error"`
+			}
+			if capture.body.Len() <= 4096 && json.Unmarshal(capture.body.Bytes(), &envelope) == nil {
+				switch {
+				case envelope.Error.Code == service.ImageUpstreamHTTPErrorCode && envelope.Error.Status >= 300 && envelope.Error.Status <= 599:
+					message = fmt.Sprintf("Image service returned HTTP %d; no image was delivered and the request was not retried", envelope.Error.Status)
+				case envelope.Error.Code == service.ImageTransportErrorCode:
+					message = "Image request failed before receiving an HTTP response; it was not retried"
+				case envelope.Error.Code == service.ImageResultUnavailableCode:
+					message = "Image output could not be retrieved or decoded; generation may already be billed"
+				}
+			}
 		}
 		if retry := capture.header.Get("Retry-After"); retry != "" {
 			c.Header("Retry-After", retry)

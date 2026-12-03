@@ -128,6 +128,8 @@ export default {
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "fitImage": "Fit",
+    "requestedSize": "Requested size",
+    "outputSize": "Output size",
     "actualSize": "Actual size",
     "previewCanvas": "Image viewing area",
     "loadingImage": "Reading local image…",

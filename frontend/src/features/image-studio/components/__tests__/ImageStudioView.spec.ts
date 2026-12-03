@@ -44,6 +44,18 @@ function render() {
 }
 
 describe('ImageStudioView', () => {
+  it('distinguishes requested dimensions from the decoded result', async () => {
+    fixture.state.history[0].snapshot.size = '1024x1024'
+    const wrapper = render()
+    const card = wrapper.get('.result-card')
+    expect(card.text()).toContain('imageStudio.requestedSize: 1024x1024')
+    expect(card.text()).not.toContain('imageStudio.outputSize')
+    card.getComponent({ name: 'BlobImage' }).vm.$emit('load', { naturalWidth: 1920, naturalHeight: 1920 })
+    await nextTick()
+    expect(card.text()).toContain('imageStudio.outputSize: 1920×1920')
+    expect(fixture.state.history[0].snapshot.size).toBe('1024x1024')
+  })
+
   it.each(['image', 'per_request'])('shows the correct pricing unit for %s', mode => {
     fixture.state.selectedModel = { id: 'mj', model: 'Midjourney V7', sizes: ['1024x1024'], qualities: [], max_images: 1, max_references: 3, protocol: 'images', pricing: { mode, image_price_1k: 0.75, image_price_2k: 0.75, image_price_4k: 0.75 } }
     const wrapper = render()

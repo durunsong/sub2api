@@ -52,7 +52,7 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 
 ### 其他 Fork 定制
 
-- Nano Banana、Seedream、Midjourney 的九个 Images 模型走自定义 OpenAI API-key 账号。合并时保留精确模型名、工作台能力和 Midjourney 显式按次结算。
+- Nano Banana、Seedream、Midjourney 的九个 Images 模型走自定义 OpenAI API-key 账号。合并时保留精确模型名、工作台能力和 Midjourney 显式按次结算。工作台区分请求尺寸和首张图片的实际尺寸；兼容有效的带填充 Base64 图片，错误仅展示固定类别或 HTTP 状态码，不透传上游地址或正文；本地失败记录保存结束时间，旧记录无结束时间时不推算耗时。
 
 - **Muse 媒体兼容**：通过显式模型映射的 OpenAI API-key 自定义网关接入 Muse2API，支持图片生成/参考图编辑及视频创建/状态/内容与双工作台。Muse 不得进入 GPT Responses 图片工具转换；图片必须配置三档按张价格，视频必须配置显式每秒价格。保留任务归属、成功后一次结算、不自动重发付费创建、审核及 `NoContentPersistence`；上游 Muse2API 自身存储不属于本地隐私承诺。配置见 `docs/MUSE_MEDIA_SETUP.md`。
   Muse 视频可使用原任务返回的同源媒体地址或独立公网 IP 媒体地址（独立域名不开放），必须保留出站策略、公网校验、路径限制和禁止跳转，媒体下载不带账号凭据。视频内容流式传入浏览器 IndexedDB，不在应用服务器落盘或完整缓冲；中断/超限必须终止响应，不能保存为成功视频。反向代理禁用内容缓存/缓冲，流式中转仍消耗带宽。 CSP 默认策略与旧自定义策略增强必须允许 `media-src blob:`，用于本地视频元数据读取和播放；不得向脚本或默认来源放开 Blob。

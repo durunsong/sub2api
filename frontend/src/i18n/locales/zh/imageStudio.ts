@@ -128,6 +128,8 @@ export default {
     "zoomIn": "放大",
     "zoomOut": "缩小",
     "fitImage": "适应窗口",
+    "requestedSize": "请求尺寸",
+    "outputSize": "实际尺寸",
     "actualSize": "原始尺寸",
     "previewCanvas": "图片查看区域",
     "loadingImage": "正在读取本地图片…",

@@ -10,7 +10,6 @@ import type { ImageAsset, ImageCategory, ImageEdit, ImageHistory, ImagePrompt, I
 export interface StudioTask extends ImageTask {
   images?: Blob[]
   saved?: boolean
-  completedAt?: number
   categoryID?: string | null
 }
 
@@ -183,9 +182,9 @@ export function useImageStudio() {
 
   async function storeTask(task: StudioTask, source = db) {
     if (!source) return
-    const { id, ownerID, createdAt, status, snapshot: saved, references: refs, error: detail, batch } = task
+    const { id, ownerID, createdAt, completedAt, status, snapshot: saved, references: refs, error: detail, batch } = task
     try {
-      await source.saveTask({ id, ...(batch ? { batch: { ...batch } } : {}), ...(ownerID ? { ownerID } : {}), createdAt, status, snapshot: { ...saved }, references: [...refs], ...(detail ? { error: detail } : {}) })
+      await source.saveTask({ id, ...(batch ? { batch: { ...batch } } : {}), ...(ownerID ? { ownerID } : {}), createdAt, ...(completedAt !== undefined ? { completedAt } : {}), status, snapshot: { ...saved }, references: [...refs], ...(detail ? { error: detail } : {}) })
       if (dismissedTasks.has(id)) await source.deleteTask(id)
       if (source === db) changed()
     }
@@ -235,11 +234,12 @@ export function useImageStudio() {
     } catch (err) {
       if (currentEpoch !== epoch) return
       task.status = controller.signal.aborted ? 'cancelled' : 'failed'
+      task.completedAt ??= Date.now()
       task.error = controller.signal.aborted ? 'imageStudio.cancelledHint' : message(err)
       await storeTask(task, source)
     } finally {
       if (currentEpoch === epoch) {
-        task.completedAt = Date.now()
+        task.completedAt ??= Date.now()
         settleBatch(task)
         controllers.delete(task.id)
         if (task.saved) tasks.value = tasks.value.filter(item => item.id !== task.id)

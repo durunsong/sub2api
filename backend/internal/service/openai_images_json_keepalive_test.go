@@ -280,3 +280,17 @@ func waitForOpenAIImagesJSONKeepalive(t *testing.T, c *gin.Context) {
 		return k.started
 	}, time.Second, time.Millisecond)
 }
+
+func TestOpenAIImagesJSONKeepalive_BufferedStudioPreservesErrorStatus(t *testing.T) {
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil).WithContext(WithImageStudioModel(context.Background(), "Nano Banana", "Nano Banana"))
+	original := c.Writer
+	stop := StartOpenAIImagesJSONKeepalive(c, time.Millisecond)
+	defer stop()
+	// An in-process recorder cannot send heartbeats to the browser. Never install
+	// the writer that could commit a 200 before the result is available.
+	require.Same(t, original, c.Writer)
+	c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"code": ImageResultUnavailableCode}})
+	require.Equal(t, http.StatusBadGateway, rec.Code)
+}

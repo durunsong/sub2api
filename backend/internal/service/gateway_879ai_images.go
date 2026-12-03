@@ -7,11 +7,22 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
+	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
+
+// Safe relay category: never include the returned URL, prompt or provider message.
+const ImageResultUnavailableCode = "image_result_unavailable"
+const ImageUpstreamHTTPErrorCode = "image_upstream_http_error"
+const ImageTransportErrorCode = "image_transport_error"
+
+func writeImageResultUnavailable(c *gin.Context) {
+	c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"code": ImageResultUnavailableCode, "message": "Image output could not be retrieved or decoded"}})
+}
 
 // These exact gateway IDs use Images API only, never GPT Responses conversion.
 func Is879AIImageModel(model string) bool {

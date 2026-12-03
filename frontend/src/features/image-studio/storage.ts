@@ -144,7 +144,7 @@ async function validate(store: Store, value: unknown): Promise<Row> {
     assets: ['id', 'name', 'createdAt', 'image', 'categoryID', 'categoryIDs'],
     categories: ['id', 'name'], drafts: ['id', 'snapshot', 'references', 'updatedAt', 'layout'],
     prompts: ['id', 'title', 'prompt', 'createdAt', 'updatedAt', 'category', 'tags', 'seriesPrompts'],
-    tasks: ['id', 'ownerID', 'createdAt', 'status', 'snapshot', 'references', 'error', 'batch']
+    tasks: ['id', 'ownerID', 'createdAt', 'completedAt', 'status', 'snapshot', 'references', 'error', 'batch']
   }
   const row = object(value, fields[store])
   string(row.id)
@@ -176,6 +176,7 @@ async function validate(store: Store, value: unknown): Promise<Row> {
   }
   if (store === 'tasks') {
     batch(row.batch)
+    if (row.completedAt !== undefined) timestamp(row.completedAt)
     if (!['queued', 'running', 'failed', 'cancelled', 'interrupted', 'success'].includes(row.status as string)) invalid()
     if (row.error !== undefined) string(row.error, 10000, true)
     if (row.ownerID !== undefined) string(row.ownerID, 128)
@@ -203,7 +204,7 @@ export async function parseBackup(file: Blob): Promise<ImageStudioBackup> {
       if (!Array.isArray(rows) || (entries += rows.length) > 10000 || (store === 'drafts' && rows.length > 1)) invalid()
       const ids = new Set<string>()
       for (const value of rows) {
-        const row = object(value, ['id', 'name', 'title', 'prompt', 'createdAt', 'updatedAt', 'status', 'snapshot', 'images', 'image', 'references', 'favorite', 'categoryID', 'categoryIDs', 'error', 'category', 'tags', 'seriesPrompts', 'layout', 'ownerID', 'batch'])
+        const row = object(value, ['id', 'name', 'title', 'prompt', 'createdAt', 'updatedAt', 'status', 'snapshot', 'images', 'image', 'references', 'favorite', 'categoryID', 'categoryIDs', 'error', 'category', 'tags', 'seriesPrompts', 'layout', 'ownerID', 'completedAt', 'batch'])
         if (Array.isArray(row.images)) row.images = row.images.map(decodeImage)
         if (Array.isArray(row.references)) row.references = row.references.map(decodeImage)
         if (row.image !== undefined) row.image = decodeImage(row.image)

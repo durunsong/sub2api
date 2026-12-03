@@ -280,7 +280,9 @@ func TestOpenAIImages879PrivateStudioURLBackfill(t *testing.T) {
 			_, err = svc.ForwardImages(ctx, c, b64BackfillAccount(false), body, parsed, "")
 			if strings.Contains(url, "127.0.0.1") {
 				require.Error(t, err)
-				require.False(t, c.Writer.Written())
+				require.Equal(t, http.StatusBadGateway, rec.Code)
+				require.Equal(t, "image_result_unavailable", gjson.GetBytes(rec.Body.Bytes(), "error.code").String())
+				require.NotContains(t, rec.Body.String(), url)
 				require.Empty(t, gjson.GetBytes(rec.Body.Bytes(), "data.0.b64_json").String())
 				require.Equal(t, http.MethodPost, upstream.lastReq.Method)
 				return
@@ -361,5 +363,53 @@ func Test879ImageAccountEligibility(t *testing.T) {
 				require.Equal(t, good.ID, selection.Account.ID)
 			})
 		}
+	}
+}
+
+func TestOpenAIImages879PrivateDelivery(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
+	for _, tc := range []struct {
+		name      string
+		upstream  int
+		body      string
+		transport error
+		want      int
+		code      string
+	}{
+		{"inline data URL", 200, `{"data":[{"url":"data:image/png;base64,` + png + `"}]}`, nil, 200, ""},
+		{"empty output", 200, `{"data":[]}`, nil, 502, "image_result_unavailable"},
+		{"partial output", 200, `{"data":[{}, {"b64_json":"` + png + `"}]}`, nil, 502, "image_result_unavailable"},
+		{"upstream error", 503, `private body`, nil, 502, "image_upstream_http_error"},
+		{"upstream timeout response", 504, `private body`, nil, 502, "image_upstream_http_error"},
+		{"interrupted before headers", 0, "", io.ErrUnexpectedEOF, 502, "image_transport_error"},
+		{"waiting for headers", 0, "", fmt.Errorf("fixture: %w", context.DeadlineExceeded), 504, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := ctxkey.WithNoContentPersistence(context.Background())
+			body := []byte(`{"model":"Nano Banana","prompt":"draw","response_format":"b64_json"}`)
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest("POST", "/v1/images/generations", bytes.NewReader(body)).WithContext(ctx)
+			up := &httpUpstreamRecorder{err: tc.transport, resp: b64BackfillImageResponse(tc.upstream, "application/json", []byte(tc.body))}
+			s := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: up}
+			parsed, err := s.ParseOpenAIImagesRequest(c, body)
+			require.NoError(t, err)
+			res, err := s.ForwardImages(ctx, c, b64BackfillAccount(false), body, parsed, "")
+			require.Len(t, up.requests, 1)
+			if tc.want == 200 {
+				require.NoError(t, err)
+				require.Equal(t, 1, res.ImageCount)
+				require.Equal(t, png, gjson.GetBytes(rec.Body.Bytes(), "data.0.b64_json").String())
+				return
+			}
+			require.Error(t, err)
+			require.Nil(t, res)
+			require.Equal(t, tc.want, rec.Code)
+			require.Equal(t, tc.code, gjson.GetBytes(rec.Body.Bytes(), "error.code").String())
+			if tc.code == "image_upstream_http_error" {
+				require.EqualValues(t, tc.upstream, gjson.GetBytes(rec.Body.Bytes(), "error.status").Int())
+			}
+			require.NotContains(t, rec.Body.String(), "private body")
+		})
 	}
 }

@@ -282,3 +282,19 @@ func TestImageStudioConfigPreservesUnchangedInactiveOverrides(t *testing.T) {
 		})
 	}
 }
+
+func TestImageStudioResultErrorDoesNotExposeProviderDetails(t *testing.T) {
+	for _, tc := range []struct{ code, want string }{{service.ImageResultUnavailableCode, "could not be retrieved or decoded"}, {"image_upstream_http_error", "HTTP 504"}, {"image_transport_error", "before receiving an HTTP response"}, {"other", "Image generation failed"}} {
+		h, _, _, _ := newStudioForTest(t, "", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadGateway)
+			_ = json.NewEncoder(w).Encode(gin.H{"error": gin.H{"code": tc.code, "status": 504, "message": "private provider details"}})
+		}))
+		router := gin.New()
+		router.POST("/generate", func(c *gin.Context) { c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 7}) }, h.Generate)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/generate", strings.NewReader(`{"model_id":"`+studioModelID(1, "gpt-image-2")+`","prompt":"cup"}`)))
+		require.Equal(t, http.StatusBadGateway, w.Code)
+		require.Contains(t, w.Body.String(), tc.want)
+		require.NotContains(t, w.Body.String(), "private provider details")
+	}
+}

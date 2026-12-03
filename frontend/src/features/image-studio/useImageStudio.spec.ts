@@ -432,6 +432,7 @@ describe('image studio task lifecycle', () => {
     await studio.submit()
     await flushPromises()
     expect(studio.tasks.value[0]?.status).toBe('failed')
+    expect(mocks.db.saveTask).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', completedAt: studio.tasks.value[0]!.completedAt }))
     await studio.refresh()
     expect(studio.tasks.value).toEqual([])
   })

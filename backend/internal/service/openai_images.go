@@ -12,6 +12,7 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/textproto"
 	"os"
@@ -818,6 +819,14 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 		if IsMuseImageModel(upstreamModel) || Is879AIImageModel(upstreamModel) {
 			safeErr = "Image upstream request failed; request was not retried"
 		}
+		if Is879AIImageModel(upstreamModel) && ctxkey.NoContentPersistence(ctx) {
+			var timeout net.Error
+			if errors.As(err, &timeout) && timeout.Timeout() {
+				c.JSON(http.StatusGatewayTimeout, gin.H{"error": gin.H{"type": "upstream_error", "message": "Timed out waiting for image response; request was not retried"}})
+			} else {
+				c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"code": ImageTransportErrorCode, "message": safeErr}})
+			}
+		}
 		setOpsUpstreamError(c, 0, safeErr, "")
 		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 			ProxyID:            opsUpstreamProxyID(account),
@@ -834,7 +843,11 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 	}
 	if resp.StatusCode >= 300 && (IsMuseImageModel(upstreamModel) || Is879AIImageModel(upstreamModel)) {
 		_ = resp.Body.Close()
-		c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"type": "upstream_error", "message": "Image generation failed; request was not retried"}})
+		detail := gin.H{"type": "upstream_error", "message": "Image generation failed; request was not retried"}
+		if Is879AIImageModel(upstreamModel) && ctxkey.NoContentPersistence(ctx) {
+			detail["code"], detail["status"] = ImageUpstreamHTTPErrorCode, resp.StatusCode
+		}
+		c.JSON(http.StatusBadGateway, gin.H{"error": detail})
 		return nil, fmt.Errorf("Images upstream status %d", resp.StatusCode)
 	}
 	if resp.StatusCode >= 400 {
@@ -1128,18 +1141,23 @@ func (s *OpenAIGatewayService) handleOpenAIImagesNonStreamingResponse(
 	count := extractOpenAIImageCountFromJSONBytes(body)
 	if Is879AIImageModel(upstreamModel) {
 		if count == 0 {
+			if ctxkey.NoContentPersistence(ctx) {
+				writeImageResultUnavailable(c)
+			}
 			return OpenAIUsage{}, 0, nil, fmt.Errorf("image upstream returned no image outputs")
 		}
 		if ctxkey.NoContentPersistence(ctx) {
 			// The private workbench can display only inline PNG, JPEG and WebP.
 			items := gjson.GetBytes(body, "data").Array()
 			if len(items) != count {
+				writeImageResultUnavailable(c)
 				return OpenAIUsage{}, 0, nil, fmt.Errorf("image upstream returned an incomplete result")
 			}
 			for _, item := range items {
 				data, err := base64.StdEncoding.Strict().DecodeString(item.Get("b64_json").String())
 				typ := http.DetectContentType(data)
 				if err != nil || (typ != "image/png" && typ != "image/jpeg" && typ != "image/webp") {
+					writeImageResultUnavailable(c)
 					return OpenAIUsage{}, 0, nil, fmt.Errorf("image upstream returned no usable inline image")
 				}
 			}
@@ -1726,7 +1744,9 @@ func normalizeOpenAIImageBase64(raw string) string {
 		}
 	}
 	raw = strings.TrimSpace(raw)
-	raw = strings.TrimRight(raw, "=") + strings.Repeat("=", (4-len(raw)%4)%4)
+	if !strings.Contains(raw, "=") {
+		raw += strings.Repeat("=", (4-len(raw)%4)%4)
+	}
 	if raw == "" {
 		return ""
 	}
