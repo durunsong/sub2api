@@ -627,13 +627,136 @@ describe('PaymentView help text', () => {
 })
 
 describe('PaymentView subscription plan grid', () => {
+  function mockLayoutFrames() {
+    const pending = new Map<number, FrameRequestCallback>()
+    let id = 0
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      pending.set(++id, callback)
+      return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (frame: number) => pending.delete(frame))
+    return {
+      pending,
+      flush() {
+        const callbacks = [...pending.values()]
+        pending.clear()
+        callbacks.forEach(callback => callback(0))
+      },
+    }
+  }
+
+  it('fills the shortest column without changing plan order and reflows when sizes change', async () => {
+    let resize: () => void = () => {}
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback }
+      observe() {}
+      disconnect = disconnect
+    })
+    const frames = mockLayoutFrames()
+    const flushFrame = frames.flush
+    const wrapper = await mountSubscriptionPlanList(6)
+    try {
+      const cards = wrapper.findAllComponents(SubscriptionPlanCard)
+      const grid = cards[0].element.closest('.grid') as HTMLElement
+      const items = Array.from(grid.children) as HTMLElement[]
+      let columns = '300px 300px 300px'
+      const heights = [400, 500, 100, 100, 250, 120]
+      const nativeStyle = window.getComputedStyle
+      vi.spyOn(window, 'getComputedStyle').mockImplementation(element => element === grid
+        ? { gridTemplateColumns: columns, columnGap: '16px', rowGap: '16px' } as CSSStyleDeclaration
+        : nativeStyle(element))
+      Object.defineProperty(grid, 'clientWidth', { configurable: true, value: 932 })
+      items.forEach((item, index) => Object.defineProperty(item, 'offsetHeight', { configurable: true, get: () => heights[index] }))
+
+      resize()
+      flushFrame()
+      expect(items.map(item => item.style.top)).toEqual(['0px', '0px', '0px', '116px', '232px', '416px'])
+      expect(items.map(item => item.style.left)).toEqual(['0px', '316px', '632px', '632px', '632px', '0px'])
+      expect(grid.style.height).toBe('536px')
+      expect(wrapper.findAllComponents(SubscriptionPlanCard).map(card => card.props('plan').id)).toEqual([1, 2, 3, 4, 5, 6])
+
+      columns = '458px 458px'
+      resize()
+      flushFrame()
+      expect(items.map(item => item.style.top)).toEqual(['0px', '0px', '416px', '516px', '532px', '632px'])
+      expect(grid.style.height).toBe('782px')
+
+      columns = '932px'
+      heights[0] = 420
+      resize()
+      flushFrame()
+      expect(items.map(item => item.style.top)).toEqual(['0px', '436px', '952px', '1068px', '1184px', '1450px'])
+      expect(grid.style.height).toBe('1570px')
+
+      Object.defineProperty(grid, 'clientWidth', { configurable: true, value: 0 })
+      heights[0] = 440
+      resize()
+      flushFrame()
+      expect(grid.style.height).toBe('1570px')
+      Object.defineProperty(grid, 'clientWidth', { configurable: true, value: 932 })
+      resize()
+      flushFrame()
+      expect(grid.style.height).toBe('1590px')
+
+      resize()
+      wrapper.unmount()
+      expect(frames.pending.size).toBe(0)
+      expect(disconnect).toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('moves the surviving filtered card to the top and restores the original catalog', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    const flushFrame = mockLayoutFrames().flush
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(932)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100)
+    const nativeStyle = window.getComputedStyle
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(element => element.classList.contains('grid')
+      ? { gridTemplateColumns: element.children.length > 2 ? '300px 300px 300px' : '458px 458px', columnGap: '16px', rowGap: '16px' } as CSSStyleDeclaration
+      : nativeStyle(element))
+    const base = checkoutInfoWithPlansFixture().data.plans[0]
+    const wrapper = await mountSubscriptionList([
+      { ...base, id: 1, name: 'First' },
+      { ...base, id: 2, name: 'Second' },
+      { ...base, id: 3, name: 'Gemini', group_platform: 'gemini' },
+    ])
+    try {
+      flushFrame()
+      expect((wrapper.findAll('.plan-card')[2].element.parentElement as HTMLElement).style.left).toBe('632px')
+      await wrapper.findAll('button').find(button => button.text() === 'Gemini Ultra')!.trigger('click')
+      await flushPromises()
+      flushFrame()
+      expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['Gemini'])
+      const surviving = wrapper.get('.plan-card').element.parentElement as HTMLElement
+      expect(surviving.style.top).toBe('0px')
+      expect(surviving.style.left).toBe('0px')
+      expect(surviving.style.width).toBe('458px')
+      expect((surviving.parentElement as HTMLElement).style.height).toBe('100px')
+
+      await wrapper.findAll('button').find(button => button.text() === 'common.all')!.trigger('click')
+      await flushPromises()
+      flushFrame()
+      expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['First', 'Second', 'Gemini'])
+      expect((wrapper.findAll('.plan-card')[2].element.parentElement as HTMLElement).style.left).toBe('632px')
+    } finally {
+      wrapper.unmount()
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it.each([3, 4, 6])('keeps %i plans on the existing mobile/tablet/desktop grid', async (planCount) => {
     const wrapper = await mountSubscriptionPlanList(planCount)
     const cards = wrapper.findAllComponents(SubscriptionPlanCard)
 
     expect(cards).toHaveLength(planCount)
     // Fork 购买页网格：<=2 列用 lg:grid-cols-2；更多套餐用 md/xl 断点
-    expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining([
+    expect([...(cards[0].element.closest('.grid')?.classList ?? [])]).toEqual(expect.arrayContaining([
       'grid',
       'grid-cols-1',
       'md:grid-cols-2',
