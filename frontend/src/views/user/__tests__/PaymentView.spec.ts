@@ -393,6 +393,59 @@ describe('PaymentView subscription filters', () => {
     wrapper.unmount()
   })
 
+  it.each([
+    ['openai', 'OpenAI', 'openai'],
+    ['kiro', 'Claude', 'claude'],
+    ['anthropic', 'Claude', 'claude'],
+    ['gemini', 'Gemini', 'gemini'],
+    ['zhipu', 'Zhipu', 'zhipu'],
+    ['openai', 'GLM Plan', 'zhipu-glm'],
+  ])('keeps permanent %s / %s packs out of platform filters', async (platform, groupName, filter) => {
+    const base = checkoutInfoWithPlansFixture().data.plans[0]
+    const regular = { ...base, id: 1, name: 'Regular plan', group_platform: platform, group_name: groupName }
+    const quota = { enabled: true, total_tokens: 410_000_000, base_model: 'base', model_multipliers: { base: 1 } }
+    const disabled = { ...regular, id: 2, name: 'Disabled token quota', token_quota: { ...quota, enabled: false } }
+    const permanent = { ...regular, id: 3, name: 'Permanent pack', token_quota: quota }
+    const router = catalogRouter()
+    const wrapper = await mountSubscriptionList([regular, disabled, permanent], { tab: 'subscription', filter }, router)
+    try {
+      expect(router.currentRoute.value.query.filter).toBe(filter)
+      expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['Regular plan', 'Disabled token quota'])
+      await wrapper.findAll('button').find(button => button.text() === 'tokenQuota.permanent')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['Permanent pack'])
+      await wrapper.findAll('button').find(button => button.text() === 'common.all')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['Regular plan', 'Disabled token quota', 'Permanent pack'])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('does not offer empty platform tabs when only permanent packs are sold', async () => {
+    const base = checkoutInfoWithPlansFixture().data.plans[0]
+    const tokenQuota = { enabled: true, total_tokens: 100, base_model: 'base', model_multipliers: { base: 1 } }
+    const plans = ['openai', 'kiro', 'anthropic', 'gemini', 'zhipu'].map((platform, index) => ({
+      ...base, id: index + 1, name: `Pack ${index}`, group_platform: platform, token_quota: tokenQuota,
+    }))
+    plans.push({ ...plans[0], id: 6, name: 'GLM pack' })
+    const router = catalogRouter()
+    const wrapper = await mountSubscriptionList(plans, { tab: 'subscription', filter: 'openai' }, router)
+    try {
+      const labels = wrapper.findAll('button').map(button => button.text())
+      expect(labels).toContain('tokenQuota.permanent')
+      expect(labels).not.toContain('OpenAI(GPT Pro 50x)')
+      expect(labels).not.toContain('Claude Max')
+      expect(labels).not.toContain('Gemini Ultra')
+      expect(labels).not.toContain('Zhipu GLM')
+      expect(labels).not.toContain('智普-GLM Plan MAX')
+      expect(router.currentRoute.value.query.filter).toBe('all')
+      expect(wrapper.findAll('.plan-card')).toHaveLength(6)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('shows custom labels and switches between platform and duration filters', async () => {
     const basePlan = checkoutInfoWithPlansFixture().data.plans[0]
     const plans: SubscriptionPlan[] = [
@@ -627,127 +680,12 @@ describe('PaymentView help text', () => {
 })
 
 describe('PaymentView subscription plan grid', () => {
-  function mockLayoutFrames() {
-    const pending = new Map<number, FrameRequestCallback>()
-    let id = 0
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      pending.set(++id, callback)
-      return id
-    })
-    vi.stubGlobal('cancelAnimationFrame', (frame: number) => pending.delete(frame))
-    return {
-      pending,
-      flush() {
-        const callbacks = [...pending.values()]
-        pending.clear()
-        callbacks.forEach(callback => callback(0))
-      },
-    }
-  }
-
-  it('fills the shortest column without changing plan order and reflows when sizes change', async () => {
-    let resize: () => void = () => {}
-    const disconnect = vi.fn()
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resize = callback }
-      observe() {}
-      disconnect = disconnect
-    })
-    const frames = mockLayoutFrames()
-    const flushFrame = frames.flush
-    const wrapper = await mountSubscriptionPlanList(6)
-    try {
-      const cards = wrapper.findAllComponents(SubscriptionPlanCard)
-      const grid = cards[0].element.closest('.grid') as HTMLElement
-      const items = Array.from(grid.children) as HTMLElement[]
-      let columns = '300px 300px 300px'
-      const heights = [400, 500, 100, 100, 250, 120]
-      const nativeStyle = window.getComputedStyle
-      vi.spyOn(window, 'getComputedStyle').mockImplementation(element => element === grid
-        ? { gridTemplateColumns: columns, columnGap: '16px', rowGap: '16px' } as CSSStyleDeclaration
-        : nativeStyle(element))
-      Object.defineProperty(grid, 'clientWidth', { configurable: true, value: 932 })
-      items.forEach((item, index) => Object.defineProperty(item, 'offsetHeight', { configurable: true, get: () => heights[index] }))
-
-      resize()
-      flushFrame()
-      expect(items.map(item => item.style.top)).toEqual(['0px', '0px', '0px', '116px', '232px', '416px'])
-      expect(items.map(item => item.style.left)).toEqual(['0px', '316px', '632px', '632px', '632px', '0px'])
-      expect(grid.style.height).toBe('536px')
-      expect(wrapper.findAllComponents(SubscriptionPlanCard).map(card => card.props('plan').id)).toEqual([1, 2, 3, 4, 5, 6])
-
-      columns = '458px 458px'
-      resize()
-      flushFrame()
-      expect(items.map(item => item.style.top)).toEqual(['0px', '0px', '416px', '516px', '532px', '632px'])
-      expect(grid.style.height).toBe('782px')
-
-      columns = '932px'
-      heights[0] = 420
-      resize()
-      flushFrame()
-      expect(items.map(item => item.style.top)).toEqual(['0px', '436px', '952px', '1068px', '1184px', '1450px'])
-      expect(grid.style.height).toBe('1570px')
-
-      Object.defineProperty(grid, 'clientWidth', { configurable: true, value: 0 })
-      heights[0] = 440
-      resize()
-      flushFrame()
-      expect(grid.style.height).toBe('1570px')
-      Object.defineProperty(grid, 'clientWidth', { configurable: true, value: 932 })
-      resize()
-      flushFrame()
-      expect(grid.style.height).toBe('1590px')
-
-      resize()
-      wrapper.unmount()
-      expect(frames.pending.size).toBe(0)
-      expect(disconnect).toHaveBeenCalled()
-    } finally {
-      wrapper.unmount()
-      vi.restoreAllMocks()
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('moves the surviving filtered card to the top and restores the original catalog', async () => {
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-    const flushFrame = mockLayoutFrames().flush
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(932)
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100)
-    const nativeStyle = window.getComputedStyle
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(element => element.classList.contains('grid')
-      ? { gridTemplateColumns: element.children.length > 2 ? '300px 300px 300px' : '458px 458px', columnGap: '16px', rowGap: '16px' } as CSSStyleDeclaration
-      : nativeStyle(element))
-    const base = checkoutInfoWithPlansFixture().data.plans[0]
-    const wrapper = await mountSubscriptionList([
-      { ...base, id: 1, name: 'First' },
-      { ...base, id: 2, name: 'Second' },
-      { ...base, id: 3, name: 'Gemini', group_platform: 'gemini' },
-    ])
-    try {
-      flushFrame()
-      expect((wrapper.findAll('.plan-card')[2].element.parentElement as HTMLElement).style.left).toBe('632px')
-      await wrapper.findAll('button').find(button => button.text() === 'Gemini Ultra')!.trigger('click')
-      await flushPromises()
-      flushFrame()
-      expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['Gemini'])
-      const surviving = wrapper.get('.plan-card').element.parentElement as HTMLElement
-      expect(surviving.style.top).toBe('0px')
-      expect(surviving.style.left).toBe('0px')
-      expect(surviving.style.width).toBe('458px')
-      expect((surviving.parentElement as HTMLElement).style.height).toBe('100px')
-
-      await wrapper.findAll('button').find(button => button.text() === 'common.all')!.trigger('click')
-      await flushPromises()
-      flushFrame()
-      expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['First', 'Second', 'Gemini'])
-      expect((wrapper.findAll('.plan-card')[2].element.parentElement as HTMLElement).style.left).toBe('632px')
-    } finally {
-      wrapper.unmount()
-      vi.restoreAllMocks()
-      vi.unstubAllGlobals()
-    }
+  it('enables summary cards in the purchase catalog and preserves plan order', async () => {
+    const wrapper = await mountSubscriptionPlanList(3)
+    const cards = wrapper.findAllComponents(SubscriptionPlanCard)
+    expect(cards.map(card => card.props('summary'))).toEqual([true, true, true])
+    expect(cards.map(card => card.props('plan').id)).toEqual([1, 2, 3])
+    wrapper.unmount()
   })
 
   it.each([3, 4, 6])('keeps %i plans on the existing mobile/tablet/desktop grid', async (planCount) => {

@@ -358,7 +358,7 @@ backend/internal/service/
 | 订阅支付商品标题   | `payment_order.go` 的 `buildPaymentSubject`：优先使用去首尾空白的 `product_name`，为空时回退去首尾空白的套餐名称，再应用全局前后缀；移除默认硬编码的 `Sub2API Subscription`，保留管理员显式填写的商品名。XorPay、支付宝、微信、易支付和 Stripe 共用此逻辑；余额充值标题、金额和履约不变，无迁移，已提交给支付平台的旧订单标题不回写。回归见 `payment_order_result_test.go`。 |
 | 充值订阅页优化     | 提交 `9a8786ff` 等近期支付流程调整                                                    |
 | 套餐展示标签       | `subscriptionPlanLabels.ts` 统一购买页筛选 tab、套餐卡片及购买确认徽章：普通 OpenAI 显示 `OpenAI(GPT Pro 50x)`，Gemini 显示 `Gemini Ultra`；保留 GLM 特例、内部平台值和套餐配置 |
-| 套餐卡片布局       | `SubscriptionPlanCard.vue` 保留平台/有效期独立首行、标题完整换行和窄屏价格换行。`PaymentView.vue` 的购买列表采用方案 B 瀑布流，由 `useSubscriptionPlanMasonry.ts` 测量自然高度并按原序填入最短列（同高左优先），沿用原有列宽与 md/lg/xl 断点、gap-4 间距。观察容器及卡片包装层尺寸，在筛选、内容变化和隐藏恢复后重排；DOM/键盘顺序不变，卸载取消待执行帧并断开观察器。不支持 ResizeObserver 时回退自然高度网格。续费弹窗、购买确认、配色、计价及选购行为保持不变。 |
+| 套餐卡片布局       | `SubscriptionPlanCard.vue` 保留平台/有效期独立首行、标题完整换行和窄屏价格换行。购买列表采用方案 C 摘要展开：`PaymentView.vue` 沿用 md/lg/xl 响应式网格及 gap-4，以 items-start 保持各卡片自然高度；通过 summary 属性显式启用 `TokenQuotaSummary` 的 purchase 变体，展示总额度与重复购买规则，模型换算、基准与共享额度说明由原生 details/summary 默认收起，各卡片独立展开，下一行正常顺延。移除方案 B 的瀑布流定位与观察器。续费弹窗、购买确认、管理端和订阅额度展示保持原默认行为；配色、计价、筛选及选购流程不变。 |
 
 ---
 
@@ -1106,6 +1106,8 @@ Video error propagation (2026-11-29): Muse create/status/content and workbench D
 订阅列表按角色展示永久 Token 额度：管理端用量列显示已用比例及已用量 / 总量，用户端订阅卡显示剩余基准 Token 和剩余比例，可展开模型换算。
 
 购买页支持分享分类。`/purchase?tab=recharge` 打开充值，`/purchase?tab=subscription&filter=all` 打开全部订阅。`filter` 使用平台标识（如 `claude`、`openai`、`zhipu-glm`）或期限标识（`permanent`、`day`、`week`、`oneMonth`、`threeMonths`）。切换分类会记录浏览历史，永久套餐全部下架时保留该分类并显示暂无可购套餐，其他不可用的筛选回到全部。“增加 Token 额度”和旧的 Token 套餐分组链接打开 `filter=permanent`，用户选好套餐后进入支付确认。
+
+永久套餐按 `token_quota.enabled` 分类，只在“全部”和“永久有效 · Token 套餐”中展示；平台分类（含 Claude 合并分类及 OpenAI 协议 GLM 特例）排除永久套餐。平台 Tab 也只按非永久套餐生成，避免出现空的平台分类；该平台仅售永久套餐时，旧平台链接按既有规则归一到“全部”。`enabled: false` 和未配置 Token 额度的套餐仍按原平台与期限分类；卡片的平台徽章及下单流程保持不变。
 
 Token 配置支持从候选列表选择或直接输入准确模型 ID，解决新分组尚未关联账号时无法配置 GLM 等自定义模型的问题；候选缺失不代表上游不支持，保存后仍须关联账号及必要映射。共享 Select 在捕获阶段判断外部点击，避免弹窗拦截冒泡造成下拉不关闭或多个列表叠加；搜索、选中与 Escape 保留原行为。
 

@@ -284,10 +284,8 @@
                 <Icon name="gift" size="xl" class="mx-auto mb-3 text-gray-300 dark:text-dark-600" />
                 <p class="text-gray-500 dark:text-gray-400">{{ t(catalogFilter === 'permanent' ? 'tokenQuota.noPacksOnSale' : 'payment.noPlans') }}</p>
               </div>
-              <div v-else ref="planGrid" class="relative items-start" :class="planGridClass">
-                <div v-for="plan in filteredSubscriptionPlans" :key="plan.id" class="min-w-0">
-                  <SubscriptionPlanCard :plan="plan" :active-subscriptions="activeSubscriptions" @select="selectPlan" />
-                </div>
+              <div v-else class="items-start" :class="planGridClass">
+                <SubscriptionPlanCard v-for="plan in filteredSubscriptionPlans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" summary @select="selectPlan" />
               </div>
               <!-- Active subscriptions (compact, below plan list) -->
               <div v-if="activeSubscriptions.length > 0">
@@ -397,7 +395,6 @@ import {
   userFacingPlatformText,
 } from '@/utils/platformColors'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
-import { useSubscriptionPlanMasonry } from '@/composables/useSubscriptionPlanMasonry'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { DEFAULT_PAYMENT_CURRENCY, currencySymbol, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
@@ -671,7 +668,6 @@ const subscriptionUsdToCnyRate = computed(() => {
 const rechargeBonusTiers = computed(() => normalizeRechargeBonusTiers(checkout.value.recharge_bonus_tiers))
 const rechargeBonusMode = computed(() => normalizeRechargeBonusMode(checkout.value.recharge_bonus_mode))
 
-const planGrid = ref<HTMLElement | null>(null)
 // Preserve the catalog's existing column widths and responsive breakpoints.
 const planGridClass = computed(() => {
   const n = filteredSubscriptionPlans.value.length
@@ -703,13 +699,14 @@ function subscriptionPlanDurationKey(plan: SubscriptionPlan): SubscriptionPlanDu
 }
 
 const subscriptionPlanPlatforms = computed(() => {
+  const plans = checkout.value.plans.filter(plan => !plan.token_quota?.enabled)
   const platforms = new Set<string>()
-  if (checkout.value.plans.some(isZhipuGlmPlan)) platforms.add(ZHIPU_PLAN_FILTER)
-  if (checkout.value.plans.some(plan => plan.group_platform === 'kiro' || plan.group_platform === 'anthropic')) {
+  if (plans.some(isZhipuGlmPlan)) platforms.add(ZHIPU_PLAN_FILTER)
+  if (plans.some(plan => plan.group_platform === 'kiro' || plan.group_platform === 'anthropic')) {
     platforms.add(CLAUDE_PLAN_FILTER)
   }
 
-  checkout.value.plans.forEach((plan) => {
+  plans.forEach((plan) => {
     if (!plan.group_platform) return
     if (plan.group_platform === 'openai' && isZhipuGlmPlan(plan)) return
     if (plan.group_platform === 'kiro' || plan.group_platform === 'anthropic') return
@@ -739,6 +736,7 @@ function subscriptionPlanPlatformLabel(platform: string): string {
 }
 
 function matchesSubscriptionPlanPlatform(plan: SubscriptionPlan, platform: string): boolean {
+  if (plan.token_quota?.enabled) return false
   if (platform === ZHIPU_PLAN_FILTER) return isZhipuGlmPlan(plan)
   if (platform === CLAUDE_PLAN_FILTER) return plan.group_platform === 'kiro' || plan.group_platform === 'anthropic'
   if (platform === 'openai') return plan.group_platform === 'openai' && !isZhipuGlmPlan(plan)
@@ -759,7 +757,6 @@ const filteredSubscriptionPlans = computed(() => {
   if (subscriptionPlanPlatforms.value.includes(filter)) return checkout.value.plans.filter(plan => matchesSubscriptionPlanPlatform(plan, filter))
   return checkout.value.plans.filter(plan => subscriptionPlanDurationKey(plan) === filter)
 })
-useSubscriptionPlanMasonry(planGrid, filteredSubscriptionPlans)
 
 function navigateCatalog(tab: 'recharge' | 'subscription', filter = 'all', replace = false) {
   const query: typeof route.query = { ...route.query, tab }

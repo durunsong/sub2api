@@ -38,9 +38,10 @@ const i18n = createI18n({
   messages: { zh: labels },
 });
 
-const mountPlanCard = (groupPlatform: string, overrides: Partial<SubscriptionPlan> = {}) =>
+const mountPlanCard = (groupPlatform: string, overrides: Partial<SubscriptionPlan> = {}, summary = false) =>
   mount(SubscriptionPlanCard, {
     props: {
+      summary,
       plan: {
         id: 1,
         group_id: 10,
@@ -61,6 +62,40 @@ const mountPlanCard = (groupPlatform: string, overrides: Partial<SubscriptionPla
   });
 
 describe("SubscriptionPlanCard", () => {
+  it('keeps quota and repurchase rules visible while initially collapsing model equivalents in summary cards', async () => {
+    const token_quota = { enabled: true, total_tokens: 410_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } }
+    const wrapper = mountPlanCard('zhipu', { token_quota }, true)
+    try {
+      const details = wrapper.get('details')
+      expect((details.element as HTMLDetailsElement).open).toBe(false)
+      expect(details.get('summary').text()).toContain('tokenQuota.modelDetails')
+      expect(details.text()).toContain('1,640,000,000')
+      expect(details.text()).toContain('tokenQuota.equivalentsHint')
+      expect(details.text()).not.toContain('tokenQuota.repurchaseHint')
+      const amount = wrapper.findAll('dd').find(node => node.text() === '410,000,000')!
+      expect(amount.element.closest('details')).toBeNull()
+      expect(wrapper.text()).toContain('tokenQuota.repurchaseHint')
+      await wrapper.get('button').trigger('click')
+      expect(wrapper.emitted('select')?.[0]).toEqual([wrapper.props('plan')])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps full token details by default for renewal and confirmation callers', () => {
+    const wrapper = mountPlanCard('zhipu', { token_quota: { enabled: true, total_tokens: 100, base_model: 'base', model_multipliers: { base: 1 } } })
+    expect(wrapper.find('details').exists()).toBe(false)
+    expect(wrapper.text()).toContain('tokenQuota.equivalentsHint')
+    wrapper.unmount()
+  })
+
+  it('keeps fixed-duration quotas visible without an empty disclosure', () => {
+    const wrapper = mountPlanCard('zhipu', { monthly_limit_usd: 300 }, true)
+    expect(wrapper.find('details').exists()).toBe(false)
+    expect(wrapper.text()).toContain('$300')
+    wrapper.unmount()
+  })
+
   it('shows token packs as permanent quota with additive repurchases', () => {
     const wrapper = mountPlanCard('gemini', { token_quota: { enabled: true, total_tokens: 100_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } } })
     expect(wrapper.text()).toContain('tokenQuota.permanent')

@@ -45,7 +45,7 @@
       </div>
 
       <!-- Group quota info (compact) -->
-      <TokenQuotaSummary v-if="plan.token_quota?.enabled" :config="plan.token_quota" class="mb-5" />
+      <TokenQuotaSummary v-if="plan.token_quota?.enabled" :config="plan.token_quota" :variant="summary ? 'purchase' : undefined" class="mb-5" />
       <div v-else class="mb-5 grid grid-cols-2 gap-x-8 gap-y-4 text-sm">
         <div v-if="plan.daily_limit_usd != null">
           <span class="text-gray-400 dark:text-dark-500">{{ t('payment.planCard.dailyLimit') }}</span>
@@ -121,7 +121,7 @@ import {
   userFacingPlatformText,
 } from '@/utils/platformColors'
 
-const props = defineProps<{ plan: SubscriptionPlan; activeSubscriptions?: UserSubscription[] }>()
+const props = defineProps<{ plan: SubscriptionPlan; activeSubscriptions?: UserSubscription[]; summary?: boolean }>()
 const emit = defineEmits<{ select: [plan: SubscriptionPlan] }>()
 const { t } = useI18n()
 
