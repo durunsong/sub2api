@@ -217,6 +217,30 @@ describe('GroupsView duplicate action', () => {
     vi.restoreAllMocks()
   })
 
+  it('opens batch sorting and refreshes the page only after the order is saved', async () => {
+    vi.mocked(adminAPI.groups.getAll).mockResolvedValue([
+      { ...sourceGroup, id: 42, sort_order: 0 },
+      { ...sourceGroup, id: 43, sort_order: 10 },
+      { ...sourceGroup, id: 44, sort_order: 20 }
+    ])
+    vi.mocked(adminAPI.groups.updateSortOrder).mockResolvedValue({ message: 'ok' })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === 'admin.groups.sortOrder')!.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-select-group="42"]').setValue(true)
+    await wrapper.get('[data-testid="group-sort-end"]').trigger('click')
+    expect(listGroups).toHaveBeenCalledTimes(1)
+    await wrapper.get('[data-testid="group-sort-save"]').trigger('click')
+    await flushPromises()
+    expect(adminAPI.groups.updateSortOrder).toHaveBeenCalledWith([
+      { id: 43, sort_order: 0 }, { id: 44, sort_order: 10 }, { id: 42, sort_order: 20 }
+    ])
+    expect(listGroups).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="group-sort-save"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('duplicates the selected group, reports success, and refreshes the list', async () => {
     const wrapper = mountView()
     await flushPromises()

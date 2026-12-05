@@ -52,6 +52,8 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 
 ### 其他 Fork 定制
 
+- **分组批量排序**：`/admin/groups` 使用双栏多选与整批拖放，支持跨搜索保留选择、目标定位、首尾/行前后放置、边缘自动滚动和撤销。继续只排序现有活动分组，保存复用原排序接口与每项递增 10 的序号；取消不写入、失败保留草稿、保存中锁定操作。
+
 - Nano Banana、Seedream、Midjourney 的九个 Images 模型走自定义 OpenAI API-key 账号。合并时保留精确模型名、工作台能力和 Midjourney 显式按次结算。工作台区分请求尺寸和首张图片的实际尺寸；兼容有效的带填充 Base64 图片，错误仅展示固定类别或 HTTP 状态码，不透传上游地址或正文；本地失败记录保存结束时间，旧记录无结束时间时不推算耗时。
 
 - **Muse 媒体兼容**：通过显式模型映射的 OpenAI API-key 自定义网关接入 Muse2API，支持图片生成/参考图编辑及视频创建/状态/内容与双工作台。Muse 不得进入 GPT Responses 图片工具转换；图片必须配置三档按张价格，视频必须配置显式每秒价格。保留任务归属、成功后一次结算、不自动重发付费创建、审核及 `NoContentPersistence`；上游 Muse2API 自身存储不属于本地隐私承诺。配置见 `docs/MUSE_MEDIA_SETUP.md`。

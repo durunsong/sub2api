@@ -10,6 +10,11 @@ const groupsViewSource = readFileSync(
   "utf8",
 );
 
+const groupSortSource = readFileSync(
+  resolve(currentDir, "../../../components/admin/group/GroupSortModal.vue"),
+  "utf8",
+);
+
 describe("groups model allowlist layout", () => {
   it("keeps the toolbar outside of the scrolling list content", () => {
     expect(groupsViewSource).toContain("overflow-hidden rounded-lg border");
@@ -19,9 +24,9 @@ describe("groups model allowlist layout", () => {
 
   it("keeps platform badge colors centralized for Kiro", () => {
     expect(groupsViewSource).toContain("platformBadgeLightClass(value)");
-    expect(groupsViewSource).toContain("platformBadgeLightClass(group.platform)");
+    expect(groupSortSource).toContain("platformBadgeLightClass(group.platform)");
     expect(groupsViewSource).not.toContain("value === 'anthropic' || value === 'kiro'");
-    expect(groupsViewSource).not.toContain("group.platform === 'anthropic' || group.platform === 'kiro'");
+    expect(groupSortSource).not.toContain("group.platform === 'anthropic' || group.platform === 'kiro'");
   });
 
   it("uses a wide dialog and keeps model pricing controls responsive", () => {

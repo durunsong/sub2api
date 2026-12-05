@@ -3867,89 +3867,11 @@
       @cancel="cancelUnsupportedLive"
     />
 
-    <!-- Sort Order Modal -->
-    <BaseDialog
+    <GroupSortModal
       :show="showSortModal"
-      :title="t('admin.groups.sortOrder')"
-      width="normal"
-      @close="closeSortModal"
-    >
-      <div class="space-y-4">
-        <p class="text-sm text-gray-500 dark:text-gray-400">
-          {{ t("admin.groups.sortOrderHint") }}
-        </p>
-        <VueDraggable
-          v-model="sortableGroups"
-          :animation="200"
-          class="space-y-2"
-        >
-          <div
-            v-for="group in sortableGroups"
-            :key="group.id"
-            class="flex cursor-grab items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 transition-shadow hover:shadow-md active:cursor-grabbing dark:border-dark-600 dark:bg-dark-700"
-          >
-            <div class="text-gray-400">
-              <Icon name="menu" size="md" />
-            </div>
-            <div class="flex-1">
-              <div class="font-medium text-gray-900 dark:text-white">
-                {{ group.name }}
-              </div>
-              <div class="text-xs text-gray-500 dark:text-gray-400">
-                <span
-                  :class="[
-                    'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
-                    platformBadgeLightClass(group.platform),
-                  ]"
-                >
-                  {{ t("admin.groups.platforms." + group.platform, platformLabel(group.platform)) }}
-                </span>
-              </div>
-            </div>
-            <div class="text-sm text-gray-400">#{{ group.id }}</div>
-          </div>
-        </VueDraggable>
-      </div>
-
-      <template #footer>
-        <div class="flex justify-end gap-3 pt-4">
-          <button
-            @click="closeSortModal"
-            type="button"
-            class="btn btn-secondary"
-          >
-            {{ t("common.cancel") }}
-          </button>
-          <button
-            @click="saveSortOrder"
-            :disabled="sortSubmitting"
-            class="btn btn-primary"
-          >
-            <svg
-              v-if="sortSubmitting"
-              class="-ml-1 mr-2 h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            {{ sortSubmitting ? t("common.saving") : t("common.save") }}
-          </button>
-        </div>
-      </template>
-    </BaseDialog>
+      @close="showSortModal = false"
+      @saved="loadGroups"
+    />
 
     <!-- Composite Routes Modal -->
     <BaseDialog
@@ -4394,7 +4316,7 @@ import {
   validateReasoningEffortMultipliers,
 } from "@/components/admin/channel/types";
 import type { ChannelModelPricing } from "@/api/admin/channels";
-import { VueDraggable } from "vue-draggable-plus";
+import GroupSortModal from "@/components/admin/group/GroupSortModal.vue";
 import { createStableObjectKeyResolver } from "@/utils/stableObjectKey";
 import { extractApiErrorMessage } from "@/utils/apiError";
 import { useKeyedDebouncedSearch } from "@/composables/useKeyedDebouncedSearch";
@@ -4939,7 +4861,6 @@ let liveCapabilityRequest: Promise<{
 }> | null = null;
 const showSortModal = ref(false);
 const submitting = ref(false);
-const sortSubmitting = ref(false);
 const editingGroup = ref<AdminGroup | null>(null);
 const deletingGroup = ref<AdminGroup | null>(null);
 const duplicatingGroupIds = reactive(new Set<number>());
@@ -4947,7 +4868,6 @@ const showRateMultipliersModal = ref(false);
 const rateMultipliersGroup = ref<AdminGroup | null>(null);
 const showRPMOverridesModal = ref(false);
 const rpmOverridesGroup = ref<AdminGroup | null>(null);
-const sortableGroups = ref<AdminGroup[]>([]);
 type ConcreteGroupPlatform = Exclude<GroupPlatform, "composite">;
 type CompositeRouteFormState = {
   public_model: string;
@@ -7086,48 +7006,8 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 };
 
-// 打开排序弹窗
-const openSortModal = async () => {
-  try {
-    // 获取所有分组（不分页）
-    const allGroups = await adminAPI.groups.getAll();
-    // 按 sort_order 排序
-    sortableGroups.value = [...allGroups].sort(
-      (a, b) => a.sort_order - b.sort_order,
-    );
-    showSortModal.value = true;
-  } catch (error) {
-    appStore.showError(t("admin.groups.failedToLoad"));
-    console.error("Error loading groups for sorting:", error);
-  }
-};
-
-// 关闭排序弹窗
-const closeSortModal = () => {
-  showSortModal.value = false;
-  sortableGroups.value = [];
-};
-
-// 保存排序
-const saveSortOrder = async () => {
-  sortSubmitting.value = true;
-  try {
-    const updates = sortableGroups.value.map((g, index) => ({
-      id: g.id,
-      sort_order: index * 10,
-    }));
-    await adminAPI.groups.updateSortOrder(updates);
-    appStore.showSuccess(t("admin.groups.sortOrderUpdated"));
-    closeSortModal();
-    loadGroups();
-  } catch (error: any) {
-    appStore.showError(
-      error.response?.data?.detail || t("admin.groups.failedToUpdateSortOrder"),
-    );
-    console.error("Error updating sort order:", error);
-  } finally {
-    sortSubmitting.value = false;
-  }
+const openSortModal = () => {
+  showSortModal.value = true;
 };
 
 onMounted(() => {
