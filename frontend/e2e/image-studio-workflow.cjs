@@ -12,7 +12,7 @@ const textModel = { id: 'text', group_id: 8, group_name: '创作文本分组', m
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
     await context.addInitScript(user => {
-      localStorage.setItem('auth_token', 'workflow-fixture-token')
+      localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: user.id }))}.fixture`)
       localStorage.setItem('auth_user', JSON.stringify(user))
       localStorage.setItem('sub2api_locale', 'zh')
       localStorage.setItem('user_guide_900006_user_v4_interactive', 'true')

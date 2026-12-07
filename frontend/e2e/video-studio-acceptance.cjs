@@ -23,7 +23,7 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
  try{
   const context=await browser.newContext({viewport:{width:1512,height:1000},locale:'zh-CN'})
   await context.addInitScript(user=>{
-   if(!localStorage.getItem('theme'))localStorage.setItem('theme','light');localStorage.setItem('auth_token','video-fixture-token');localStorage.setItem('auth_user',JSON.stringify(user));localStorage.setItem('sub2api_locale','zh')
+   if(!localStorage.getItem('theme'))localStorage.setItem('theme','light');localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: user.id }))}.fixture`);localStorage.setItem('auth_user',JSON.stringify(user));localStorage.setItem('sub2api_locale','zh')
    localStorage.setItem('admin_guide_900021_admin_v4_interactive','true')
   },user)
   let generates=0,polls=0,completed=false,failed=false,catalogMode='ready',savedConfig={enabled:true,models:[]}

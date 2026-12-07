@@ -13,7 +13,7 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: '图像创作', mo
   try {
     const context = await browser.newContext({ viewport: { width: 1512, height: 1100 }, locale: 'zh-CN' })
     await context.addInitScript(user => {
-      localStorage.setItem('auth_token','test-image-studio-token')
+      localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: user.id }))}.fixture`)
       localStorage.setItem('auth_user',JSON.stringify(user))
       localStorage.setItem('sub2api_locale','zh')
       localStorage.setItem('user_guide_900003_user_v4_interactive','true')
@@ -225,7 +225,7 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: '图像创作', mo
     const admin = { ...user, role: 'admin' }
     const adminContext = await browser.newContext({ viewport: { width: 1512, height: 1100 }, locale: 'zh-CN' })
     await adminContext.addInitScript(admin => {
-      localStorage.setItem('auth_token','test-image-studio-admin-token')
+      localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: admin.id }))}.fixture`)
       localStorage.setItem('auth_user',JSON.stringify(admin))
       localStorage.setItem('sub2api_locale','zh')
       localStorage.setItem('admin_guide_900003_admin_v4_interactive','true')
