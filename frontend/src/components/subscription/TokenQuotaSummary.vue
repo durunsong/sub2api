@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-3 text-sm" data-test="token-quota-summary">
+  <div :class="purchase ? 'space-y-2 text-[13px]' : 'space-y-3 text-sm'" data-test="token-quota-summary">
     <div v-if="showMeter" class="min-w-0 space-y-2" :class="{ 'min-w-40': compact }">
       <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span class="font-medium text-gray-900 dark:text-gray-100">{{ t(compact ? 'tokenQuota.usage' : 'tokenQuota.remaining') }}</span>
@@ -19,10 +19,10 @@
     </div>
     <template v-else>
       <p v-if="!purchase" class="font-medium text-gray-900 dark:text-gray-100">{{ t('tokenQuota.permanent') }}</p>
-      <dl class="grid grid-cols-1 gap-2" :class="purchase ? 'border-t border-gray-200 pt-4 dark:border-dark-600' : 'sm:grid-cols-3'">
+      <dl class="grid grid-cols-1 gap-2" :class="purchase ? 'border-t border-gray-200 pt-3 dark:border-dark-600' : 'sm:grid-cols-3'">
         <div>
           <dt class="text-gray-600 dark:text-gray-400">{{ t(subscription ? 'tokenQuota.total' : redemption ? 'tokenQuota.perCode' : 'tokenQuota.packSize') }}</dt>
-          <dd class="break-words font-semibold tabular-nums text-gray-900 dark:text-gray-100" :class="{ 'mt-1 text-2xl': purchase }">{{ formatQuotaTokens(total) }}</dd>
+          <dd class="break-words font-semibold tabular-nums text-gray-900 dark:text-gray-100" :class="{ 'mt-1 text-[23px]': purchase }">{{ formatQuotaTokens(total) }}</dd>
         </div>
         <template v-if="subscription">
           <div><dt class="text-gray-600 dark:text-gray-400">{{ t('tokenQuota.used') }}</dt><dd class="break-words tabular-nums">{{ formatQuotaTokens(subscription.token_quota_used) }}</dd></div>
@@ -32,8 +32,8 @@
     </template>
     <p v-if="purchase" class="text-xs text-gray-600 dark:text-gray-400">{{ t('tokenQuota.repurchaseHint') }}</p>
     <component :is="showMeter || purchase ? 'details' : 'div'" v-if="!showMeter || (!compact && modelCount)"
-      class="space-y-2" :class="{ 'border-t border-gray-200 pt-2 dark:border-dark-600': showMeter || purchase }">
-      <summary v-if="showMeter || purchase" class="cursor-pointer rounded text-xs font-medium text-gray-700 focus-visible:outline-primary-500 dark:text-gray-300" :class="{ 'py-2': purchase }">{{ t('tokenQuota.modelDetails', { count: modelCount }) }}</summary>
+      class="space-y-2" :class="{ 'border-t border-gray-200 dark:border-dark-600': showMeter || purchase, 'pt-2': showMeter }">
+      <summary v-if="showMeter || purchase" class="cursor-pointer rounded text-xs font-medium text-gray-700 focus-visible:outline-primary-500 dark:text-gray-300" :class="{ 'py-2.5': purchase }">{{ t('tokenQuota.modelDetails', { count: modelCount }) }}</summary>
       <p class="break-words text-xs text-gray-600 dark:text-gray-400">{{ t('tokenQuota.baseline', { model: config?.base_model ?? '—' }) }}</p>
       <dl v-if="config" class="space-y-1 border-t border-gray-200 pt-2 dark:border-dark-600">
         <div v-for="(multiplier, model) in config.model_multipliers" :key="model" class="flex flex-wrap justify-between gap-x-3 gap-y-1">

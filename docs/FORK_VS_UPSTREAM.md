@@ -358,7 +358,7 @@ backend/internal/service/
 | 订阅支付商品标题   | `payment_order.go` 的 `buildPaymentSubject`：优先使用去首尾空白的 `product_name`，为空时回退去首尾空白的套餐名称，再应用全局前后缀；移除默认硬编码的 `Sub2API Subscription`，保留管理员显式填写的商品名。XorPay、支付宝、微信、易支付和 Stripe 共用此逻辑；余额充值标题、金额和履约不变，无迁移，已提交给支付平台的旧订单标题不回写。回归见 `payment_order_result_test.go`。 |
 | 充值订阅页优化     | 提交 `9a8786ff` 等近期支付流程调整                                                    |
 | 套餐展示标签       | `subscriptionPlanLabels.ts` 统一购买页筛选 tab、套餐卡片及购买确认徽章：普通 OpenAI 显示 `OpenAI(GPT Pro 50x)`，Gemini 显示 `Gemini Ultra`；保留 GLM 特例、内部平台值和套餐配置 |
-| 套餐卡片布局       | `SubscriptionPlanCard.vue` 保留平台/有效期独立首行、标题完整换行和窄屏价格换行。购买列表采用方案 C 摘要展开：`PaymentView.vue` 沿用 md/lg/xl 响应式网格及 gap-4，以 items-start 保持各卡片自然高度；通过 summary 属性显式启用 `TokenQuotaSummary` 的 purchase 变体，展示总额度与重复购买规则，模型换算、基准与共享额度说明由原生 details/summary 默认收起，各卡片独立展开，下一行正常顺延。移除方案 B 的瀑布流定位与观察器。续费弹窗、购买确认、管理端和订阅额度展示保持原默认行为；配色、计价、筛选及选购流程不变。 |
+| 套餐卡片布局       | `SubscriptionPlanCard.vue` 保留平台/有效期独立首行、标题完整换行和窄屏价格换行。购买列表采用方案 B 紧凑瀑布流：`PaymentView.vue` 保留 md/lg/xl 响应式列数及 gap-4，`useSubscriptionPlanMasonry` 测量无悬浮变换的外包装并按最短列补位，保持套餐 DOM 与键盘顺序；ResizeObserver 监听容器和卡片尺寸，筛选/展开/侧栏宽度变化后重排，卸载时取消观察与动画帧。无观察器时保留普通网格回退。summary 卡片采用 18px 内边距、18px 标题和 32px 价格并收紧间距；`TokenQuotaSummary` 的 purchase 变体保留总额度、重复购买规则及原生 details/summary 模型换算展开。续费弹窗、购买确认、管理端和订阅额度展示保持原默认行为；配色、计价、筛选及选购流程不变。 |
 
 ---
 

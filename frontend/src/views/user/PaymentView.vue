@@ -284,8 +284,10 @@
                 <Icon name="gift" size="xl" class="mx-auto mb-3 text-gray-300 dark:text-dark-600" />
                 <p class="text-gray-500 dark:text-gray-400">{{ t(catalogFilter === 'permanent' ? 'tokenQuota.noPacksOnSale' : 'payment.noPlans') }}</p>
               </div>
-              <div v-else class="items-start" :class="planGridClass">
-                <SubscriptionPlanCard v-for="plan in filteredSubscriptionPlans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" summary @select="selectPlan" />
+              <div v-else ref="planGrid" data-test="subscription-plan-catalog" class="relative items-start" :class="planGridClass">
+                <div v-for="plan in filteredSubscriptionPlans" :key="plan.id" class="min-w-0">
+                  <SubscriptionPlanCard :plan="plan" :active-subscriptions="activeSubscriptions" summary @select="selectPlan" />
+                </div>
               </div>
               <!-- Active subscriptions (compact, below plan list) -->
               <div v-if="activeSubscriptions.length > 0">
@@ -395,6 +397,7 @@ import {
   userFacingPlatformText,
 } from '@/utils/platformColors'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
+import { useSubscriptionPlanMasonry } from '@/composables/useSubscriptionPlanMasonry'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { DEFAULT_PAYMENT_CURRENCY, currencySymbol, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
@@ -757,6 +760,9 @@ const filteredSubscriptionPlans = computed(() => {
   if (subscriptionPlanPlatforms.value.includes(filter)) return checkout.value.plans.filter(plan => matchesSubscriptionPlanPlatform(plan, filter))
   return checkout.value.plans.filter(plan => subscriptionPlanDurationKey(plan) === filter)
 })
+
+const planGrid = ref<HTMLElement | null>(null)
+useSubscriptionPlanMasonry(planGrid, filteredSubscriptionPlans)
 
 function navigateCatalog(tab: 'recharge' | 'subscription', filter = 'all', replace = false) {
   const query: typeof route.query = { ...route.query, tab }

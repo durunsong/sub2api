@@ -10,10 +10,10 @@
     <!-- Colored top accent bar -->
     <div :class="['h-1', accentClass]" />
 
-    <div class="flex flex-1 flex-col p-6">
+    <div class="flex flex-1 flex-col" :class="summary ? 'p-[18px]' : 'p-6'">
       <!-- Keep metadata above the title so long platform names cannot squeeze it. -->
-      <div class="mb-4">
-        <div class="mb-3 flex min-w-0 flex-wrap items-start justify-between gap-2">
+      <div :class="summary ? 'mb-3' : 'mb-4'">
+        <div class="flex min-w-0 flex-wrap items-start justify-between gap-2" :class="summary ? 'mb-2.5' : 'mb-3'">
           <span :class="['min-w-0 max-w-full break-words [overflow-wrap:anywhere] rounded-md border px-2 py-0.5 text-xs font-medium', badgeLightClass, borderClass]">
             {{ pLabel }}
           </span>
@@ -23,21 +23,22 @@
         </div>
         <h3
           :title="userFacingPlatformText(plan.name)"
-          class="min-w-0 break-words [overflow-wrap:anywhere] text-xl font-bold leading-tight text-gray-900 dark:text-white"
+          class="min-w-0 break-words [overflow-wrap:anywhere] font-bold leading-tight text-gray-900 dark:text-white"
+          :class="summary ? 'text-lg' : 'text-xl'"
         >
           {{ userFacingPlatformText(plan.name) }}
         </h3>
-        <p v-if="plan.description" class="mt-3 text-sm leading-relaxed text-gray-500 line-clamp-2 dark:text-dark-400">
+        <p v-if="plan.description" class="leading-relaxed text-gray-500 line-clamp-2 dark:text-dark-400" :class="summary ? 'mt-2.5 text-[13px]' : 'mt-3 text-sm'">
           {{ userFacingPlatformText(plan.description) }}
         </p>
       </div>
 
       <!-- Price -->
-      <div class="mb-5 flex flex-wrap items-end gap-2">
+      <div class="flex flex-wrap items-end gap-2" :class="summary ? 'mb-4' : 'mb-5'">
         <span v-if="plan.original_price" class="pb-1 text-sm text-gray-400 line-through dark:text-dark-500">{{ planCurrencySymbol }}{{ plan.original_price }}<template v-if="plan.currency"> {{ plan.currency }}</template></span>
         <div class="flex items-baseline gap-1">
           <span class="text-xl font-semibold text-gray-400 dark:text-dark-500">{{ planCurrencySymbol }}</span>
-          <span :class="['text-4xl font-extrabold leading-none tracking-tight', textClass]">{{ plan.price }}</span>
+          <span :class="['font-extrabold leading-none tracking-tight', summary ? 'text-[32px]' : 'text-4xl', textClass]">{{ plan.price }}</span>
           <span v-if="plan.currency" class="text-xs font-medium text-gray-400 dark:text-dark-500">{{ plan.currency }}</span>
         </div>
         <span class="pb-1 text-sm text-gray-500 dark:text-dark-400">/ {{ validitySuffix }}</span>
@@ -45,8 +46,8 @@
       </div>
 
       <!-- Group quota info (compact) -->
-      <TokenQuotaSummary v-if="plan.token_quota?.enabled" :config="plan.token_quota" :variant="summary ? 'purchase' : undefined" class="mb-5" />
-      <div v-else class="mb-5 grid grid-cols-2 gap-x-8 gap-y-4 text-sm">
+      <TokenQuotaSummary v-if="plan.token_quota?.enabled" :config="plan.token_quota" :variant="summary ? 'purchase' : undefined" :class="summary ? 'mb-3' : 'mb-5'" />
+      <div v-else class="grid grid-cols-2 gap-x-8" :class="summary ? 'mb-4 gap-y-3 text-[13px]' : 'mb-5 gap-y-4 text-sm'">
         <div v-if="plan.daily_limit_usd != null">
           <span class="text-gray-400 dark:text-dark-500">{{ t('payment.planCard.dailyLimit') }}</span>
           <div class="mt-1 text-lg font-bold text-gray-900 dark:text-gray-100">${{ plan.daily_limit_usd }}</div>
@@ -75,7 +76,7 @@
       </div>
 
       <!-- Features list (compact) -->
-      <div v-if="plan.features.length > 0" class="mb-4 space-y-1">
+      <div v-if="plan.features.length > 0" class="space-y-1" :class="summary ? 'mb-3' : 'mb-4'">
         <div v-for="feature in plan.features" :key="feature" class="flex items-start gap-1.5">
           <svg :class="['mt-0.5 h-3.5 w-3.5 flex-shrink-0', iconClass]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
@@ -89,7 +90,7 @@
       <!-- Subscribe Button -->
       <button
         type="button"
-        :class="['inline-flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-semibold transition-all active:scale-[0.98]', btnClass]"
+        :class="['inline-flex w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-all active:scale-[0.98]', summary ? 'min-h-11 py-2.5' : 'py-3', btnClass]"
         @click="emit('select', plan)"
       >
         <Icon name="bolt" size="sm" :stroke-width="2" />
