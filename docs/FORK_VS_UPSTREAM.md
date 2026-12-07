@@ -583,6 +583,8 @@ frontend/src/i18n/locales/en/misc.ts
 
 ### 8.8 在线 AI 生图工作台（Fork 新增，2026-11-17）
 
+- 记录批量删除（2026-12-07）：失败、取消及中断任务与成功历史共用多选/全选和一次删除确认；纯失败列表也显示批量工具栏，折叠批次参与全选。搜索、收藏和分类决定可选范围，隐藏记录清除选择；运行/排队与未保存成功结果不参与。下载和分类仅使用选中的成功历史，删除沿用用户隔离的 IndexedDB，任务批量删除结束后统一刷新和广播一次，避免逐条重读/解码全部图片；账号切换停止后续删除，无新增接口、依赖或存储迁移。
+
 - Nano Banana、Seedream、Midjourney 共九个模型复用 Images API。网关保留带空格的模型 ID，工作台按型号提供尺寸预设。分组显式设置 Midjourney 按次计费时，一次生成多张候选图仅收一次费用，用量记录保留输出张数。详见[接入设计](../openspec/changes/add-879ai-images/design.md)。工作台区分请求尺寸和首张图片的实际尺寸；兼容有效的带填充 Base64 图片，错误仅展示固定类别或 HTTP 状态码，不透传上游地址或正文；本地失败记录保存结束时间，旧记录无结束时间时不推算耗时。
 
 - 手机图片导入（2026-11-30）：新增 `features/image-studio/imageImport.ts`，按真实签名接收 JPEG/PNG/WebP/GIF/BMP/AVIF/HEIC/HEIF/TIFF/ICO，兼容空 MIME 与错误后缀。浏览器本地串行解码；HEIC/HEIF 优先原生、回退 `heic-to/csp` 1.6.7；TIFF 用 `utif2` 4.1.0，独立按需分包。符合限制的 PNG/JPEG 保留原字节，其余转 JPEG 或透明 PNG；长边≤4096、输出≤10MiB，输入≤32MiB、解码≤64Mi像素。动图取首帧、TIFF 首页、HEIC 主图；校正方向。上传/拖入/粘贴/素材统一接入，处理中禁用生成，重验并发数量与账号/草稿隔离。损坏、超限与 RAW/PSD/SVG 提示明确；无新增后端路由/数据库/服务端内容存储，沿用已有 CSP，不放宽 unsafe-eval。测试及设计见 `openspec/changes/normalize-image-studio-imports/`。

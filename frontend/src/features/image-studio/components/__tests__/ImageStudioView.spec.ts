@@ -33,7 +33,7 @@ beforeEach(() => {
     categories: [{ id: 'a', name: 'Design' }, { id: 'b', name: 'Ideas' }],
     history: [{ id: 'one', createdAt: 1, status: 'success', snapshot: { model: 'image-model', prompt: 'A sailboat', size: 'auto', quality: 'auto' }, images: [new Blob(['x'])], references: [], categoryID: 'a', categoryIDs: ['a'], favorite: false }],
     tasks: [{ id: 'one', status: 'success', saved: true }],
-    refresh: vi.fn(), submit: vi.fn(), cancel: vi.fn(), dismissTask: vi.fn(), retry: vi.fn(), loadHistory: vi.fn(), newDraft: vi.fn(), addReferences: vi.fn(), removeReference: vi.fn(), deleteHistory: vi.fn(), favorite: vi.fn(), categorize: vi.fn(), saveCategory: vi.fn(), deleteCategory: vi.fn(), saveAsset: vi.fn(), deleteAsset: vi.fn(), savePrompt: vi.fn(), deletePrompt: vi.fn(), exportBackup: vi.fn(), importBackup: vi.fn(), saveUnsaved: vi.fn()
+    refresh: vi.fn(), submit: vi.fn(), cancel: vi.fn(), dismissTasks: vi.fn(), retry: vi.fn(), loadHistory: vi.fn(), newDraft: vi.fn(), addReferences: vi.fn(), removeReference: vi.fn(), deleteHistory: vi.fn(), favorite: vi.fn(), categorize: vi.fn(), saveCategory: vi.fn(), deleteCategory: vi.fn(), saveAsset: vi.fn(), deleteAsset: vi.fn(), savePrompt: vi.fn(), deletePrompt: vi.fn(), exportBackup: vi.fn(), importBackup: vi.fn(), saveUnsaved: vi.fn()
   }
 })
 
@@ -352,10 +352,10 @@ describe('ImageStudioView', () => {
     fixture.state.tasks = [{ id: 'failed', status: 'failed', createdAt: Date.now(), snapshot: { prompt: 'Failed image', model: 'image-model', size: 'auto', quality: 'auto' } }]
     const wrapper = render()
     await wrapper.findAll('.result-card')[0].findAll('button').find(button => button.text() === 'imageStudio.delete')!.trigger('click')
-    expect(fixture.state.dismissTask).not.toHaveBeenCalled()
+    expect(fixture.state.dismissTasks).not.toHaveBeenCalled()
     wrapper.getComponent(ConfirmDialog).vm.$emit('confirm')
     await flushPromises()
-    expect(fixture.state.dismissTask).toHaveBeenCalledWith('failed')
+    expect(fixture.state.dismissTasks).toHaveBeenCalledWith(['failed'])
     wrapper.unmount()
   })
 
@@ -369,5 +369,110 @@ describe('ImageStudioView', () => {
     await wrapper.findAll('button').find(button => button.text() === 'imageStudio.save')!.trigger('click')
     expect(fixture.state.categorize).toHaveBeenCalledWith(['one'], ['a', 'b'])
     wrapper.unmount()
+  })
+
+  function task(id: string, status = 'failed') {
+    return { id, status, createdAt: 2, snapshot: { prompt: id, model: 'image-model', size: 'auto', quality: 'auto' } }
+  }
+
+  it('selects multiple failed records without successful images and confirms deletion once', async () => {
+    fixture.state.history = []
+    fixture.state.tasks = [task('failed-a'), task('failed-b'), task('keep')]
+    fixture.state = reactive(fixture.state)
+    fixture.state.dismissTasks.mockImplementation(async (ids: string[]) => {
+      fixture.state.tasks = fixture.state.tasks.filter((item: { id: string }) => !ids.includes(item.id))
+    })
+    const wrapper = render()
+    const choices = wrapper.findAll('.result-card input[type="checkbox"]')
+    expect(choices).toHaveLength(3)
+    await choices[0].setValue(true)
+    await choices[1].setValue(true)
+    const toolbar = wrapper.get('.results-toolbar')
+    const button = (key: string) => toolbar.findAll('button').find(item => item.text() === `imageStudio.${key}`)!
+    expect(button('download').attributes('disabled')).toBeDefined()
+    expect(button('categorize').attributes('disabled')).toBeDefined()
+    await button('delete').trigger('click')
+    expect(fixture.state.dismissTasks).not.toHaveBeenCalled()
+    wrapper.getComponent(ConfirmDialog).vm.$emit('cancel')
+    await nextTick()
+    expect(fixture.state.dismissTasks).not.toHaveBeenCalled()
+    await button('delete').trigger('click')
+    wrapper.getComponent(ConfirmDialog).vm.$emit('confirm')
+    wrapper.getComponent(ConfirmDialog).vm.$emit('confirm')
+    await flushPromises()
+    expect(fixture.state.dismissTasks.mock.calls).toEqual([[['failed-a', 'failed-b']]])
+    expect(fixture.state.deleteHistory).not.toHaveBeenCalled()
+    expect(wrapper.findAll('.result-card')).toHaveLength(1)
+    expect(button('delete').attributes('disabled')).toBeDefined()
+  })
+
+  it('selects all deletable results including collapsed batches but keeps active and unsaved work', async () => {
+    fixture.state.tasks = ['failed', 'cancelled', 'interrupted', 'queued', 'running', 'success'].map(status => task(status, status))
+    fixture.state.tasks[0].batch = { id: 'batch', index: 0, total: 2 }
+    fixture.state.tasks[1].batch = { id: 'batch', index: 1, total: 2 }
+    const wrapper = render()
+    const all = wrapper.get('[aria-label="imageStudio.selectAll"]')
+    await all.setValue(true)
+    expect((all.element as HTMLInputElement).checked).toBe(true)
+    await all.setValue(false)
+    expect(wrapper.findAll('.result-card input:checked')).toHaveLength(0)
+    await all.setValue(true)
+    await wrapper.findAll('[data-result-batch] button').find(item => item.text().includes('imageStudio.expandBatch'))!.trigger('click')
+    expect(wrapper.findAll('.result-card input:checked')).toHaveLength(4)
+    await wrapper.get('.results-toolbar').findAll('button').find(item => item.text() === 'imageStudio.delete')!.trigger('click')
+    wrapper.getComponent(ConfirmDialog).vm.$emit('confirm')
+    await flushPromises()
+    expect(fixture.state.deleteHistory).toHaveBeenCalledWith(['one'])
+    expect(fixture.state.dismissTasks.mock.calls).toEqual([[['failed', 'cancelled', 'interrupted']]])
+    expect(fixture.state.cancel).not.toHaveBeenCalled()
+  })
+
+  it('clears hidden selections and selects only matching failed records', async () => {
+    fixture.state.tasks = [task('match-failure'), task('hidden-failure')]
+    const wrapper = render()
+    await wrapper.get('[aria-label="imageStudio.selectAll"]').setValue(true)
+    await wrapper.get('[aria-label="imageStudio.searchHistory"]').setValue('match')
+    expect(wrapper.findAll('.result-card')).toHaveLength(1)
+    await wrapper.get('.results-toolbar').findAll('button').find(item => item.text() === 'imageStudio.delete')!.trigger('click')
+    wrapper.getComponent(ConfirmDialog).vm.$emit('confirm')
+    await flushPromises()
+    expect(fixture.state.dismissTasks.mock.calls).toEqual([[['match-failure']]])
+    expect(fixture.state.deleteHistory).not.toHaveBeenCalled()
+  })
+
+  it('excludes failed tasks from favorites and named categories', async () => {
+    fixture.state.tasks = [task('failed')]
+    fixture.state.history[0].favorite = true
+    const wrapper = render()
+    const favorites = wrapper.get('.results-toolbar').findAll('label').find(item => item.text() === 'imageStudio.favoritesOnly')!.get('input')
+    await favorites.setValue(true)
+    expect(wrapper.findAll('.result-card')).toHaveLength(1)
+    expect(wrapper.find('[aria-label="imageStudio.selectTask"]').exists()).toBe(false)
+    await favorites.setValue(false)
+    await wrapper.findAll('button').find(item => item.text() === 'imageStudio.byCategory')!.trigger('click')
+    await wrapper.findAll('button').find(item => item.text().startsWith('Design'))!.trigger('click')
+    expect(wrapper.find('[aria-label="imageStudio.selectTask"]').exists()).toBe(false)
+    expect(wrapper.findAll('.result-card')).toHaveLength(1)
+  })
+
+  it('categorizes only saved images in a mixed selection', async () => {
+    fixture.state.tasks = [task('failed')]
+    const wrapper = render()
+    await wrapper.get('[aria-label="imageStudio.selectAll"]').setValue(true)
+    await wrapper.get('.results-toolbar').findAll('button').find(item => item.text() === 'imageStudio.categorize')!.trigger('click')
+    await wrapper.findAll('button').find(item => item.text() === 'imageStudio.save')!.trigger('click')
+    expect(fixture.state.categorize).toHaveBeenCalledWith(['one'], ['a'])
+  })
+
+  it('does not delete tasks for a different account after deleting selected history', async () => {
+    fixture.state.tasks = [task('first'), task('second')]
+    fixture.state.deleteHistory.mockImplementationOnce(async () => { fixture.auth.user.id = 2 })
+    const wrapper = render()
+    await wrapper.get('[aria-label="imageStudio.selectAll"]').setValue(true)
+    await wrapper.get('.results-toolbar').findAll('button').find(item => item.text() === 'imageStudio.delete')!.trigger('click')
+    wrapper.getComponent(ConfirmDialog).vm.$emit('confirm')
+    await flushPromises()
+    expect(fixture.state.deleteHistory).toHaveBeenCalledWith(['one'])
+    expect(fixture.state.dismissTasks).not.toHaveBeenCalled()
   })
 })

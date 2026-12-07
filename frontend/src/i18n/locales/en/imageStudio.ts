@@ -116,6 +116,7 @@ export default {
     "searchHistory": "Search prompt / model",
     "selectAll": "Select all",
     "selectImage": "Select image",
+    "selectTask": "Select task record",
     "selectedCount": "{count} selected",
     "download": "Download",
     "delete": "Delete",

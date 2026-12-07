@@ -138,8 +138,31 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: '图像创作', mo
     })
     assert.equal(local.count, 2)
     await page.waitForFunction(() => document.querySelectorAll('[data-batch-entries] .favorite-button').length === 2)
+    // Failed tasks share the bulk selection, confirmation and persistent local deletion.
+    await page.getByRole('checkbox', { name: '选择任务记录', exact: true }).check()
+    assert.equal(await page.locator('.result-card input[aria-label="选择图片"]:checked').count(), 0)
+    assert.equal(await page.getByRole('checkbox', { name: '全选', exact: true }).evaluate(el => el.indeterminate), true)
+    await page.getByRole('checkbox', { name: '全选', exact: true }).check()
+    assert.equal(await page.locator('.result-card input:checked').count(), 3)
+    await page.locator('.results-toolbar').getByRole('button', { name: '删除', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
+    assert.equal(await page.locator('.result-card input:checked').count(), 3)
+    await page.screenshot({ path: `${output}/bulk-delete-mobile-dark.png`, animations: 'disabled' })
+    await page.locator('.results-toolbar').getByRole('button', { name: '删除', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click()
+    await page.waitForFunction(() => !document.querySelector('[data-result-batch]'))
+    const remaining = await page.evaluate(async () => {
+      const { createImageStudioDB } = await import('/src/features/image-studio/storage.ts')
+      const db = createImageStudioDB(900011)
+      try { return { history: (await db.listHistory()).length, tasks: (await db.listTasks()).length } }
+      finally { db.close() }
+    })
+    assert.deepEqual(remaining, { history: 0, tasks: 0 })
+    await page.reload()
+    await page.locator('#studio-prompt').waitFor()
+    assert.equal(await page.locator('.result-card').count(), 0)
     assert.equal(requests, 4)
     assert.deepEqual(errors, [])
-    console.log(JSON.stringify({ batchGrouping: true, confirmationCancelNoReplay: true, mixedCompletion: true, noticeFiveSeconds: true, favoriteContrast: contrast, singleDownload: true, selectedZipValidated: true, refreshNoReplay: true, mobileDarkReducedMotion: true, backupAndDeletion: true, requests, errors }, null, 2))
+    console.log(JSON.stringify({ batchGrouping: true, confirmationCancelNoReplay: true, mixedCompletion: true, noticeFiveSeconds: true, favoriteContrast: contrast, singleDownload: true, selectedZipValidated: true, refreshNoReplay: true, mobileDarkReducedMotion: true, backupAndDeletion: true, bulkDeleteIncludingFailures: true, requests, errors }, null, 2))
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

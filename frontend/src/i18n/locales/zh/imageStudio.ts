@@ -116,6 +116,7 @@ export default {
     "searchHistory": "搜索提示词 / 模型",
     "selectAll": "全选",
     "selectImage": "选择图片",
+    "selectTask": "选择任务记录",
     "selectedCount": "已选 {count} 条",
     "download": "下载",
     "delete": "删除",

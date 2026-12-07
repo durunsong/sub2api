@@ -505,9 +505,63 @@ describe('image studio task lifecycle', () => {
     await studio.submit()
     await flushPromises()
     const failed = studio.tasks.value[0]!
-    await studio.dismissTask(failed.id)
+    await studio.dismissTasks([failed.id])
     expect(mocks.db.deleteTask).toHaveBeenCalledWith(failed.id)
     expect(studio.tasks.value).toEqual([])
+  })
+
+  it('refreshes local image records only once when dismissing a full batch', async () => {
+    mocks.generate.mockRejectedValue(new Error('provider failed'))
+    await setup()
+    studio.prompt.value = 'mountains'
+    await studio.submit()
+    await flushPromises()
+    const failed = studio.tasks.value[0]!
+    let records = Array.from({ length: 30 }, (_, index) => ({ ...failed, id: `failed-${index}` }))
+    studio.tasks.value = records
+    mocks.db.listTasks.mockImplementation(async () => records)
+    mocks.db.deleteTask.mockImplementation(async id => { records = records.filter(task => task.id !== id) })
+    for (const name of ['listHistory', 'listAssets', 'listCategories', 'listTasks', 'listPrompts']) mocks.db[name].mockClear()
+    await studio.dismissTasks(records.map(task => task.id))
+    expect(mocks.db.deleteTask).toHaveBeenCalledTimes(30)
+    expect(studio.tasks.value).toEqual([])
+    for (const name of ['listHistory', 'listAssets', 'listCategories', 'listTasks', 'listPrompts']) expect(mocks.db[name]).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops a task deletion batch when the account changes during a pending delete', async () => {
+    mocks.generate.mockRejectedValue(new Error('provider failed'))
+    await setup()
+    studio.prompt.value = 'mountains'
+    await studio.submit()
+    await flushPromises()
+    const failed = studio.tasks.value[0]!
+    studio.tasks.value = [{ ...failed, id: 'first' }, { ...failed, id: 'second' }]
+    let finish!: () => void
+    mocks.db.deleteTask.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+    const pending = studio.dismissTasks(['first', 'second'])
+    mocks.user.user.id = 8
+    await flushPromises()
+    finish()
+    await pending
+    expect(mocks.db.deleteTask.mock.calls).toEqual([['first']])
+  })
+
+  it('protects active and unsaved successful tasks even when their IDs enter a deletion batch', async () => {
+    mocks.generate.mockRejectedValue(new Error('provider failed'))
+    await setup()
+    studio.prompt.value = 'mountains'
+    await studio.submit()
+    await flushPromises()
+    const failed = studio.tasks.value[0]!
+    studio.tasks.value = [
+      { ...failed, id: 'failed' },
+      { ...failed, id: 'queued', status: 'queued' },
+      { ...failed, id: 'running', status: 'running' },
+      { ...failed, id: 'unsaved', status: 'success', saved: false, images: [new Blob(['png'])] }
+    ]
+    await studio.dismissTasks(['failed', 'queued', 'running', 'unsaved'])
+    expect(mocks.db.deleteTask.mock.calls).toEqual([['failed']])
+    expect(studio.tasks.value.map(task => task.id)).toEqual(['queued', 'running', 'unsaved'])
   })
 
 })

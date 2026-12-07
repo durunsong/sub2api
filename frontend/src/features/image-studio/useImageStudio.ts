@@ -291,14 +291,18 @@ export function useImageStudio() {
     if (task.snapshot.mask) await submit([task.snapshot.prompt], { modelID: modelID.value, references: task.references, mask: task.snapshot.mask })
     else await submit([task.snapshot.prompt])
   }
-  async function dismissTask(id: string) {
-    const task = tasks.value.find(item => item.id === id)
-    if (!task || !['failed', 'cancelled', 'interrupted'].includes(task.status)) return
+  async function dismissTasks(ids: string[]) {
+    const selectedIDs = new Set(ids)
+    const selectedTasks = tasks.value.filter(task => selectedIDs.has(task.id) && ['failed', 'cancelled', 'interrupted'].includes(task.status))
+    if (!selectedTasks.length) return
     const currentEpoch = epoch
     await localAction(async source => {
-      dismissedTasks.add(id)
-      await source.deleteTask(id)
-      if (currentEpoch === epoch) tasks.value = tasks.value.filter(item => item.id !== id)
+      for (const task of selectedTasks) {
+        if (currentEpoch !== epoch) return
+        dismissedTasks.add(task.id)
+        await source.deleteTask(task.id)
+        if (currentEpoch === epoch) tasks.value = tasks.value.filter(item => item.id !== task.id)
+      }
     })
   }
   function loadHistory(item: ImageHistory) { restore(item.snapshot, item.references) }
@@ -426,7 +430,7 @@ export function useImageStudio() {
     controllers.clear(); owner?.release(); db?.close(); broadcast?.close()
     window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.removeEventListener('beforeunload', beforeUnload)
   })
-  return { models, enabled, catalogLoading, loading, importing, error, storageError, modelID, prompt, size, quality, count, aspectRatio, resolution, references, layout, history, tasks, completedBatch, externalTasksCount, assets, categories, prompts, categoryID, selectedModel, activeCount, canGenerate, promptTooLong, refresh, submit, cancel, retry, dismissTask, loadHistory, newDraft, addReferences, removeReference, deleteHistory, favorite, categorize, saveCategory, deleteCategory, saveAsset, deleteAsset, savePrompt, deletePrompt, exportBackup, importBackup, saveUnsaved }
+  return { models, enabled, catalogLoading, loading, importing, error, storageError, modelID, prompt, size, quality, count, aspectRatio, resolution, references, layout, history, tasks, completedBatch, externalTasksCount, assets, categories, prompts, categoryID, selectedModel, activeCount, canGenerate, promptTooLong, refresh, submit, cancel, retry, dismissTasks, loadHistory, newDraft, addReferences, removeReference, deleteHistory, favorite, categorize, saveCategory, deleteCategory, saveAsset, deleteAsset, savePrompt, deletePrompt, exportBackup, importBackup, saveUnsaved }
 }
 
 export function downloadImage(image: Blob, name = `image-${Date.now()}.${image.type === 'image/jpeg' ? 'jpg' : image.type === 'image/webp' ? 'webp' : 'png'}`) {
