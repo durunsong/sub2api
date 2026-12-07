@@ -11,7 +11,7 @@ const model = { id: 'image', group_id: 7, group_name: '图像', model: 'gpt-imag
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
     await context.addInitScript(user => {
-      localStorage.setItem('auth_token', 'panels-fixture-token')
+      localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: user.id }))}.fixture`)
       localStorage.setItem('auth_user', JSON.stringify(user))
       localStorage.setItem('sub2api_locale', 'zh')
       localStorage.setItem('user_guide_900009_user_v4_interactive', 'true')

@@ -12,7 +12,7 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: '图像创作', mo
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'zh-CN', hasTouch: true, acceptDownloads: true })
     await context.addInitScript(user => {
-      localStorage.setItem('auth_token','test-image-studio-token')
+      localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: user.id }))}.fixture`)
       localStorage.setItem('auth_user',JSON.stringify(user))
       localStorage.setItem('sub2api_locale','zh')
       localStorage.setItem(`user_guide_${user.id}_user_v4_interactive`,'true')

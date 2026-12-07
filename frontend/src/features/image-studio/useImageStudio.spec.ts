@@ -1,4 +1,5 @@
-import { defineComponent, nextTick, reactive } from 'vue'
+import { defineComponent, h, nextTick, reactive } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useImageStudio } from './useImageStudio'
@@ -16,8 +17,21 @@ async function setup() {
   wrapper = mount(defineComponent({ setup() { studio = useImageStudio(); return () => null } }))
   await flushPromises()
 }
+async function setupNavigation() {
+  const view = defineComponent({ setup() { studio = useImageStudio(); return () => h('div', String(studio.activeCount.value)) } })
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/image-studio', component: view },
+    { path: '/other', component: { render: () => h('div', 'Other menu') } }
+  ] })
+  await router.push('/image-studio')
+  wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } })
+  await flushPromises()
+  return router
+}
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.setItem('auth_user', JSON.stringify({ id: 7 }))
+  localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: 7 }))}.fixture`)
   mocks.prepare.mockImplementation(async (image: Blob) => image)
   mocks.activeOwners.mockResolvedValue(new Set(['current-owner']))
   mocks.user = reactive({ user: { id: 7 } })
@@ -27,9 +41,251 @@ beforeEach(() => {
   for (const name of ['saveAsset','saveHistory','saveTask','deleteTask','saveDraft','close']) mocks.db[name] = vi.fn().mockResolvedValue(undefined)
   mocks.generate.mockResolvedValue({ images: [new Blob(['png'], { type: 'image/png' })] })
 })
-afterEach(() => { wrapper?.unmount(); vi.useRealTimers() })
+afterEach(() => { wrapper?.unmount(); vi.useRealTimers(); localStorage.clear() })
 
 describe('image studio task lifecycle', () => {
+  it('does not refresh the authenticated catalog after logging out away from the studio', async () => {
+    const router = await setupNavigation()
+    await router.push('/other')
+    Reflect.set(mocks.user, 'user', null)
+    await flushPromises()
+    mocks.catalog.mockClear()
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await studio.refresh()
+    await flushPromises()
+    expect(mocks.catalog).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])('resets account-specific parameters before restoring the new account draft (%s)', async hasDraft => {
+    mocks.catalog.mockResolvedValue({ enabled: true, models: [{ ...model, sizes: ['1024x1024', '1536x1024'], qualities: ['auto', 'high'] }] })
+    const router = await setupNavigation()
+    studio.count.value = 4
+    studio.size.value = '1536x1024'
+    studio.quality.value = 'high'
+    studio.aspectRatio.value = '16:9'
+    studio.layout.value = 'bottom'
+    await router.push('/other')
+    mocks.db.getDraft.mockResolvedValue(hasDraft ? { snapshot: { modelID: model.id, groupID: 7, model: model.model, prompt: 'B draft', size: '1536x1024', quality: 'high', count: 2, aspectRatio: '4:3' }, references: [], layout: 'bottom' } : null)
+    localStorage.setItem('auth_user', JSON.stringify({ id: 8 }))
+    localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: 8 }))}.fixture`)
+    mocks.user.user.id = 8
+    await flushPromises()
+    await router.push('/image-studio')
+    await flushPromises()
+    expect(studio.count.value).toBe(hasDraft ? 2 : 1)
+    expect(studio.size.value).toBe(hasDraft ? '1536x1024' : '1024x1024')
+    expect(studio.quality.value).toBe(hasDraft ? 'high' : 'auto')
+    expect(studio.aspectRatio.value).toBe(hasDraft ? '4:3' : '1:1')
+    expect(studio.layout.value).toBe(hasDraft ? 'bottom' : 'side')
+  })
+
+  it('stops the background queue when another tab replaces the stored login', async () => {
+    const finishes: ((result: { images: Blob[] }) => void)[] = []
+    mocks.generate.mockImplementation(() => new Promise(resolve => finishes.push(resolve)))
+    const router = await setupNavigation()
+    studio.prompt.value = 'A private prompt'
+    studio.count.value = 4
+    await studio.submit()
+    await flushPromises()
+    await router.push('/other')
+    const signals = mocks.generate.mock.calls.map(([, signal]) => signal as AbortSignal)
+    localStorage.setItem('auth_user', JSON.stringify({ id: 8 }))
+    localStorage.setItem('auth_token', `fixture.${btoa(JSON.stringify({ user_id: 8 }))}.fixture`)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'auth_user' }))
+    expect(signals.every(signal => signal.aborted)).toBe(true)
+    expect(studio.prompt.value).toBe('')
+    finishes.forEach(finish => finish({ images: [new Blob(['private'])] }))
+    await flushPromises()
+    expect(mocks.generate).toHaveBeenCalledTimes(3)
+    expect(mocks.db.saveHistory).not.toHaveBeenCalled()
+  })
+
+  it('isolates sessions and disposal between separate Vue applications', async () => {
+    mocks.generate.mockImplementation(() => new Promise(() => {}))
+    await setup()
+    const first = studio
+    first.prompt.value = 'First app'
+    await first.submit()
+    await flushPromises()
+    const signal = mocks.generate.mock.calls[0][1] as AbortSignal
+    let second!: ReturnType<typeof useImageStudio>
+    const otherApp = mount(defineComponent({ setup() { second = useImageStudio(); return () => null } }))
+    try {
+      await flushPromises()
+      expect(second === first).toBe(false)
+      expect(second.prompt.value).toBe('')
+      expect(second.activeCount.value).toBe(0)
+    } finally { otherApp.unmount() }
+    expect(signal.aborted).toBe(false)
+    expect(first.prompt.value).toBe('First app')
+    expect(first.activeCount.value).toBe(1)
+  })
+
+  it('keeps the same request, owner and draft across repeated route changes', async () => {
+    mocks.generate.mockImplementation(() => new Promise(() => {}))
+    const router = await setupNavigation()
+    const original = studio
+    studio.prompt.value = 'Keep working'
+    await studio.submit()
+    await flushPromises()
+    const task = studio.tasks.value[0]
+    const signal = mocks.generate.mock.calls[0][1] as AbortSignal
+    for (let i = 0; i < 2; i++) {
+      await router.push('/other')
+      await flushPromises()
+      expect(signal.aborted).toBe(false)
+      expect(mocks.releaseOwner).not.toHaveBeenCalled()
+      expect(mocks.db.close).not.toHaveBeenCalled()
+      await router.push('/image-studio')
+      await flushPromises()
+      expect(studio === original).toBe(true)
+      expect(studio.tasks.value[0]).toBe(task)
+      expect(studio.prompt.value).toBe('Keep working')
+    }
+    expect(mocks.generate).toHaveBeenCalledTimes(1)
+    expect(mocks.catalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('drains queued requests and saves results while the route is absent', async () => {
+    const resolvers: ((result: { images: Blob[] }) => void)[] = []
+    mocks.generate.mockImplementation(() => new Promise(resolve => resolvers.push(resolve)))
+    const saved: unknown[] = []
+    mocks.db.saveHistory.mockImplementation(async row => { saved.push(row) })
+    mocks.db.listHistory.mockImplementation(async () => [...saved])
+    const router = await setupNavigation()
+    studio.prompt.value = 'Background batch'
+    studio.count.value = 4
+    await studio.submit()
+    await flushPromises()
+    expect(mocks.generate).toHaveBeenCalledTimes(3)
+    await router.push('/other')
+    const result = { images: [new Blob(['png'], { type: 'image/png' })] }
+    resolvers[0](result)
+    await flushPromises()
+    expect(mocks.generate).toHaveBeenCalledTimes(4)
+    for (const finish of resolvers.slice(1)) finish(result)
+    await flushPromises()
+    expect(saved).toHaveLength(4)
+    await router.push('/image-studio')
+    await flushPromises()
+    expect(studio.history.value).toHaveLength(4)
+    expect(studio.activeCount.value).toBe(0)
+    expect(studio.completedBatch.value).toMatchObject({ success: 4, unsaved: 0 })
+    expect(mocks.generate).toHaveBeenCalledTimes(4)
+  })
+
+  it('retains an unsaved result for explicit saving after navigating back', async () => {
+    let finish!: (result: { images: Blob[] }) => void
+    mocks.generate.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    mocks.db.saveHistory.mockRejectedValueOnce(new Error('quota'))
+    const router = await setupNavigation()
+    studio.prompt.value = 'Unsaved result'
+    await studio.submit()
+    await flushPromises()
+    await router.push('/other')
+    const image = new Blob(['png'], { type: 'image/png' })
+    finish({ images: [image] })
+    await flushPromises()
+    await router.push('/image-studio')
+    await flushPromises()
+    const task = studio.tasks.value[0]
+    expect(task).toMatchObject({ status: 'success', saved: false, images: [image] })
+    expect(studio.storageError.value).toBeTruthy()
+    await studio.saveUnsaved(task)
+    expect(mocks.db.saveHistory).toHaveBeenCalledTimes(2)
+    expect(mocks.generate).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([null, { id: 8 }])('clears old work immediately on account change away from the studio (%j)', async user => {
+    let finish!: (result: { images: Blob[] }) => void
+    mocks.generate.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const router = await setupNavigation()
+    studio.prompt.value = 'Private prompt'
+    studio.count.value = 4
+    await studio.submit()
+    await flushPromises()
+    const signals = mocks.generate.mock.calls.map(([, signal]) => signal as AbortSignal)
+    await router.push('/other')
+    Reflect.set(mocks.user, 'user', user)
+    expect(signals.every(signal => signal.aborted)).toBe(true)
+    expect(studio.tasks.value).toEqual([])
+    expect(studio.prompt.value).toBe('')
+    finish({ images: [new Blob(['old account'])] })
+    await flushPromises()
+    await router.push('/image-studio')
+    await flushPromises()
+    expect(mocks.db.saveHistory).not.toHaveBeenCalled()
+    expect(mocks.generate).toHaveBeenCalledTimes(3)
+    expect(studio.tasks.value).toEqual([])
+  })
+
+  it('cancels the original running request after navigating back', async () => {
+    mocks.generate.mockImplementation((_, signal: AbortSignal) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+    }))
+    const router = await setupNavigation()
+    studio.prompt.value = 'Cancel after return'
+    await studio.submit()
+    await flushPromises()
+    const id = studio.tasks.value[0].id
+    const signal = mocks.generate.mock.calls[0][1] as AbortSignal
+    await router.push('/other')
+    await router.push('/image-studio')
+    await flushPromises()
+    expect(signal.aborted).toBe(false)
+    studio.cancel(id)
+    await flushPromises()
+    expect(signal.aborted).toBe(true)
+    expect(studio.tasks.value[0]).toMatchObject({ id, status: 'cancelled' })
+    expect(mocks.generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('finishes initialization only once if navigation happens while the catalog is loading', async () => {
+    let finish!: (catalog: unknown) => void
+    mocks.catalog.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const router = await setupNavigation()
+    const original = studio
+    await router.push('/other')
+    await router.push('/image-studio')
+    await flushPromises()
+    expect(studio === original).toBe(true)
+    expect(mocks.catalog).toHaveBeenCalledTimes(1)
+    finish({ enabled: true, models: [model] })
+    await flushPromises()
+    expect(studio.loading.value).toBe(false)
+    expect(studio.selectedModel.value?.id).toBe(model.id)
+  })
+
+  it('keeps draft autosave and unload protection alive away from the route, then disposes with the app', async () => {
+    mocks.generate.mockImplementation(() => new Promise(() => {}))
+    const router = await setupNavigation()
+    vi.useFakeTimers()
+    studio.prompt.value = 'Saved after leaving'
+    await studio.submit()
+    await flushPromises()
+    const signal = mocks.generate.mock.calls[0][1] as AbortSignal
+    await router.push('/other')
+    await vi.advanceTimersByTimeAsync(400)
+    expect(mocks.db.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ snapshot: expect.objectContaining({ prompt: 'Saved after leaving' }) }))
+    const beforeUnload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(beforeUnload)
+    expect(beforeUnload.defaultPrevented).toBe(true)
+    expect(signal.aborted).toBe(false)
+    wrapper.unmount()
+    expect(signal.aborted).toBe(true)
+    expect(mocks.releaseOwner).toHaveBeenCalledTimes(1)
+    expect(mocks.db.close).toHaveBeenCalledTimes(1)
+    const catalogCalls = mocks.catalog.mock.calls.length
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    const afterUnload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(afterUnload)
+    await flushPromises()
+    expect(afterUnload.defaultPrevented).toBe(false)
+    expect(mocks.catalog).toHaveBeenCalledTimes(catalogCalls)
+  })
+
   it('validates trimmed prompts by Unicode code point before any task is queued', async () => {
     await setup()
     const limit = '🎨中'.repeat(8000)
@@ -119,7 +375,7 @@ describe('image studio task lifecycle', () => {
     studio.references.value = [new Blob(['unrelated'], { type: 'image/png' })]
     await studio.submit(['Edit only here'], { modelID: model.id, references: [original], mask })
     await flushPromises()
-    expect(mocks.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mask: expect.any(String), references: [expect.any(String)] }), expect.any(AbortSignal))
+    expect(mocks.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mask: expect.any(String), references: [expect.any(String)] }), expect.any(AbortSignal), 7)
     const saved = mocks.db.saveHistory.mock.calls[0][0]
     expect(saved.snapshot.mask).toBe(mask)
     expect(saved.references).toEqual([original])

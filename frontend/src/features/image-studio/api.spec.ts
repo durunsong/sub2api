@@ -42,13 +42,13 @@ describe('image studio transport', () => {
   it('sends only the selected catalog identity and native parameters without API credentials', async () => {
     post.mockResolvedValue({ data: { images: [{ b64_json: png, mime_type: 'image/png' }] } })
     const controller = new AbortController()
-    const result = await generateImages({ model_id: '7:gpt-image-2', prompt: 'sea', n: 1, size: '1024x1024', quality: 'auto', references: [] }, controller.signal)
+    const result = await generateImages({ model_id: '7:gpt-image-2', prompt: 'sea', n: 1, size: '1024x1024', quality: 'auto', references: [] }, controller.signal, 7)
     expect(result.images[0]?.type).toBe('image/png')
     expect(post).toHaveBeenCalledWith('/image-studio/generate', expect.objectContaining({ model_id: '7:gpt-image-2' }), expect.objectContaining({ signal: controller.signal, timeout: 600000 }))
   })
   it('does not retry a failed or cancelled billable request', async () => {
     post.mockRejectedValue(new Error('upstream failed'))
-    await expect(generateImages({ model_id: '7:gpt-image-2', prompt: 'sea', n: 1 }, new AbortController().signal)).rejects.toThrow('upstream failed')
+    await expect(generateImages({ model_id: '7:gpt-image-2', prompt: 'sea', n: 1 }, new AbortController().signal, 7)).rejects.toThrow('upstream failed')
     expect(post).toHaveBeenCalledTimes(1)
   })
   it('encodes local references and rejects non-image data', async () => {

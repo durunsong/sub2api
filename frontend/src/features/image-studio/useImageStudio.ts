@@ -1,13 +1,14 @@
 import { isValidCustomSize } from './components/customSize'
 import { GEMINI_IMAGE_ASPECT_RATIOS } from './types'
 import { imagePromptTooLong } from './prompt'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, effectScope, getCurrentInstance, onScopeDispose, ref, shallowRef, watch, type App } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { generateImages, imageStudioAPI, imageToDataURL, type StudioModel } from './api'
 import { createImageStudioDB } from './storage'
 import { createTaskOwner } from './taskOwner'
 import { prepareImageImport } from './imageImport'
+import { matchesImageStudioUser } from './session'
 import type { ImageAsset, ImageCategory, ImageEdit, ImageHistory, ImagePrompt, ImageSnapshot, ImageTask } from './types'
 
 export interface StudioTask extends ImageTask {
@@ -18,7 +19,23 @@ export interface StudioTask extends ImageTask {
 
 export interface BatchCompletion { id: string; success: number; failed: number; cancelled: number; unsaved: number }
 
+const sessions = new WeakMap<App, ReturnType<typeof createImageStudioSession>>()
+
 export function useImageStudio() {
+  const app = getCurrentInstance()?.appContext.app
+  if (!app) throw new Error('useImageStudio must be called during component setup')
+  let session = sessions.get(app)
+  if (!session) {
+    // Requests and account watchers outlive routed views, but never the application.
+    const scope = effectScope(true)
+    session = scope.run(createImageStudioSession)!
+    sessions.set(app, session)
+    app.onUnmount(() => { scope.stop(); sessions.delete(app) })
+  }
+  return session
+}
+
+function createImageStudioSession() {
   const auth = useAuthStore()
   const models = shallowRef<StudioModel[]>([])
   const enabled = ref(true)
@@ -141,9 +158,15 @@ export function useImageStudio() {
       models.value = []; modelID.value = ''; error.value = message(err)
     } finally { if (currentEpoch === epoch && !controller.signal.aborted) catalogLoading.value = false }
   }
-  async function refresh() { error.value = ''; await Promise.all([readLocal(), readCatalog()]) }
+  function hasSession() {
+    if (!auth.user?.id) return false
+    if (matchesImageStudioUser(auth.user.id)) return true
+    void initialize(null)
+    return false
+  }
+  async function refresh() { if (!hasSession()) return; error.value = ''; await Promise.all([readLocal(), readCatalog()]) }
 
-  async function initialize() {
+  async function initialize(userID: number | null | undefined = auth.user?.id) {
     const currentEpoch = ++epoch
     pendingImports.value = 0
     clearTimeout(draftTimer)
@@ -158,13 +181,14 @@ export function useImageStudio() {
     catalogAbort?.abort()
     history.value = []; tasks.value = []; assets.value = []; categories.value = []; prompts.value = []
     prompt.value = ''; references.value = []; modelID.value = ''; categoryID.value = null
+    count.value = 1; size.value = 'auto'; quality.value = 'auto'; aspectRatio.value = '1:1'; layout.value = 'side'
     models.value = []; error.value = ''; storageError.value = ''; loading.value = true
-    const userID = auth.user?.id
     if (!userID) { loading.value = false; return }
     const currentOwner = createTaskOwner(userID)
     owner = currentOwner
     await currentOwner.ready
     if (currentEpoch !== epoch) { currentOwner.release(); return }
+    if (!matchesImageStudioUser(userID)) { currentOwner.release(); owner = undefined; loading.value = false; return }
     try {
       db = createImageStudioDB(userID)
       if (typeof BroadcastChannel !== 'undefined') {
@@ -223,8 +247,8 @@ export function useImageStudio() {
       if (task.snapshot.mask && (!model.supports_mask || !task.references.length)) throw new Error('imageStudio.maskUnsupported')
       const refs = await Promise.all(task.references.map(imageToDataURL))
       const mask = task.snapshot.mask ? await imageToDataURL(task.snapshot.mask) : undefined
-      if (controller.signal.aborted || currentEpoch !== epoch) return
-      const result = await generateImages({ model_id: model.id, prompt: task.snapshot.prompt, n: 1, size: task.snapshot.size, ...(model.qualities.length ? { quality: task.snapshot.quality } : {}), ...(model.protocol === 'gemini' ? { aspect_ratio: task.snapshot.aspectRatio, resolution: task.snapshot.size } : {}), references: refs, ...(mask ? { mask } : {}) }, controller.signal)
+      if (controller.signal.aborted || currentEpoch !== epoch || !hasSession()) return
+      const result = await generateImages({ model_id: model.id, prompt: task.snapshot.prompt, n: 1, size: task.snapshot.size, ...(model.qualities.length ? { quality: task.snapshot.quality } : {}), ...(model.protocol === 'gemini' ? { aspect_ratio: task.snapshot.aspectRatio, resolution: task.snapshot.size } : {}), references: refs, ...(mask ? { mask } : {}) }, controller.signal, auth.user!.id)
       if (controller.signal.aborted || currentEpoch !== epoch) return
       task.status = 'success'; task.images = result.images; task.saved = false
       try {
@@ -252,12 +276,13 @@ export function useImageStudio() {
     }
   }
   function pump() {
-    if (!auth.user?.id) return
+    if (!hasSession()) return
     const waiting = tasks.value.filter(task => task.status === 'queued')
     const available = Math.max(0, 3 - controllers.size)
     for (const task of waiting.slice(0, available)) void run(task, epoch)
   }
   async function submit(series?: string[], edit?: ImageEdit) {
+    if (!hasSession()) return
     error.value = ''
     if (importing.value) { error.value = 'imageStudio.importing'; return }
     const model = selectedModel.value
@@ -400,6 +425,9 @@ export function useImageStudio() {
     })
   }
   function onFocus() { if (document.visibilityState !== 'hidden') void refresh() }
+  function onStorage(event: StorageEvent) {
+    if (event.key === null || event.key === 'auth_user' || event.key === 'auth_token') hasSession()
+  }
   function beforeUnload(event: BeforeUnloadEvent) { if (activeCount.value || tasks.value.some(task => task.images?.length && !task.saved)) { event.preventDefault(); event.returnValue = '' } }
   function normalizeParameters(model: StudioModel | undefined) {
     if (!model) return
@@ -422,13 +450,17 @@ export function useImageStudio() {
     }, 400)
   }
   watch([prompt, modelID, size, quality, count, aspectRatio, resolution, references, layout], scheduleDraft)
-  watch(() => auth.user?.id, () => { void initialize() })
-  onMounted(() => { void initialize(); window.addEventListener('focus', onFocus); document.addEventListener('visibilitychange', onFocus); window.addEventListener('beforeunload', beforeUnload) })
-  onBeforeUnmount(() => {
+  watch(() => auth.user?.id, () => { void initialize() }, { immediate: true, flush: 'sync' })
+  window.addEventListener('focus', onFocus)
+  document.addEventListener('visibilitychange', onFocus)
+  window.addEventListener('beforeunload', beforeUnload)
+  window.addEventListener('storage', onStorage)
+  onScopeDispose(() => {
     epoch++; clearTimeout(draftTimer); catalogAbort?.abort()
     for (const controller of controllers.values()) controller.abort()
     controllers.clear(); owner?.release(); db?.close(); broadcast?.close()
     window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.removeEventListener('beforeunload', beforeUnload)
+    window.removeEventListener('storage', onStorage)
   })
   return { models, enabled, catalogLoading, loading, importing, error, storageError, modelID, prompt, size, quality, count, aspectRatio, resolution, references, layout, history, tasks, completedBatch, externalTasksCount, assets, categories, prompts, categoryID, selectedModel, activeCount, canGenerate, promptTooLong, refresh, submit, cancel, retry, dismissTasks, loadHistory, newDraft, addReferences, removeReference, deleteHistory, favorite, categorize, saveCategory, deleteCategory, saveAsset, deleteAsset, savePrompt, deletePrompt, exportBackup, importBackup, saveUnsaved }
 }

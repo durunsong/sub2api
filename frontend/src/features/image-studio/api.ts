@@ -1,6 +1,7 @@
 import { exceedsCodePointLimit } from './prompt'
 import { apiClient } from '@/api/client'
-import type { AxiosRequestConfig } from 'axios'
+import axios, { type AxiosRequestConfig } from 'axios'
+import { matchesImageStudioUser } from './session'
 
 export interface StudioModel {
   id: string
@@ -92,9 +93,25 @@ export async function imageToDataURL(image: Blob): Promise<string> {
   })
 }
 
-export async function generateImages(request: GenerateRequest, signal: AbortSignal): Promise<{ images: Blob[]; text?: string }> {
+export async function generateImages(request: GenerateRequest, signal: AbortSignal, userID: number): Promise<{ images: Blob[]; text?: string }> {
   // A billable request must never be replayed by the shared 401 refresh interceptor.
   const config: AxiosRequestConfig & { _retry: boolean } = { signal, timeout: 600000, _retry: true }
+  // Validate the actual token after shared interceptors attach it, before sending private content.
+  config.adapter = async requestConfig => {
+    const authorization = requestConfig.headers.get('Authorization')
+    const token = typeof authorization === 'string' ? /^Bearer (.+)$/i.exec(authorization)?.[1] ?? null : null
+    const changed = () => new axios.CanceledError('Image studio account changed')
+    if (!matchesImageStudioUser(userID, token)) throw changed()
+    try {
+      const response = await axios.getAdapter(apiClient.defaults.adapter)(requestConfig)
+      if (!matchesImageStudioUser(userID)) throw changed()
+      return response
+    } catch (error) {
+      // An old 401 must not reach the shared handler and clear a different account's login.
+      if (!matchesImageStudioUser(userID)) throw changed()
+      throw error
+    }
+  }
   const { data } = await apiClient.post('/image-studio/generate', request, config)
   return { images: decodeGeneratedImages(data), text: typeof data?.text === 'string' ? data.text : undefined }
 }
