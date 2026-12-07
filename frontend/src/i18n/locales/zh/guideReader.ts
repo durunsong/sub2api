@@ -1,4 +1,9 @@
 export default {
+  sectionLink: '定位到：{title}',
+  copySectionLink: '复制小节链接：{title}',
+  copyArticleLink: '复制文章链接',
+  enterFullscreen: '全屏阅读',
+  exitFullscreen: '退出全屏',
   imagePreview: '图片预览', enlargeImage: '放大图片：{alt}', closeImage: '关闭图片', imageFailed: '图片加载失败，请关闭后重试或联系文档作者检查图片网址。',
   title: '使用教程',
   articles: '文章目录',

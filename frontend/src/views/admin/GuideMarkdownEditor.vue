@@ -7,7 +7,10 @@
       {{ t(`guideManager.${tool}`) }}
     </button>
   </div>
-  <textarea id="guide-content" ref="editor" v-model="content" :aria-invalid="invalid" aria-describedby="guide-content-limit" rows="15" class="input min-h-64 resize-y font-mono text-sm leading-relaxed" />
+  <textarea id="guide-content" ref="editor" v-model="content" :aria-invalid="invalid" aria-describedby="guide-content-limit guide-anchor-hint" rows="15" class="input min-h-64 resize-y font-mono text-sm leading-relaxed" />
+  <p id="guide-anchor-hint" class="mt-2 text-xs leading-relaxed text-gray-500 dark:text-dark-400">
+    {{ t('guideManager.anchorHint') }} <code class="font-mono">## {{ t('guideManager.heading') }} {#claude-code}</code>
+  </p>
   <BaseDialog :show="urlTool !== null" :title="urlTool ? t(`guideManager.${urlTool}`) : ''" :show-close-button="false" width="narrow" @close="cancel">
     <form class="space-y-4" novalidate @submit.prevent="insertUrl">
       <div>

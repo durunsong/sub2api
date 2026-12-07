@@ -4,11 +4,12 @@ const { chromium } = require('playwright')
 
 // Run against a local Vite server, with real AppLayout/router and fixture API responses.
 const base = process.env.GUIDE_READER_TEST_URL || 'http://127.0.0.1:5187'
-const guide = { id: 'intro', title: 'Getting started', category: 'Basics', sort_order: 1 }
-const imageGuide = { id: 'images', title: 'Screenshot instructions', category: 'Basics', sort_order: 2 }
+const guide = { id: 'intro', slug: 'getting-started', title: 'Getting started', category: 'Basics', sort_order: 1 }
+const imageGuide = { id: 'images', slug: 'image-steps', title: 'Screenshot instructions', category: 'Basics', sort_order: 2 }
 const imageContent = '## Open the menu\n\n| Steps | Description |\n| --- | --- |\n| ![First view](/guide-test-image.svg)<br>![Second view](/guide-test-image.svg) | **Choose a menu**<br>Then confirm the selection. |'
 const longText = 'unbreakable'.repeat(35)
 const content = [
+  '## Install {#claude-code}', 'Install instructions.',
   '## Section', '```txt\n' + longText + '\n```',
   '| ' + Array(18).fill('Column').join(' | ') + ' |\n| ' + Array(18).fill('---').join(' | ') + ' |',
   ...Array.from({ length: 35 }, (_, i) => `### ${i + 1}. ${longText}\n\nRead this paragraph.`),
@@ -30,7 +31,7 @@ async function run() {
       const path = new URL(route.request().url()).pathname
       const fixtures = {
         '/auth/me': user, '/settings/public': { site_name: 'Example', custom_menu_items: [] },
-        '/subscriptions/summary': { subscriptions: [], total: 0 }, '/guides': [guide, imageGuide], '/guides/intro': { ...guide, content }, '/guides/images': { ...imageGuide, content: imageContent },
+        '/subscriptions/summary': { subscriptions: [], total: 0 }, '/guides': [guide, imageGuide], '/guides/search': [{ ...guide, snippet: 'Read this paragraph.' }], '/guides/intro': { ...guide, content }, '/guides/images': { ...imageGuide, content: imageContent },
       }
       await route.fulfill({ json: { code: 0, data: fixtures[path.replace('/api/v1', '')] ?? [] } })
     })
@@ -45,11 +46,21 @@ async function run() {
       return el && Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)) < 3
     }, id)
     await page.goto(`${base}/guides/intro`)
+    await page.waitForURL('**/guides/getting-started')
     const copyButton = page.locator('.guide-code-copy').first()
     await copyButton.focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('.guide-code-copy')?.textContent === 'Copied')
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), longText + '\n', 'Copies the exact code using the keyboard')
+    await page.locator('#claude-code .guide-heading-link').click()
+    await atHeading('claude-code')
+    await page.locator('#claude-code .guide-heading-link').click()
+    await page.waitForTimeout(350) // Allow duplicate-navigation scrolling to settle.
+    await atHeading('claude-code')
+    await page.locator('#claude-code .guide-heading-copy').click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${base}/guides/getting-started#claude-code`)
+    await page.getByRole('button', { name: 'Copy article link', exact: true }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${base}/guides/getting-started`)
     await page.goto(`${base}/guides/intro#section-2`)
     await atHeading('section-2')
     const rail = await toc.boundingBox()
@@ -60,6 +71,18 @@ async function run() {
     assert.ok(await toc.evaluate(el => el.scrollHeight > el.clientHeight), 'Long rail scrolls independently')
     await toc.getByRole('link', { name: 'Section', exact: true }).first().click()
     await atHeading('section'); await page.goBack(); await atHeading('section-2'); await page.goForward(); await atHeading('section')
+
+    const fullscreen = page.getByTestId('guide-fullscreen')
+    const normalWidth = (await body.boundingBox()).width
+    await fullscreen.click()
+    assert.equal(await fullscreen.getAttribute('aria-pressed'), 'true')
+    assert.ok((await body.boundingBox()).width > normalWidth, 'Fullscreen gives the article more room')
+    assert.ok(await page.locator('#section').evaluate(el => Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)) < 3), 'Fullscreen preserves the paragraph below its toolbar')
+    await page.keyboard.press('Escape')
+    assert.equal(await fullscreen.getAttribute('aria-pressed'), 'false')
+    assert.ok(await fullscreen.evaluate(el => el === document.activeElement), 'Exit restores toggle focus')
+    await fullscreen.click(); await fullscreen.click()
+    assert.equal(await fullscreen.getAttribute('aria-pressed'), 'false')
 
     for (const width of [1024, 768, 375, 320]) {
       await page.setViewportSize({ width, height: 740 })
@@ -87,6 +110,7 @@ async function run() {
     const pictures = table.getByRole('button')
     assert.equal(await pictures.count(), 2)
     assert.ok((await pictures.nth(1).boundingBox()).y > (await pictures.nth(0).boundingBox()).y, 'Multiple pictures keep their order')
+    await fullscreen.click()
     await pictures.first().focus()
     await page.keyboard.press('Space')
     const dialog = page.getByRole('dialog')
@@ -96,6 +120,10 @@ async function run() {
     assert.ok(await close.evaluate(e => e === document.activeElement), 'Preview traps focus')
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await fullscreen.getAttribute('aria-pressed'), 'true', 'Image Escape keeps full-screen reading')
+    await page.keyboard.press('Escape')
+    assert.equal(await fullscreen.getAttribute('aria-pressed'), 'false')
+    await pictures.first().focus()
     assert.ok(await pictures.first().evaluate(e => e === document.activeElement), 'Closing restores image focus')
     for (const width of [768, 375, 320]) {
       await page.setViewportSize({ width, height: 740 })
@@ -103,8 +131,32 @@ async function run() {
       assert.ok(descriptionCell.y >= screenshotCell.y + screenshotCell.height - 1, 'Narrow layouts put instructions below the screenshots')
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Screenshot page overflows at ${width}px`)
     }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await fullscreen.click()
+    const search = page.getByRole('combobox')
+    await search.fill('Read')
+    await page.getByRole('option').first().waitFor()
+    await page.keyboard.press('Escape')
+    assert.equal(await fullscreen.getAttribute('aria-pressed'), 'true', 'Search Escape keeps full-screen reading')
+    await page.keyboard.press('Escape')
+    assert.equal(await fullscreen.getAttribute('aria-pressed'), 'false')
+    await search.fill('paragraph')
+    await page.getByRole('option').first().click()
+    await page.waitForURL('**/guides/getting-started')
+    await body.locator('mark').first().waitFor()
+    if (process.env.GUIDE_READER_SCREENSHOTS) {
+      const fs = require('node:fs')
+      fs.mkdirSync(process.env.GUIDE_READER_SCREENSHOTS, { recursive: true })
+      await page.goto(`${base}/guides/getting-started#claude-code`)
+      await atHeading('claude-code')
+      await page.screenshot({ path: `${process.env.GUIDE_READER_SCREENSHOTS}/desktop.png` })
+      await fullscreen.click()
+      await page.screenshot({ path: `${process.env.GUIDE_READER_SCREENSHOTS}/fullscreen.png` })
+      await page.setViewportSize({ width: 375, height: 812 })
+      await page.screenshot({ path: `${process.env.GUIDE_READER_SCREENSHOTS}/mobile.png` })
+    }
     assert.deepEqual(errors, [])
-    console.log('Chrome passed: screenshot columns, mobile stacking, image preview/focus,  right rail, readable body, mobile disclosure, 4 compact widths, long content and section history.')
+    console.log('Chrome passed: readable routes, legacy redirects, stable/custom links, copy links, full-screen controls/Escape, search and dialog priority, screenshot columns, mobile stacking, image preview/focus,  right rail, readable body, mobile disclosure, 4 compact widths, long content and section history.')
   } finally {
     await browser.close()
   }

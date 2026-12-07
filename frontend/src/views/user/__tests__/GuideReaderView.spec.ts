@@ -6,15 +6,15 @@ import GuideReaderView from '../GuideReaderView.vue'
 import en from '@/i18n/locales/en/guideReader'
 import zh from '@/i18n/locales/zh/guideReader'
 
-const { list, get, store } = vi.hoisted(() => ({
-  list: vi.fn(), get: vi.fn(), store: {
+const { list, get, copy, store } = vi.hoisted(() => ({
+  list: vi.fn(), get: vi.fn(), copy: vi.fn().mockResolvedValue(true), store: {
     cachedPublicSettings: { custom_menu_items: [] as { id: string; label: string; visibility: string }[] }, docUrl: '',
   },
 }))
-vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn().mockResolvedValue(true) }) }))
+vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: copy }) }))
 vi.mock('@/api/guides', () => ({ guideAPI: { list, get } }))
 vi.mock('@/stores', () => ({ useAppStore: () => store }))
-vi.mock('@/components/layout/AppLayout.vue', () => ({ default: { template: '<div><slot /></div>' } }))
+vi.mock('@/components/layout/AppLayout.vue', () => ({ default: { props: ['fullscreen'], template: '<div :data-fullscreen="fullscreen"><slot /></div>' } }))
 const locale = ref('en')
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale, t: (key: string) => en[key.split('.')[1] as keyof typeof en] }) }))
 
@@ -49,6 +49,68 @@ beforeEach(() => {
 afterEach(() => { wrapper?.unmount(); vi.restoreAllMocks() })
 
 describe('guide reader', () => {
+  it('opens an article directly from a readable library fragment', async () => {
+    list.mockResolvedValue([{ ...intro, slug: 'claude-code' }, { ...billing, slug: 'billing-help' }])
+    const router = await open('/guides#claude-code')
+    expect(router.currentRoute.value.path).toBe('/guides/claude-code')
+    expect(router.currentRoute.value.hash).toBe('')
+    expect(wrapper.get('article h1').text()).toBe('First steps')
+  })
+
+  it('offers unique section links, copies an absolute link and decodes direct-entry fragments', async () => {
+    const scroll = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+    const router = await open('/guides/first#%E9%85%8D%E7%BD%AE-2')
+    const heads = wrapper.findAll('article h2[id]')
+    await vi.waitFor(() => expect(scroll.mock.contexts.at(-1)).toBe(heads[1].element))
+    const anchors = wrapper.findAll('article .guide-heading-link')
+    expect(anchors.map(a => decodeURIComponent(a.attributes('href')))).toEqual(['/guides/first#配置', '/guides/first#配置-2'])
+    await wrapper.findAll('.guide-heading-copy')[0].trigger('click')
+    expect(decodeURIComponent(copy.mock.calls.at(-1)![0])).toBe(`${window.location.origin}/guides/first#配置`)
+    await anchors[0].trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.hash).toBe('#配置')
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+  })
+
+  it('enters and exits full-width reading while preserving the article and prioritizing image Escape', async () => {
+    get.mockResolvedValue({ ...intro, content: '## Setup\n\n![Screen](https://example.com/screen.png)' })
+    await open('/guides/first')
+    const toggle = wrapper.get('[data-testid="guide-fullscreen"]')
+    await toggle.trigger('click')
+    expect(wrapper.get('[data-fullscreen]').attributes('data-fullscreen')).toBe('true')
+    expect(toggle.text()).toContain('Exit full screen')
+    expect(wrapper.get('nav[aria-label="Articles"]').exists()).toBe(true)
+    await wrapper.get('article img').trigger('click'); await flushPromises()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.get('[data-fullscreen]').attributes('data-fullscreen')).toBe('true')
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.get('[data-fullscreen]').attributes('data-fullscreen')).toBe('false')
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(toggle.element)
+    await toggle.trigger('click'); await toggle.trigger('click')
+    expect(wrapper.get('[data-fullscreen]').attributes('data-fullscreen')).toBe('false')
+  })
+
+  it('canonicalizes legacy IDs, keeps section/query links and uses slugs throughout navigation', async () => {
+    list.mockResolvedValue([{ ...intro, slug: 'first-steps' }, { ...billing, slug: 'billing-help' }])
+    get.mockImplementation(async id => ({ ...[intro, billing].find(item => item.id === id), slug: id === 'first' ? 'first-steps' : 'billing-help', content }))
+    const router = await open('/guides/first?from=help#配置-2')
+    expect(router.currentRoute.value.path).toBe('/guides/first-steps')
+    expect(router.currentRoute.value.query).toEqual({ from: 'help' })
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#配置-2')
+    expect(wrapper.get('article h1').text()).toBe('First steps')
+    expect(wrapper.get('a[rel="prev"]').attributes('href')).toBe('/guides/billing-help')
+    expect(wrapper.get('nav[aria-label="On this page"] a').attributes('href')).toContain('/guides/first-steps')
+    expect(get).toHaveBeenCalledTimes(1)
+    wrapper.getComponent({ name: 'GuideSearch' }).vm.$emit('select', 'billing', 'example')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/guides/billing-help')
+    expect(wrapper.get('article mark').text()).toBe('example')
+  })
+
   it('opens screenshots by keyboard, traps focus, closes on Escape and preserves linked images', async () => {
     get.mockResolvedValue({ ...intro, content: '![Menu](https://example.com/menu.png)\n\n[![Linked](https://example.com/link.png)](https://example.com)' })
     await open('/guides/first')

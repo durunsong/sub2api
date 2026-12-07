@@ -1,4 +1,5 @@
 export default {
+  anchorHint: 'Headings get section links automatically. To keep a link when renaming a heading, add a fixed ID (start with a lowercase letter; use lowercase letters, numbers, hyphens or underscores; up to 80 characters), for example:',
   imageUrlError: 'Use a complete HTTPS image URL, or a URL on this site’s origin.',
   imageSteps: 'Screenshot steps', imageUrls: 'Image URLs (one per line)', stepColumn: 'Steps', description: 'Description',
   imageStepsHint: 'Images appear in order on the left, with instructions on the right. Edit the inserted Markdown or insert another group of steps.',

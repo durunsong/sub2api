@@ -3,6 +3,15 @@ import DOMPurify from 'dompurify'
 import { renderGuideMarkdown } from '../guideMarkdown'
 
 describe('guide article markup shared by the editor and reader', () => {
+  it('supports explicit stable section IDs without allowing authored HTML attributes', () => {
+    const { headings, html } = renderGuideMarkdown('## Claude Code\n## **安装** {#claude-code}\n## 设置 {#claude-code}\n## Renamed {#install}\n## Unsafe {#bad/id}\n\n<h2 id="injected" onclick="bad()">Safe</h2>')
+    expect(headings.map(h => h.id)).toEqual(['claude-code-2', 'claude-code', 'claude-code-3', 'install', 'unsafe-badid', 'safe'])
+    expect(headings[1].text).toBe('安装')
+    expect(html).not.toContain('{#claude-code}')
+    expect(html).toContain('<strong>安装</strong>')
+    expect(html).not.toMatch(/onclick=|id="injected"/)
+  })
+
   it('renders empty content when the sanitizer cannot create a fragment', () => {
     const sanitize = vi.spyOn(DOMPurify, 'sanitize').mockReturnValueOnce(null as never)
     try {

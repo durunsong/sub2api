@@ -14,6 +14,7 @@ var (
 
 type GuideSummary struct {
 	ID        string `json:"id"`
+	Slug      string `json:"slug"`
 	Title     string `json:"title"`
 	Category  string `json:"category"`
 	SortOrder int64  `json:"sort_order"`
@@ -21,6 +22,7 @@ type GuideSummary struct {
 
 type GuideSearchResult struct {
 	ID       string `json:"id"`
+	Slug     string `json:"slug"`
 	Title    string `json:"title"`
 	Category string `json:"category"`
 	Snippet  string `json:"snippet"`
@@ -34,7 +36,8 @@ type GuideFields struct {
 }
 
 type GuideDetail struct {
-	ID string `json:"id"`
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
 	GuideFields
 }
 

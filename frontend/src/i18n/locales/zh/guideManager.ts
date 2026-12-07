@@ -1,4 +1,5 @@
 export default {
+  anchorHint: '标题会自动生成小节链接。需要改标题后仍保留同一链接时，可添加固定标识（小写字母开头，可含数字、短横线和下划线，最多80个字符），例如：',
   imageUrlError: '图片请使用完整的 HTTPS 网址，或与当前站点同源的网址。',
   imageSteps: '图文步骤', imageUrls: '图片网址（每行一个）', stepColumn: '步骤', description: '说明',
   imageStepsHint: '多张图片会按顺序排列在左侧，说明放在右侧。插入后可在正文继续编辑，也可以再次插入下一组步骤。',

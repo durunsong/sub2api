@@ -1,4 +1,9 @@
 export default {
+  sectionLink: 'Link to: {title}',
+  copySectionLink: 'Copy section link: {title}',
+  copyArticleLink: 'Copy article link',
+  enterFullscreen: 'Read full screen',
+  exitFullscreen: 'Exit full screen',
   imagePreview: 'Image preview', enlargeImage: 'Enlarge image: {alt}', closeImage: 'Close image', imageFailed: 'The image could not load. Close and retry, or ask the author to check its URL.',
   title: 'User guide',
   articles: 'Articles',

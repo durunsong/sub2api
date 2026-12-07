@@ -16,7 +16,7 @@ import (
 type guideHandlerRepo struct{ service.GuideRepository }
 
 func (guideHandlerRepo) ListPublished(context.Context) ([]service.GuideSummary, error) {
-	return []service.GuideSummary{{ID: "guide", Title: "Intro", Category: "Start", SortOrder: 2}}, nil
+	return []service.GuideSummary{{ID: "guide", Slug: "intro", Title: "Intro", Category: "Start", SortOrder: 2}}, nil
 }
 
 func (guideHandlerRepo) Published(context.Context, string) (service.GuideDetail, error) {
@@ -27,7 +27,7 @@ func (guideHandlerRepo) SetPublished(_ context.Context, id string, rev int64, pu
 	if rev != 2 {
 		return service.GuideDraft{}, service.ErrGuideConflict
 	}
-	return service.GuideDraft{GuideDetail: service.GuideDetail{ID: id, GuideFields: service.GuideFields{Title: "Intro", Category: "Start", SortOrder: 2, Content: "Body"}}, Revision: 3, Published: publish}, nil
+	return service.GuideDraft{GuideDetail: service.GuideDetail{ID: id, Slug: "intro", GuideFields: service.GuideFields{Title: "Intro", Category: "Start", SortOrder: 2, Content: "Body"}}, Revision: 3, Published: publish}, nil
 }
 
 func TestGuideHandlerEnvelopeAndRevision(t *testing.T) {
@@ -43,9 +43,9 @@ func TestGuideHandlerEnvelopeAndRevision(t *testing.T) {
 		status             int
 		json               string
 	}{
-		{"GET", "/guides", "", 200, `{"code":0,"message":"success","data":[{"id":"guide","title":"Intro","category":"Start","sort_order":2}]}`},
+		{"GET", "/guides", "", 200, `{"code":0,"message":"success","data":[{"id":"guide","slug":"intro","title":"Intro","category":"Start","sort_order":2}]}`},
 		{"GET", "/guides/missing", "", 404, ""},
-		{"POST", "/admin/guides/guide/publish", `{"revision":2}`, 200, `{"code":0,"message":"success","data":{"id":"guide","title":"Intro","category":"Start","sort_order":2,"content":"Body","revision":3,"published":true,"has_changes":false}}`},
+		{"POST", "/admin/guides/guide/publish", `{"revision":2}`, 200, `{"code":0,"message":"success","data":{"id":"guide","slug":"intro","title":"Intro","category":"Start","sort_order":2,"content":"Body","revision":3,"published":true,"has_changes":false}}`},
 		{"POST", "/admin/guides/guide/publish", `{"revision":1}`, 409, ""},
 		{"POST", "/admin/guides/guide/publish", `{}`, 400, ""}, {"PUT", "/admin/guides/guide", `{"revision":1,"title":"Title"}`, 400, ""}, {"DELETE", "/admin/guides/guide?revision=0", "", 400, ""}, {"DELETE", "/admin/guides/guide", "", 400, ""},
 	} {

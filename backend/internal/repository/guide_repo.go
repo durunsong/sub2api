@@ -14,12 +14,12 @@ type guideRepository struct{ db *sql.DB }
 
 func NewGuideRepository(db *sql.DB) service.GuideRepository { return &guideRepository{db: db} }
 
-const draftColumns = `id, title, category, sort_order, content, revision, published_title IS NOT NULL,
+const draftColumns = `id, COALESCE(slug, ''), title, category, sort_order, content, revision, published_title IS NOT NULL,
  (title, category, sort_order, content) IS DISTINCT FROM (published_title, published_category, published_sort_order, published_content)`
 
 func scanGuideDraft(row interface{ Scan(...any) error }) (service.GuideDraft, error) {
 	var d service.GuideDraft
-	err := row.Scan(&d.ID, &d.Title, &d.Category, &d.SortOrder, &d.Content, &d.Revision, &d.Published, &d.HasChanges)
+	err := row.Scan(&d.ID, &d.Slug, &d.Title, &d.Category, &d.SortOrder, &d.Content, &d.Revision, &d.Published, &d.HasChanges)
 	return d, err
 }
 
@@ -41,7 +41,7 @@ func (r *guideRepository) ListDrafts(ctx context.Context) ([]service.GuideDraft,
 }
 
 func (r *guideRepository) ListPublished(ctx context.Context) ([]service.GuideSummary, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, published_title, published_category, published_sort_order FROM guides WHERE published_title IS NOT NULL ORDER BY published_sort_order, id`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id, slug, published_title, published_category, published_sort_order FROM guides WHERE published_title IS NOT NULL ORDER BY published_sort_order, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (r *guideRepository) ListPublished(ctx context.Context) ([]service.GuideSum
 	out := []service.GuideSummary{}
 	for rows.Next() {
 		var g service.GuideSummary
-		if err := rows.Scan(&g.ID, &g.Title, &g.Category, &g.SortOrder); err != nil {
+		if err := rows.Scan(&g.ID, &g.Slug, &g.Title, &g.Category, &g.SortOrder); err != nil {
 			return nil, err
 		}
 		out = append(out, g)
@@ -60,7 +60,7 @@ func (r *guideRepository) ListPublished(ctx context.Context) ([]service.GuideSum
 func (r *guideRepository) SearchPublished(ctx context.Context, query string) ([]service.GuideSearchResult, error) {
 	// PostgreSQL's i and q flags match case-insensitively and quote the entire query.
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, published_title, published_category, published_content
+		SELECT id, slug, published_title, published_category, published_content
 		FROM guides WHERE published_title IS NOT NULL AND (published_title ~ $1 OR published_content ~ $1)
 		ORDER BY (published_title ~ $1) DESC, published_sort_order, id LIMIT 12`, "(?iq)"+query)
 	if err != nil {
@@ -72,7 +72,7 @@ func (r *guideRepository) SearchPublished(ctx context.Context, query string) ([]
 	for rows.Next() {
 		var hit service.GuideSearchResult
 		var body []byte
-		if err := rows.Scan(&hit.ID, &hit.Title, &hit.Category, &body); err != nil {
+		if err := rows.Scan(&hit.ID, &hit.Slug, &hit.Title, &hit.Category, &body); err != nil {
 			return nil, err
 		}
 		hit.Snippet, err = guideSnippet(body, needle)
@@ -89,7 +89,7 @@ func (r *guideRepository) SearchPublished(ctx context.Context, query string) ([]
 
 func (r *guideRepository) Published(ctx context.Context, id string) (service.GuideDetail, error) {
 	var g service.GuideDetail
-	err := r.db.QueryRowContext(ctx, `SELECT id, published_title, published_category, published_sort_order, published_content FROM guides WHERE id=$1 AND published_title IS NOT NULL`, id).Scan(&g.ID, &g.Title, &g.Category, &g.SortOrder, &g.Content)
+	err := r.db.QueryRowContext(ctx, `SELECT id, slug, published_title, published_category, published_sort_order, published_content FROM guides WHERE (id=$1 OR slug=$1) AND published_title IS NOT NULL ORDER BY (id=$1) DESC LIMIT 1`, id).Scan(&g.ID, &g.Slug, &g.Title, &g.Category, &g.SortOrder, &g.Content)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = service.ErrGuideNotFound
 	}

@@ -2,6 +2,7 @@ import { apiClient } from './client'
 
 export interface GuideSummary {
   id: string
+  slug?: string
   title: string
   category: string
   sort_order: number
@@ -15,7 +16,7 @@ export interface GuideArticle extends GuideSummary {
   content: string
 }
 
-export type GuideInput = Omit<GuideArticle, 'id'>
+export type GuideInput = Omit<GuideArticle, 'id' | 'slug'>
 
 export interface GuideDraft extends GuideArticle {
   revision: number

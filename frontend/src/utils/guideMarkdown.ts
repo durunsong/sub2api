@@ -20,13 +20,30 @@ export function renderGuideMarkdown(content: string, search = '') {
   }
   const used = new Set<string>()
   const nextSuffix = new Map<string, number>()
-  const headings = Array.from(fragment.querySelectorAll('h1,h2,h3,h4,h5,h6'), el => {
+  const elements = Array.from(fragment.querySelectorAll('h1,h2,h3,h4,h5,h6'))
+  const explicit = elements.map(el => (el.textContent ?? '').match(/\s+\{#([a-z][a-z0-9_-]{0,79})\}\s*$/)?.[1])
+  const reserved = new Set(explicit.filter((id): id is string => !!id))
+  const headings = elements.map((el, index) => {
+    const customId = explicit[index]
+    if (customId) {
+      // Remove only the trailing marker, preserving the heading's inline markup.
+      let remaining = (el.textContent ?? '').match(/\s+\{#[a-z][a-z0-9_-]{0,79}\}\s*$/)![0].length
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      const nodes: Text[] = []
+      while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+      for (const node of nodes.reverse()) {
+        const count = Math.min(remaining, node.length)
+        node.deleteData(node.length - count, count)
+        remaining -= count
+        if (!remaining) break
+      }
+    }
     const text = (el.textContent ?? '').trim()
-    const base = text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').trim().replace(/\s+/g, '-') || 'section'
+    const base = customId || text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').trim().replace(/\s+/g, '-') || 'section'
     let id = base
-    if (used.has(id)) {
+    if (used.has(id) || (!customId && reserved.has(id))) {
       let suffix = nextSuffix.get(base) ?? 2
-      do { id = `${base}-${suffix++}` } while (used.has(id))
+      do { id = `${base}-${suffix++}` } while (used.has(id) || reserved.has(id))
       nextSuffix.set(base, suffix)
     }
     el.id = id
