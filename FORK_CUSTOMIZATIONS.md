@@ -1,8 +1,14 @@
 # sub2api Fork 自定义功能清单
 
-当前整合版本为 **v0.2.27**，基于官方
-[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.27**，并保留本 Fork
+当前整合版本为 **v0.2.28**，基于官方
+[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.28**，并保留本 Fork
 的全部定制能力。
+
+## v0.2.28 同步（2026-12-07）
+
+合入跨平台 Composite 账号池、独立 Ollama Cloud 平台、Codex zstd 与可选上游 gzip、Gemini Responses 会话/搜索、GPT Image 2.6 统一图片与遮罩、Simple 分组隔离、WS 队列/续链、CC Switch HTTP/WS、代理搜索及迟到支付恢复等能力。保留 Kiro、XorPay、Access Ban、余额不透支、全期额度/永久重置卡/永久 Token、双工作台、分组批量排序、教程和品牌定制。Kiro 继续走专用协议及 credits，Gemini 私密请求禁止读写共享会话缓存，余额提醒使用实扣金额。
+
+目标 `aa5d53fe81509314f371d53e3b3aa6495ac88b00`，239 commits / 461 路径；6 份部署/环境示例保持 Fork 现状。新迁移只在隔离测试数据库验证，未执行生产迁移或部署。[同步验证](openspec/changes/sync-upstream-v0-2-28/verification.md)
 
 ## v0.2.27 同步（2026-12-02）
 

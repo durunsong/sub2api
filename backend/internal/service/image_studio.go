@@ -344,7 +344,7 @@ func (s *GatewayService) ImageStudioPricing(ctx context.Context, userID int64, g
 	if s.channelService != nil {
 		fields = s.channelService.ResolveChannelMapping(ctx, group.ID, model).ToUsageFields(model, canonical)
 	}
-	model = s.recordUsageBillingModel(ctx, key, &ForwardResult{Model: model, UpstreamModel: canonical}, fields)
+	model = s.recordUsageBillingModel(ctx, key, nil, &ForwardResult{Model: model, UpstreamModel: canonical, ImageEndpoint: true}, fields)
 	var user *User
 	if userID > 0 {
 		user = &User{ID: userID}

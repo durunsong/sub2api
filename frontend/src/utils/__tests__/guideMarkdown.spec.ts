@@ -1,7 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import DOMPurify from 'dompurify'
 import { renderGuideMarkdown } from '../guideMarkdown'
 
 describe('guide article markup shared by the editor and reader', () => {
+  it('renders empty content when the sanitizer cannot create a fragment', () => {
+    const sanitize = vi.spyOn(DOMPurify, 'sanitize').mockReturnValueOnce(null as never)
+    try {
+      expect(renderGuideMarkdown('<script>unsafe()</script>')).toEqual({ html: '', headings: [], hasImageSteps: false })
+    } finally {
+      sanitize.mockRestore()
+    }
+  })
   it('formats screenshot steps without treating ordinary tables as instructional layouts', () => {
     const { html } = renderGuideMarkdown('| 步骤 | 说明 |\n| --- | --- |\n| ![首页](https://example.com/one.png)<br>![菜单](https://example.com/two.png) | **入口**<br>点击菜单 |', '入口')
     const root = document.createElement('div')

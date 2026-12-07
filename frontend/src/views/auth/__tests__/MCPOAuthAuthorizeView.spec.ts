@@ -38,13 +38,15 @@ function render() {
 }
 // The scope/permission pickers are common Select instances; their panels teleport to body.
 // Closed panels linger in the DOM until their leave transition ends (two rAF frames in jsdom),
-// so close any open panel first, wait it out, and expect exactly one portal afterwards.
+// so wait for the closed portal to leave instead of assuming frames finish within 50 ms.
 async function openDropdown(wrapper: VueWrapper, id: string) {
   for (const trigger of wrapper.findAll('button[aria-haspopup="true"]')) {
     if (trigger.attributes('aria-expanded') === 'true') await trigger.trigger('click')
   }
   await nextTick()
-  await new Promise(resolve => setTimeout(resolve, 50))
+  await vi.waitFor(() => {
+    expect(document.body.querySelectorAll('.select-dropdown-portal')).toHaveLength(0)
+  })
   await wrapper.get(`#${id}`).trigger('click')
   await nextTick()
   const portals = document.body.querySelectorAll<HTMLElement>('.select-dropdown-portal')

@@ -7,7 +7,7 @@ export function renderGuideMarkdown(content: string, search = '') {
     ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'start', 'align'],
     ALLOW_DATA_ATTR: false,
     RETURN_DOM_FRAGMENT: true,
-  })
+  }) ?? document.createDocumentFragment()
   // Recognize only the documented two-column template after sanitization.
   for (const table of fragment.querySelectorAll('table')) {
     const headers = Array.from(table.tHead?.rows[0]?.cells ?? [])
