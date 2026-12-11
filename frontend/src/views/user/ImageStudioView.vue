@@ -23,11 +23,11 @@ import { normalizeDimensions, isValidCustomSize, selectablePriceTiers } from '@/
 import { GEMINI_IMAGE_ASPECT_RATIOS, type ImageCategory, type ImageEdit, type ImageHistory, type MaskEditResult } from '@/features/image-studio/types'
 
 const { t, te, locale } = useI18n()
-const props = withDefaults(defineProps<{ inactive?: boolean; workspaceFullscreen?: boolean }>(), { inactive: false, workspaceFullscreen: false })
+const props = withDefaults(defineProps<{ inactive?: boolean }>(), { inactive: false })
 const studio = reactive(useImageStudio())
 const auth = useAuthStore()
 const app = useAppStore()
-const fullscreen = ref(false)
+const fullscreen = defineModel<boolean>('workspaceFullscreen', { default: false })
 const uploadInput = ref<HTMLInputElement>()
 const importInput = ref<HTMLInputElement>()
 const assetUploadInput = ref<HTMLInputElement>()
@@ -389,7 +389,7 @@ function previewHistory(item: ImageHistory) {
 </script>
 
 <template>
-  <AppLayout :fullscreen="inactive ? workspaceFullscreen : fullscreen">
+  <AppLayout :fullscreen="fullscreen">
     <header class="studio-toolbar -mt-2 mb-3 flex flex-wrap items-center gap-3 md:-mt-3 lg:-mt-4">
       <slot name="workspace-tabs" />
       <p class="min-w-32 flex-1 text-xs leading-5 text-gray-500 dark:text-dark-300">{{ t(inactive ? 'videoStudio.localOnly' : 'imageStudio.localNotice') }}</p>

@@ -585,6 +585,8 @@ frontend/src/i18n/locales/en/misc.ts
 
 ### 8.8 在线 AI 生图工作台（Fork 新增，2026-11-17）
 
+- 全屏状态同步（2026-12-11）：图片与视频 Tab 通过 `MediaStudioView` 共用页面级全屏状态；按钮切换或 `tab` 查询参数变化都保持当前状态，任一 Tab 的全屏按钮或 Esc 退出同步生效。保留草稿、面板挂载和弹窗优先处理 Esc；不新增持久化或请求。回归入口：`frontend/src/features/image-studio/components/__tests__/ImageStudioView.spec.ts`。
+
 - 跨菜单续跑（2026-12-07）：`useImageStudio()` 按 Vue 应用惰性复用独立作用域，离开工作台后请求、并发队列、草稿自动保存和 Web Lock 持续存活。站内前进/后退或菜单返回显示同一任务及已保存/未保存结果，不重新初始化或重发生成。账号切换/退出同步清理旧请求与内容，应用销毁释放数据库、锁及事件监听；reload 保持中断与手工重试语义。后端、计费、IndexedDB 格式、视频和 AI 文本工作流不变，无新增依赖。设计与验证见 `openspec/changes/persist-image-studio-session/`，浏览器回归入口为 `frontend/e2e/image-studio-navigation.cjs`。
   账号隔离补充：退出后不请求授权目录；切号重置张数等参数后加载新用户草稿。storage 事件中止跨标签切号后的旧队列；图片专用 adapter 在共享拦截器之后校验真实 JWT user_id 与任务归属，旧成功响应/401 不得串入新账号或清除其登录。同用户刷新令牌继续允许，服务器继续负责 JWT 签名与权限校验；共享 API client 不变。
 

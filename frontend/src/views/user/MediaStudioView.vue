@@ -17,7 +17,7 @@ document.addEventListener('keydown', escape);
 onBeforeUnmount(() => document.removeEventListener('keydown', escape));
 </script>
 <template>
-<ImageStudioView :inactive="tab==='video'" :workspace-fullscreen="fullscreen">
+<ImageStudioView :inactive="tab==='video'" v-model:workspace-fullscreen="fullscreen">
 <template #workspace-tabs>
 <StudioTabs v-model="tab" compact />
 </template>

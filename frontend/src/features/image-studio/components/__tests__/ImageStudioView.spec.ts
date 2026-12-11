@@ -3,9 +3,11 @@ import en from '@/i18n/locales/en/imageStudio'
 import zh from '@/i18n/locales/zh/imageStudio'
 import MaskEditor from '../MaskEditor.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import { nextTick, reactive } from 'vue'
+import { nextTick, reactive, type Component, type Plugin } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ImageStudioView from '@/views/user/ImageStudioView.vue'
+import MediaStudioView from '@/views/user/MediaStudioView.vue'
 
 const fixture = vi.hoisted(() => ({ state: {} as Record<string, any>, auth: { user: { id: 1 } } }))
 vi.mock('vue-i18n', async (original) => ({ ...(await original<typeof import('vue-i18n')>()), useI18n: () => ({ t: (key: string) => key, te: () => true, locale: { value: 'en' } }) }))
@@ -37,15 +39,53 @@ beforeEach(() => {
   }
 })
 
-function render() {
-  return mount(ImageStudioView, { attachTo: document.body, global: { stubs: {
-    AppLayout: { template: '<div><slot /></div>' },
+function render(component: Component = ImageStudioView, plugins: Plugin[] = []) {
+  return mount(component, { attachTo: document.body, global: { plugins, stubs: {
+    AppLayout: { name: 'AppLayout', props: ['fullscreen'], template: '<div><slot /></div>' },
     BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
-    GenerationPending: true, ConfirmDialog: true, BlobImage: true, Select: true, Icon: true, MaskEditor: true, WorkflowLibrary: true
+    GenerationPending: true, ConfirmDialog: true, BlobImage: true, Select: true, Icon: true, MaskEditor: true, WorkflowLibrary: true, VideoStudio: true
   } } })
 }
 
 describe('ImageStudioView', () => {
+  it.each(['image', 'video'] as const)('shares fullscreen across tabs when entered from %s', async initialTab => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/image-studio', component: MediaStudioView }] })
+    await router.push(`/image-studio?tab=${initialTab}`)
+    await router.isReady()
+    const wrapper = render(MediaStudioView, [router])
+    const otherTab = initialTab === 'image' ? 'video' : 'image'
+    const toggle = () => wrapper.findAll('button').find(button => button.isVisible() && /(?:imageStudio\.(?:enter|exit)Fullscreen|videoStudio\.(?:fullscreen|exitFullscreen))/.test(button.text()))!
+    const prompt = wrapper.get('#studio-prompt')
+    await prompt.setValue('Keep this draft across tabs')
+    expect(wrapper.getComponent({ name: 'AppLayout' }).props('fullscreen')).toBe(false)
+    await toggle().trigger('click')
+    expect(wrapper.getComponent({ name: 'AppLayout' }).props('fullscreen')).toBe(true)
+
+    await wrapper.get(`[data-studio-tab="${otherTab}"]`).trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBe(otherTab)
+    expect(wrapper.getComponent({ name: 'AppLayout' }).props('fullscreen')).toBe(true)
+    expect(toggle().attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('#studio-panel-image').classes()).toContain('is-fullscreen')
+    expect(wrapper.get('#studio-panel-video').classes()).toContain('video-fullscreen')
+    expect(wrapper.get('#studio-prompt').element).toBe(prompt.element)
+    expect((prompt.element as HTMLTextAreaElement).value).toBe('Keep this draft across tabs')
+
+    await toggle().trigger('click')
+    await router.push(`/image-studio?tab=${initialTab}`)
+    await flushPromises()
+    expect(wrapper.getComponent({ name: 'AppLayout' }).props('fullscreen')).toBe(false)
+    expect(toggle().attributes('aria-pressed')).toBe('false')
+
+    await toggle().trigger('click')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await nextTick()
+    await wrapper.get(`[data-studio-tab="${otherTab}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.getComponent({ name: 'AppLayout' }).props('fullscreen')).toBe(false)
+    expect(toggle().attributes('aria-pressed')).toBe('false')
+  })
+
   it('distinguishes requested dimensions from the decoded result', async () => {
     fixture.state.history[0].snapshot.size = '1024x1024'
     const wrapper = render()
