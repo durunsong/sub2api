@@ -2,11 +2,13 @@
 
 > **上游官方仓库**：[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api)
 > **本 Fork 远程**：`origin` → `durunsong/sub2api`（中转/部署用）
-> **对比基准**：官方 tag **`v0.2.28`**（同步于 2026-12-07；官方无 v0.1.174 tag）
-> **本 Fork 当前版本**：`backend/cmd/server/VERSION` = **0.2.28**
-> **最新同步统计**：`v0.2.27..v0.2.28` 共 239 个提交、461 个路径。目标 `aa5d53fe81509314f371d53e3b3aa6495ac88b00`。环境示例保留 Fork 版本。
-> **当前工作区**：已合入官方 v0.2.28，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
+> **对比基准**：官方 tag **`v0.2.29`**（同步于 2026-12-12；官方无 v0.1.174 tag）
+> **本 Fork 当前版本**：`backend/cmd/server/VERSION` = **0.2.29**
+> **最新同步统计**：`v0.2.28..v0.2.29` 共 23 个提交、88 个路径。目标 `b0d97176144fddc6e860a011bb43e10397650165`。合入 83 个路径，另 5 个仅涉及赞助商调整，保留原状。
+> **当前工作区**：已合入官方 v0.2.29，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
 > **维护**：新增 Fork 定制后，请同步更新本文与根目录 `AGENTS.md` 摘要。
+
+v0.2.29 新增 GPT-6.3 Astra 模型、价卡、HTTP 与 WebSocket 推理策略和实际转发模型冷却。OpenAI OAuth 母账号开启自动重置时可选择 5 小时、7 天或两者，旧配置默认选择两者，不影响订阅重置卡。仅使用自定义地址的 OpenAI API Key 账号可开启忽略上游 `default` 档位降级，官方地址沿用原计费行为。构建升级至 Go 1.27.5，无 SQL 变化。[v0.2.29 验证记录](../openspec/changes/sync-upstream-v0-2-29/verification.md)。
 
 合入跨平台 Composite 账号池、独立 Ollama Cloud 平台、Codex zstd 与可选上游 gzip、Gemini Responses 会话/搜索、GPT Image 2.6 统一图片与遮罩、Simple 分组隔离、WS 队列/续链、CC Switch HTTP/WS、代理搜索及迟到支付恢复等能力。保留 Kiro、XorPay、Access Ban、余额不透支、全期额度/永久重置卡/永久 Token、双工作台、分组批量排序、教程和品牌定制。Kiro 继续走专用协议及 credits，Gemini 私密请求禁止读写共享会话缓存，余额提醒使用实扣金额。 新迁移 `243_ollama_cloud_channel_monitor_provider.sql` 按完整文件名与既有迁移共存，历史 SQL 不改。[v0.2.28 验证记录](../openspec/changes/sync-upstream-v0-2-28/verification.md)。
 
@@ -24,7 +26,7 @@ v0.2.21 整合时另补齐目标版本的缓存 TTL 传递缺口：WS v2 逐轮/
 | **`AGENTS.md`**（项目根）              | AI 协作**强制摘要**与禁区，改代码前必读                       |
 | **`FORK_CUSTOMIZATIONS.md`**（项目根） | 历史清单，已收敛到本文；保留作快捷索引                        |
 
-**注意**：本 Fork 已同步官方至 **v0.2.28**，但 **`upstream/main` 仍可能领先**。与官方同步时以目标 release **tag** 为准，不带入 tag 后的 `main` 内容；merge `main` 前务必先读本文 Fork 定制章节，禁止 blindly 采用上游覆盖 Kiro / XorPay / Access Ban 等模块。
+**注意**：本 Fork 已同步官方至 **v0.2.29**，但 **`upstream/main` 仍可能领先**。与官方同步时以目标 release **tag** 为准，不带入 tag 后的 `main` 内容；merge `main` 前务必先读本文 Fork 定制章节，禁止 blindly 采用上游覆盖 Kiro / XorPay / Access Ban 等模块。
 
 合入按账号配置的内容审核、Codex 模型目录 ETag 与隐藏自动模式、网关退避提示、WS 回放内存限制、用量导出和 Gemini 计价更新。私密工作台请求沿用同步审核并隔离共享缓存。用户用量页保留隐藏标准费用的定制。 [v0.2.27 同步验证](../openspec/changes/sync-upstream-v0-2-27/verification.md)
 

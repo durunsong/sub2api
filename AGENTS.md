@@ -14,8 +14,8 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 | 项           | 值                                                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------ |
 | 上游官方     | https://github.com/Wei-Shaw/sub2api                                                                                |
-| 已同步基线   | tag **v0.2.28**（官方无 v0.1.174 tag）                                                                             |
-| 当前 VERSION | `backend/cmd/server/VERSION` = **0.2.28**                                                                          |
+| 已同步基线   | tag **v0.2.29**（官方无 v0.1.174 tag）                                                                             |
+| 当前 VERSION | `backend/cmd/server/VERSION` = **0.2.29**                                                                          |
 | 完整差异文档 | **`docs/FORK_VS_UPSTREAM.md`**（相对历史基线；含 Fork 扩展见文档 §8.2 / §12；快捷清单见 `FORK_CUSTOMIZATIONS.md`） |
 | 快捷索引     | `FORK_CUSTOMIZATIONS.md`                                                                                           |
 
@@ -271,6 +271,8 @@ Access Ban 迁移顺序：`159` 建表 → `160` 扩展 rule_type / ua_pattern�
 
 ## 7. 同步上游
 
+v0.2.29：支持 GPT-6.3 Astra、按实际转发模型冷却、OpenAI OAuth 自动重置窗口选择及自定义中转 API Key 的 default 档位计费选项。账号自动重置与 Fork 订阅重置卡独立；保留 Vertex 地区选择、Kiro、计费、工作台及教程定制。Go 1.27.5，`x/text` 仍为直接依赖，无 SQL 变化。见 [同步验证](openspec/changes/sync-upstream-v0-2-29/verification.md)。
+
 v0.2.28：合入跨平台 Composite 账号池、独立 Ollama Cloud 平台、Codex zstd 与可选上游 gzip、Gemini Responses 会话/搜索、GPT Image 2.6 统一图片与遮罩、Simple 分组隔离、WS 队列/续链、CC Switch HTTP/WS、代理搜索及迟到支付恢复等能力。保留 Kiro、XorPay、Access Ban、余额不透支、全期额度/永久重置卡/永久 Token、双工作台、分组批量排序、教程和品牌定制。Kiro 继续走专用协议及 credits，Gemini 私密请求禁止读写共享会话缓存，余额提醒使用实扣金额。 新增 `243_ollama_cloud_channel_monitor_provider.sql` 与旧同号文件并存；历史 SQL 和部署配置不改。验证见 `openspec/changes/sync-upstream-v0-2-28/verification.md`。
 
 v0.2.27 合入按账号配置的内容审核、Codex 模型目录 ETag 与隐藏自动模式、网关退避提示、WS 回放内存限制、用量导出和 Gemini 计价更新。私密工作台请求沿用同步审核并隔离共享缓存。用户用量页保留隐藏标准费用的定制。 验证见 `openspec/changes/sync-upstream-v0-2-27/verification.md`。
@@ -281,7 +283,7 @@ v0.2.25 已整合：请求头身份变量及错误详情、上游分组名称/�
 
 见 `docs/FORK_VS_UPSTREAM.md` §14。原则：**Kiro + XorPay + Access Ban + 提示词审计 + 套餐续期 + Ops + UI 品牌等全部定制保留**。
 
-`upstream/main` 可能领先于 v0.2.28；同步时以 release tag 为基线，不带入 tag 后的 `main` 内容，并逐文件保留 Fork 模块。
+`upstream/main` 可能领先于 v0.2.29；同步时以 release tag 为基线，不带入 tag 后的 `main` 内容，并逐文件保留 Fork 模块。
 
 ---
 

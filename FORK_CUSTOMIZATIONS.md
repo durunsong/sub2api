@@ -1,8 +1,12 @@
 # sub2api Fork 自定义功能清单
 
-当前整合版本为 **v0.2.28**，基于官方
-[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.28**，并保留本 Fork
+当前整合版本为 **v0.2.29**，基于官方
+[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.29**，并保留本 Fork
 的全部定制能力。
+
+## v0.2.29 同步（2026-12-12）
+
+支持 GPT-6.3 Astra、映射后模型冷却、OpenAI OAuth 账号 5 小时及 7 天自动重置条件独立选择。自定义中转 API Key 可显式忽略上游 `default` 档位降级，默认关闭。保留 Fork 的 Vertex 地区选择、Kiro、XorPay、访问封禁、永久 Token、重置卡、余额下限、双工作台及教程。无新增迁移。[同步验证](openspec/changes/sync-upstream-v0-2-29/verification.md)
 
 ## v0.2.28 同步（2026-12-07）
 
