@@ -14,7 +14,6 @@ type InvoiceFields struct {
 	BankName       string `json:"bank_name"`
 	BankAccount    string `json:"bank_account"`
 	CreditCode     string `json:"credit_code"`
-	BankAddress    string `json:"bank_address"`
 	CompanyAddress string `json:"company_address"`
 	Phone          string `json:"phone"`
 }

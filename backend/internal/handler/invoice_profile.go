@@ -62,7 +62,6 @@ func (h *UserHandler) invoice(c *gin.Context, id int64) {
 		BankName       *string `json:"bank_name"`
 		BankAccount    *string `json:"bank_account"`
 		CreditCode     *string `json:"credit_code"`
-		BankAddress    *string `json:"bank_address"`
 		CompanyAddress *string `json:"company_address"`
 		Phone          *string `json:"phone"`
 	}
@@ -78,7 +77,7 @@ func (h *UserHandler) invoice(c *gin.Context, id int64) {
 		limit    int
 	}{
 		{req.AccountName, &f.AccountName, 200}, {req.BankName, &f.BankName, 200}, {req.BankAccount, &f.BankAccount, 80},
-		{req.CreditCode, &f.CreditCode, 64}, {req.BankAddress, &f.BankAddress, 300}, {req.CompanyAddress, &f.CompanyAddress, 300}, {req.Phone, &f.Phone, 64},
+		{req.CreditCode, &f.CreditCode, 64}, {req.CompanyAddress, &f.CompanyAddress, 300}, {req.Phone, &f.Phone, 64},
 	} {
 		if field.src == nil || utf8.RuneCountInString(*field.src) > field.limit || strings.IndexFunc(*field.src, unicode.IsControl) >= 0 || strings.ContainsAny(*field.src, "\u2028\u2029") {
 			response.BadRequest(c, "Invalid invoice field")

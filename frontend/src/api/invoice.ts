@@ -6,7 +6,6 @@ export const invoiceLimits = {
   bank_name: 200,
   bank_account: 80,
   credit_code: 64,
-  bank_address: 300,
   company_address: 300,
   phone: 64
 } as const

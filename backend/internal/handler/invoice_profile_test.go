@@ -57,8 +57,9 @@ func TestInvoiceProfileEndpoints(t *testing.T) {
 	w := request("GET", "/me?user_id=22", "", 200)
 	require.EqualValues(t, 11, repo.target)
 	require.Contains(t, w.Body.String(), "owner@example.test")
+	require.NotContains(t, w.Body.String(), "bank_address")
 	require.Contains(t, w.Header().Get("Cache-Control"), "no-store")
-	body := `{"user_id":11,"version":0,"account_name":" Acme ","bank_name":"","bank_account":"0012","credit_code":"","bank_address":"","company_address":"","phone":""}`
+	body := `{"user_id":11,"version":0,"account_name":" Acme ","bank_name":"","bank_account":"0012","credit_code":"","company_address":"","phone":""}`
 	for _, bad := range []string{strings.Replace(body, "11", "22", 1), strings.Replace(body, "0012", `0\n12`, 1), strings.Replace(body, "0012", strings.Repeat("0", 81), 1), strings.Replace(body, "{", `{"account":"spoof",`, 1), body + "{}", `{"version":0,"user_id":11}`} {
 		request("PUT", "/me", bad, 400)
 	}

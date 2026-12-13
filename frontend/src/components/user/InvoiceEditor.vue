@@ -22,7 +22,7 @@
           <Icon :name="group.icon" class="text-teal-600 dark:text-teal-400" size="sm" />{{ t(group.title) }}
         </legend>
         <div class="grid gap-4 sm:grid-cols-2">
-          <label v-for="key in group.keys" :key="key" class="min-w-0" :class="{ 'sm:col-span-2': key === 'bank_address' }">
+          <label v-for="key in group.keys" :key="key" class="min-w-0">
             <span class="mb-1.5 block font-medium">{{ label(key) }}</span>
             <input v-model="draft[key]" class="input" type="text" :name="key" :maxlength="invoiceLimits[key]"
               :placeholder="t('invoice.placeholder', { field: label(key) })" :inputmode="key === 'phone' ? 'tel' : 'text'" />
@@ -99,12 +99,12 @@ const app = useAppStore()
 const { copyToClipboard } = useClipboard()
 const groups = [
   { title: 'invoice.company', icon: 'user', keys: ['account_name', 'credit_code', 'company_address', 'phone'] },
-  { title: 'invoice.bank', icon: 'creditCard', keys: ['bank_name', 'bank_account', 'bank_address'] }
+  { title: 'invoice.bank', icon: 'creditCard', keys: ['bank_name', 'bank_account'] }
 ] as const
 const label = (key: string) => t(`invoice.${key}`)
 const controller = new AbortController()
 const profile = ref<InvoiceProfile>()
-const draft = ref<InvoiceFields>({ account_name: '', bank_name: '', bank_account: '', credit_code: '', bank_address: '', company_address: '', phone: '' })
+const draft = ref<InvoiceFields>({ account_name: '', bank_name: '', bank_account: '', credit_code: '', company_address: '', phone: '' })
 const loading = ref(true)
 const saving = ref(false)
 const conflict = ref(false)

@@ -9,9 +9,9 @@ const copy = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ apiClient: api }))
 vi.mock('@/stores', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError: vi.fn(), contactInfo: '微信客服测试', contactQrCode: '' }) }))
 vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: copy }) }))
-const fields = { account_name: '公司', bank_name: '银行', bank_account: '001234', credit_code: 'C', bank_address: '甲', company_address: '乙', phone: '012' }
+const fields = { account_name: '公司', bank_name: '银行', bank_account: '001234', credit_code: 'C', company_address: '乙', phone: '012' }
 const profile = { ...fields, user_id: 8, account: 'me@example.test', version: 2 }
-const lines = '开户名称：公司\n开户银行：银行\n银行账号：001234\n统一社会信用代码：C\n银行地址：甲\n单位地址：乙\n联系电话：012'
+const lines = '开户名称：公司\n开户银行：银行\n银行账号：001234\n统一社会信用代码：C\n单位地址：乙\n联系电话：012'
 enableAutoUnmount(afterEach)
 beforeEach(() => {
   vi.clearAllMocks()
@@ -27,10 +27,11 @@ function open(admin = false) {
 }
 
 describe('invoice profiles', () => {
-  it('shows a read-only login and copies eight lines on the page and in WeChat', async () => {
+  it('shows a read-only login and copies seven lines on the page and in WeChat', async () => {
     const w = open()
     await flushPromises()
     expect(api.get.mock.calls[0][0]).toBe('/user/invoice')
+    expect(w.findAll('input')).toHaveLength(7)
     expect(w.get('input[readonly]').element).toHaveProperty('value', profile.account)
     await w.get('[data-copy-all]').trigger('click')
     expect(copy).toHaveBeenCalledWith(`账号：me@example.test\n${lines}`)
@@ -38,10 +39,11 @@ describe('invoice profiles', () => {
     expect(w.text()).toContain('微信客服测试')
     await w.get('pre + button').trigger('click')
     expect(copy).toHaveBeenCalledTimes(2)
+    expect(copy).toHaveBeenLastCalledWith(`账号：me@example.test\n${lines}`)
   })
 })
 
-it('admin sees the email but copies only seven lines and saves only the selected user', async () => {
+it('admin sees the email but copies only six lines and saves only the selected user', async () => {
   const w = open(true)
   await flushPromises()
   expect(api.get.mock.calls[0][0]).toBe('/admin/users/8/invoice')

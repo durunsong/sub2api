@@ -1163,6 +1163,6 @@ Token 配置支持从候选列表选择或直接输入准确模型 ID，解决�
 
 ## 我的发票（2026-12-13）
 
-顶栏客服左侧的 `/invoice` 与 `/admin/users` 更多菜单复用 `frontend/src/components/user/InvoiceEditor.vue`。账号按当前用户邮箱只读显示，用户端复制时置于七项资料之前，管理端复制时省略。客服弹窗沿用站点联系信息及经过 URL 校验的微信二维码，开票由人工完成。
+顶栏客服左侧的 `/invoice` 与 `/admin/users` 更多菜单复用 `frontend/src/components/user/InvoiceEditor.vue`。账号按当前用户邮箱只读显示，用户端复制时置于六项资料之前，管理端复制时省略。客服弹窗沿用站点联系信息及经过 URL 校验的微信二维码，开票由人工完成。
 
-`GET/PUT /api/v1/user/invoice` 绑定当前用户，`GET/PUT /api/v1/admin/users/:id/invoice` 由管理员认证和角色控制。资料独立存放，用户列表不携带。读写禁止缓存，管理读取入审计，写入省略请求正文。首次写入版本 0，后续按版本更新，冲突返回 409。上线前按现有流程备份并应用 `258_user_invoice_profiles.sql`，没有存量回填。回退应用可保留新表。详见 [变更设计](../openspec/changes/add-invoice-profiles/design.md)。
+`GET/PUT /api/v1/user/invoice` 绑定当前用户，`GET/PUT /api/v1/admin/users/:id/invoice` 由管理员认证和角色控制。资料独立存放，用户列表不携带。读写禁止缓存，管理读取入审计，写入省略请求正文。首次写入版本 0，后续按版本更新，冲突返回 409。上线前备份，按顺序应用迁移 `258_user_invoice_profiles.sql` 和 `259_remove_invoice_bank_address.sql`。259 删除旧列及其内容，须与新版服务同步上线。回退至 258 版本前需恢复旧列。详见 [变更设计](../openspec/changes/add-invoice-profiles/design.md)。
