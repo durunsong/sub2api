@@ -23,6 +23,14 @@ func TestScopedAdminPolicyDefaultDeny(t *testing.T) {
 	}
 }
 
+func TestInvoiceProfileNotGrantedByUserRead(t *testing.T) {
+	policy := Policy{GlobalPermissions: []string{"users.read"}}
+	require.True(t, RouteAllowed(policy, "GET", "/api/v1/admin/users/:id"))
+	for _, method := range []string{"GET", "PUT"} {
+		require.False(t, RouteAllowed(policy, method, "/api/v1/admin/users/:id/invoice"))
+	}
+}
+
 func TestScopedAdminModelPermissionsAreIndependent(t *testing.T) {
 	write := Policy{Rules: []Rule{{Permissions: []string{"accounts.models.write"}, GroupIDs: []int64{1}, AccountTypes: []string{"oauth"}}}}
 	read := Policy{GlobalPermissions: []string{"models.defaults.read"}}

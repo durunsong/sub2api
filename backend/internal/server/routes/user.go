@@ -44,6 +44,8 @@ func RegisterUserRoutes(
 		user := authenticated.Group("/user")
 		{
 			user.GET("/profile", h.User.GetProfile)
+			user.GET("/invoice", h.User.MyInvoice)
+			user.PUT("/invoice", h.User.MyInvoice)
 			if h.MCPOAuth != nil {
 				mcp := user.Group("/mcp", mcpAccessBan)
 				mcp.GET("/config", h.MCPOAuth.ConnectionConfig)

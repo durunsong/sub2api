@@ -279,3 +279,10 @@ func TestAuditRecordsEveryMCPOAuthReadWithGrant(t *testing.T) {
 	require.Equal(t, "grant-1", logs[0].Extra["mcp_grant_id"])
 	require.Equal(t, "admin_list_users", logs[0].Extra["mcp_tool"])
 }
+
+func TestInvoiceProfileAuditPrivacy(t *testing.T) {
+	for _, path := range []string{"/api/v1/admin/users/:id/invoice", "/api/v1/user/invoice"} {
+		require.Contains(t, auditBodyOmittedRoutes, "PUT "+path)
+	}
+	require.Contains(t, auditSensitiveReads, "GET /api/v1/admin/users/:id/invoice")
+}

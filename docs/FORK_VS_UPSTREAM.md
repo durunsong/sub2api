@@ -1160,3 +1160,9 @@ Token 配置支持从候选列表选择或直接输入准确模型 ID，解决�
 `/admin/groups` 的排序弹窗由单列拖动改为 `GroupSortModal.vue` 双栏操作：左栏按名称/ID 搜索并多选，跨搜索保留选择；右栏保留完整顺序，支持定位、整批拖放、固定首尾入口、行前后按钮及撤销。拖到列表边缘自动滚动，行间插入线也是有效落点；取消拖动清理监听器和提示。键盘可使用放置按钮，窄屏上下排列，中英文与深色样式齐全。
 
 排序函数 `groupSort.ts` 保持选中项和其他项各自的相对顺序。沿用 `adminAPI.groups.getAll()` 的活动分组范围和 `updateSortOrder()`，按最终顺序提交 `sort_order: index * 10`，未修改后端、迁移、权限或非活动分组语义。取消不调用保存，加载失败可重试，保存失败保留草稿，保存中禁用编辑和关闭，旧加载响应不覆盖新弹窗。
+
+## 我的发票（2026-12-13）
+
+顶栏客服左侧的 `/invoice` 与 `/admin/users` 更多菜单复用 `frontend/src/components/user/InvoiceEditor.vue`。账号按当前用户邮箱只读显示，用户端复制时置于七项资料之前，管理端复制时省略。客服弹窗沿用站点联系信息及经过 URL 校验的微信二维码，开票由人工完成。
+
+`GET/PUT /api/v1/user/invoice` 绑定当前用户，`GET/PUT /api/v1/admin/users/:id/invoice` 由管理员认证和角色控制。资料独立存放，用户列表不携带。读写禁止缓存，管理读取入审计，写入省略请求正文。首次写入版本 0，后续按版本更新，冲突返回 409。上线前按现有流程备份并应用 `258_user_invoice_profiles.sql`，没有存量回填。回退应用可保留新表。详见 [变更设计](../openspec/changes/add-invoice-profiles/design.md)。

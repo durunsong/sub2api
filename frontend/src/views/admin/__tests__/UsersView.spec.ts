@@ -110,6 +110,7 @@ const DataTableStub = {
         <slot :name="'header-' + col.key" :column="col" />
       </template>
       <div v-for="row in data" :key="row.id">
+        <slot name="cell-actions" :row="row" />
         <slot name="cell-last_used_at" :value="row.last_used_at" :row="row" />
       </div>
     </div>
@@ -142,6 +143,8 @@ const mountUsersView = () => mount(UsersView, {
       DataTable: DataTableStub,
       Pagination: true,
       ConfirmDialog: true,
+      BaseDialog: { template: '<div><slot /></div>' },
+      InvoiceEditor: { props: { userId: Number, admin: Boolean }, template: '<div data-test="invoice-target">{{ userId }}:{{ admin }}</div>' },
       EmptyState: true,
       GroupBadge: true,
       Select: true,
@@ -231,6 +234,21 @@ describe('admin UsersView', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('opens the selected invoice between balance history and delete', async () => {
+    listUsers.mockResolvedValue({ items: [createAdminUser(), createAdminUser({ id: 43 })], total: 2, page: 1, page_size: 20, pages: 1 })
+    const wrapper = mountUsersView()
+    await flushPromises()
+    const triggers = wrapper.findAll('button').filter(button => button.text().includes('common.more'))
+    await triggers[1].trigger('click')
+    const menu = wrapper.get('.action-menu-content')
+    const buttons = menu.findAll('button')
+    expect(buttons.slice(-3).map(button => button.text())).toEqual(['admin.users.balanceHistory', 'invoice.info', 'common.delete'])
+    await buttons[buttons.length - 2].trigger('click')
+    expect(wrapper.get('[data-test="invoice-target"]').text()).toBe('43:true')
+    expect(wrapper.find('.action-menu-content').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('cancels bulk deletion without deleting or clearing selected users', async () => {

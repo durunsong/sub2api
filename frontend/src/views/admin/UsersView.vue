@@ -683,7 +683,7 @@
     <Teleport to="body">
       <div
         v-if="activeMenuId !== null && menuPosition"
-        class="action-menu-content fixed z-[9999] w-48 overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10"
+        class="action-menu-content fixed z-[9999] max-h-[calc(100dvh-16px)] w-48 overflow-y-auto rounded-xl bg-white shadow-lg ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10"
         :style="{ top: menuPosition.top + 'px', left: menuPosition.left + 'px' }"
       >
         <div class="py-1">
@@ -747,6 +747,14 @@
                 {{ t('admin.users.balanceHistory') }}
               </button>
 
+              <button
+                @click="invoiceUserId = user.id; closeActionMenu()"
+                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+              >
+                <Icon name="document" size="sm" class="text-gray-400" :stroke-width="2" />
+                {{ t('invoice.info') }}
+              </button>
+
               <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
 
               <!-- Delete (not for admin) -->
@@ -764,6 +772,23 @@
       </div>
     </Teleport>
 
+    <BaseDialog
+      v-if="invoiceUserId !== null"
+      :show="true"
+      :title="t('invoice.info')"
+      width="extra-wide"
+      @close="closeInvoice"
+    >
+      <InvoiceEditor ref="invoiceEditor" :key="invoiceUserId" :user-id="invoiceUserId" admin />
+    </BaseDialog>
+    <ConfirmDialog
+      :show="discardInvoice"
+      :title="t('invoice.discard')"
+      :message="t('invoice.discardHint')"
+      :confirm-text="t('invoice.discardAction')"
+      @confirm="discardInvoice = false; invoiceUserId = null"
+      @cancel="discardInvoice = false"
+    />
     <ConfirmDialog :show="showDeleteDialog" :title="t('admin.users.deleteUser')" :message="t('admin.users.deleteConfirm', { email: deletingUser?.email })" :danger="true" @confirm="confirmDelete" @cancel="showDeleteDialog = false" />
     <ConfirmDialog
       :show="showBatchDeleteDialog"
@@ -818,6 +843,8 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
+import InvoiceEditor from '@/components/user/InvoiceEditor.vue'
+import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
@@ -1445,7 +1472,7 @@ const openActionMenu = (user: AdminUser, e: MouseEvent) => {
 
     const rect = target.getBoundingClientRect()
     const menuWidth = 200
-    const menuHeight = 240
+    const menuHeight = 320
     const padding = 8
     const viewportWidth = window.innerWidth
     const viewportHeight = window.innerHeight
@@ -1477,7 +1504,7 @@ const openActionMenu = (user: AdminUser, e: MouseEvent) => {
       ))
       top = e.clientY
       if (top + menuHeight > viewportHeight - padding) {
-        top = viewportHeight - menuHeight - padding
+        top = Math.max(padding, viewportHeight - menuHeight - padding)
       }
     }
 
@@ -1534,6 +1561,16 @@ const groupReplaceOldGroup = ref<{ id: number; name: string } | null>(null)
 const showBalanceModal = ref(false)
 const balanceUser = ref<AdminUser | null>(null)
 const balanceOperation = ref<'add' | 'subtract'>('add')
+
+// Invoice modal state
+const invoiceUserId = ref<number | null>(null)
+const invoiceEditor = ref<InstanceType<typeof InvoiceEditor> | null>(null)
+const discardInvoice = ref(false)
+function closeInvoice() {
+  if (invoiceEditor.value?.saving) return
+  if (invoiceEditor.value?.dirty) discardInvoice.value = true
+  else invoiceUserId.value = null
+}
 
 // Balance History modal state
 const showBalanceHistoryModal = ref(false)

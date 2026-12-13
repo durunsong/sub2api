@@ -1,3 +1,4 @@
+import invoice from './invoice'
 import guideManager from './guideManager'
 import guideSearch from './guideSearch'
 import guideReader from './guideReader'
@@ -32,6 +33,7 @@ const mergeMessages = <T extends Record<string, unknown>>(base: T, override: Rec
 
 import videoStudio from './videoStudio'
 export default mergeMessages({
+  invoice,
   guideManager,
   guideReader,
   guideSearch,
