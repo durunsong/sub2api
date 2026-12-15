@@ -49,9 +49,15 @@ func TestGroupTokenQuotaIdentityIncludesDeletedSubscriptions(t *testing.T) {
 	exists, err := repo.HasSubscriptions(ctx, group.ID)
 	require.NoError(t, err)
 	require.True(t, exists)
+	group.TokenQuota.BaseModel = "pro-next"
+	group.TokenQuota.ModelMultipliers = map[string]float64{"pro": 1, "pro-next": 1}
+	require.NoError(t, repo.Update(ctx, group))
+	reloaded, err := repo.GetByID(ctx, group.ID)
+	require.NoError(t, err)
+	require.Equal(t, "pro-next", reloaded.TokenQuota.BaseModel)
 	group.TokenQuota.Enabled = false
 	require.ErrorContains(t, repo.Update(ctx, group), "cannot change")
-	reloaded, err := repo.GetByID(ctx, group.ID)
+	reloaded, err = repo.GetByID(ctx, group.ID)
 	require.NoError(t, err)
 	require.True(t, reloaded.TokenQuota.Enabled)
 }

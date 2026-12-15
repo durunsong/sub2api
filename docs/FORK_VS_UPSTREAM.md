@@ -1122,7 +1122,7 @@ Video error propagation (2026-11-29): Muse create/status/content and workbench D
 
 Token 配置支持从候选列表选择或直接输入准确模型 ID，解决新分组尚未关联账号时无法配置 GLM 等自定义模型的问题；候选缺失不代表上游不支持，保存后仍须关联账号及必要映射。共享 Select 在捕获阶段判断外部点击，避免弹窗拦截冒泡造成下拉不关闭或多个列表叠加；搜索、选中与 Escape 保留原行为。
 
-迁移 `255_weighted_token_subscriptions.sql` 增加按公开请求模型倍率折算的永久额度与幂等发放/退款台账。基准倍率 1，其余倍率表示可用 Token 倍数；再次购买/兑换追加额度，不发重置卡，不按日期过期，不受美元周期额度影响。请求时固定倍率，单笔/批量结算均扣量；耗尽后拒绝后续请求，已放行超额不转为新购买欠额。已有承诺后不能更改计量模式与基准，旧定期订阅保持原行为。详情见 [TOKEN_QUOTA_SUBSCRIPTIONS.md](TOKEN_QUOTA_SUBSCRIPTIONS.md)。
+迁移 `255_weighted_token_subscriptions.sql` 增加按公开请求模型倍率折算的永久额度与幂等发放/退款台账。基准倍率 1，其余倍率表示可用 Token 倍数；再次购买/兑换追加额度，不发重置卡，不按日期过期，不受美元周期额度影响。请求时固定倍率，单笔/批量结算均扣量；耗尽后拒绝后续请求，已放行超额不转为新购买欠额。已有承诺后不能更改计量模式（启用/停用永久 Token 套餐）；基准模型与倍率调整只影响后续请求，不重算已发放额度。旧定期订阅保持原行为。详情见 [TOKEN_QUOTA_SUBSCRIPTIONS.md](TOKEN_QUOTA_SUBSCRIPTIONS.md)。
 
 视频工作台按模型、输入模式与账号映射公布可用档位，提交时按相同限制验证；参数定义见 `docs/VIDEO_STUDIO_UPSTREAM.md`。图片工作台按可选尺寸展示参考价，批量生成按请求次数提示。
 

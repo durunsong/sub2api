@@ -10,7 +10,7 @@ export default {
     baselineTokens: 'baseline tokens',
     redeemHint: 'Redeemed quota never expires. Additional codes add tokens without resetting usage. The code redemption deadline is configured separately.',
     enable: 'Permanent token pack',
-    modeHint: 'No expiry. Repurchases add quota. Once subscriptions exist, the quota mode and baseline model cannot change.',
+    modeHint: 'No expiry. Repurchases add quota. Once subscriptions exist, the quota mode cannot change; baseline model and multiplier edits affect future usage only without changing already granted quota amounts.',
     permanent: 'Permanent · Token pack',
     packSize: 'Baseline tokens per pack',
     total: 'Total baseline tokens',

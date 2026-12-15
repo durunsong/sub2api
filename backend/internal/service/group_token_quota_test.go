@@ -60,23 +60,27 @@ func (s *tokenQuotaGroupRepoStub) HasSubscriptions(context.Context, int64) (bool
 }
 
 func TestAdminGroupTokenQuotaUpdateImmutability(t *testing.T) {
-	for _, mode := range []string{"disable", "base"} {
-		t.Run(mode, func(t *testing.T) {
-			existing := validTokenQuotaGroup()
-			repo := &tokenQuotaGroupRepoStub{groupRepoStubForAdmin: groupRepoStubForAdmin{getByID: existing}, hasSubscriptions: true}
-			svc := &adminServiceImpl{groupRepo: repo}
-			cfg := validTokenQuotaGroup().TokenQuota
-			if mode == "disable" {
-				cfg.Enabled = false
-			} else {
-				cfg.BaseModel = "gemini-flash"
-				cfg.ModelMultipliers["gemini-flash"] = 1
-			}
-			_, err := svc.UpdateGroup(context.Background(), 1, &UpdateGroupInput{TokenQuota: &cfg})
-			require.Error(t, err)
-			require.Nil(t, repo.updated)
-		})
-	}
+	existing := validTokenQuotaGroup()
+	repo := &tokenQuotaGroupRepoStub{groupRepoStubForAdmin: groupRepoStubForAdmin{getByID: existing}, hasSubscriptions: true}
+	svc := &adminServiceImpl{groupRepo: repo}
+	cfg := validTokenQuotaGroup().TokenQuota
+	cfg.Enabled = false
+	_, err := svc.UpdateGroup(context.Background(), 1, &UpdateGroupInput{TokenQuota: &cfg})
+	require.Error(t, err)
+	require.Nil(t, repo.updated)
+}
+
+func TestAdminGroupTokenQuotaAllowsBaseModelChangeAfterSubscriptions(t *testing.T) {
+	existing := validTokenQuotaGroup()
+	repo := &tokenQuotaGroupRepoStub{groupRepoStubForAdmin: groupRepoStubForAdmin{getByID: existing}, hasSubscriptions: true}
+	svc := &adminServiceImpl{groupRepo: repo}
+	cfg := validTokenQuotaGroup().TokenQuota
+	cfg.BaseModel = "gemini-flash"
+	cfg.ModelMultipliers = map[string]float64{"gemini-pro": 1, "gemini-flash": 1, "gemini-new": 2}
+	got, err := svc.UpdateGroup(context.Background(), 1, &UpdateGroupInput{TokenQuota: &cfg})
+	require.NoError(t, err)
+	require.Equal(t, cfg, got.TokenQuota)
+	require.NotNil(t, repo.updated)
 }
 
 func TestAdminGroupTokenQuotaAllowsFutureGrantAndMultiplierChanges(t *testing.T) {

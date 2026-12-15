@@ -10,7 +10,7 @@ export default {
     baselineTokens: '基准 Token',
     redeemHint: '兑换后的额度永久有效；重复兑换叠加 Token，不重置已用量。兑换码本身的使用期限单独设置。',
     enable: '永久 Token 套餐',
-    modeHint: '永久有效，重复购买叠加额度。已有订阅后不可切换计费模式或基准模型。',
+    modeHint: '永久有效，重复购买叠加额度。已有订阅后不可切换计费模式；基准模型和倍率调整仅影响后续请求，不改变已发放的额度数量。',
     permanent: '永久有效 · Token 套餐',
     packSize: '每份基准 Token',
     total: '累计基准 Token',

@@ -318,7 +318,7 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 			return err
 		}
 		if exists {
-			return infraerrors.BadRequest("TOKEN_QUOTA_IMMUTABLE", "subscription mode and baseline model cannot change after subscriptions or orders exist")
+			return infraerrors.BadRequest("TOKEN_QUOTA_IMMUTABLE", "subscription metering mode cannot change after subscriptions or orders exist")
 		}
 	}
 	service.NormalizeGroupRuntimeFields(groupIn)

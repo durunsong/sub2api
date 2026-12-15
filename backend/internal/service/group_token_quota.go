@@ -54,8 +54,11 @@ func ValidateTokenQuotaConfig(group *Group) error {
 	return nil
 }
 
+// TokenQuotaIdentityChanged reports whether the subscription metering mode changed.
+// The baseline model is only a display/reference label; changing it or its
+// multipliers affects future usage only, just like any other multiplier edit.
 func TokenQuotaIdentityChanged(previous, next TokenQuotaConfig) bool {
-	return previous.Enabled != next.Enabled || (previous.Enabled && previous.BaseModel != next.BaseModel)
+	return previous.Enabled != next.Enabled
 }
 
 func (s *adminServiceImpl) validateTokenQuotaUpdate(ctx context.Context, id int64, previous TokenQuotaConfig, next *Group) error {
@@ -76,7 +79,7 @@ func (s *adminServiceImpl) validateTokenQuotaUpdate(ctx context.Context, id int6
 		return err
 	}
 	if exists {
-		return infraerrors.BadRequest("TOKEN_QUOTA_IMMUTABLE", "subscription mode and baseline model cannot change after subscriptions exist")
+		return infraerrors.BadRequest("TOKEN_QUOTA_IMMUTABLE", "subscription metering mode cannot change after subscriptions exist")
 	}
 	return nil
 }
