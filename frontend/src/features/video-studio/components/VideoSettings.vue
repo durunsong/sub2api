@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FrameOptions from '@/components/studio/FrameOptions.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { computeVideoSize, inferVideoRatio, type VideoOptions } from '../parameters';
@@ -14,6 +15,9 @@ const emit = defineEmits<{
 }>();
 const { t } = useI18n();
 const ratio = computed(() => inferVideoRatio(props.modelValue.size));
+const ratios = computed(() => props.options.ratios.map(value => ({
+    value, label: value === 'auto' ? t('videoStudio.auto') : value
+})));
 function update(patch: Partial<VideoParameters>) { emit('update:modelValue', { ...props.modelValue, ...patch }); }
 function resolution(value: string) { update({ resolution: value, size: computeVideoSize(value, ratio.value) }); }
 </script>
@@ -27,13 +31,9 @@ function resolution(value: string) { update({ resolution: value, size: computeVi
 </fieldset>
   <fieldset>
 <legend>{{t('videoStudio.ratio')}}</legend>
-<div class="grid grid-cols-4 gap-2">
-<button v-for="r in options.ratios" :key="r" type="button" class="video-ratio disabled:opacity-50" :disabled="options.ratioLocked" :aria-pressed="ratio===r" @click="update({size:computeVideoSize(modelValue.resolution,r)})">
-<span v-if="r!=='auto'" class="ratio-shape" :style="{aspectRatio:r.replace(':','/'),width:Number(r.split(':')[0])>=Number(r.split(':')[1])?'26px':'18px'}">
-</span>
-<span>{{r==='auto'?t('videoStudio.auto'):r}}</span>
-</button>
-</div>
+<FrameOptions :model-value="ratio" :options="ratios" :disabled="options.ratioLocked"
+  :dimensions="computeVideoSize(modelValue.resolution, ratio)"
+  @update:model-value="update({size:computeVideoSize(modelValue.resolution, $event)})" />
 </fieldset>
   <p v-if="options.ratioLocked" class="text-xs">{{t('videoStudio.sourceRatio')}}</p>
   <fieldset>
@@ -58,10 +58,6 @@ legend {
   @apply mb-2.5 text-xs font-medium text-gray-600 dark:text-gray-400}
 .video-pill {
   @apply min-h-9 rounded-full border border-gray-300 px-2 text-sm hover:bg-gray-100 focus-visible:outline-primary-500 dark:border-dark-600 dark:hover:bg-dark-700}
-.video-pill[aria-pressed=true],.video-ratio[aria-pressed=true] {
+.video-pill[aria-pressed=true] {
   @apply border-gray-900 dark:border-gray-100}
-.video-ratio {
-  @apply flex h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-gray-300 text-sm hover:bg-gray-100 dark:border-dark-600 dark:hover:bg-dark-700}
-.ratio-shape {
-  @apply max-h-[26px] rounded-sm border-2 border-current}
 </style>

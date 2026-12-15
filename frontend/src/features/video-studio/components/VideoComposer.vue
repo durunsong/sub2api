@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Select from '@/components/common/Select.vue';
 import Icon from '@/components/icons/Icon.vue';
+import FrameIcon from '@/components/studio/FrameIcon.vue';
 import { vTooltip } from '@/components/common/tooltip';
 import VideoMedia from './VideoMedia.vue';
 import VideoSettings from './VideoSettings.vue';
@@ -69,7 +70,8 @@ async function toggleSettings() {
     }
 }
 const modelChoices = computed(() => props.models.map(m => ({ value: m.id, label: `${m.label} · ${groupDisplayLabel(m.group_name, m.display_multiplier)}` })));
-const summary = computed(() => `${props.parameters.resolution}p · ${inferVideoRatio(props.parameters.size || 'auto') === 'auto' ? t('videoStudio.auto') : inferVideoRatio(props.parameters.size || 'auto')} · ${props.parameters.seconds}s`);
+const currentRatio = computed(() => inferVideoRatio(props.parameters.size || 'auto'));
+const summary = computed(() => `${props.parameters.resolution}p · ${currentRatio.value === 'auto' ? t('videoStudio.auto') : currentRatio.value} · ${props.parameters.seconds}s`);
 function escape(event: KeyboardEvent) { if (settings.value || mention.value) {
     event.stopPropagation();
     event.preventDefault();
@@ -130,7 +132,8 @@ function paste(event: ClipboardEvent) { const files = Array.from(event.clipboard
     <div>
 <button ref="settingsTrigger" type="button" class="video-tool video-parameter-trigger" :disabled="!options" :aria-label="t('videoStudio.parameters')" :aria-expanded="settings" @click="toggleSettings">
 <Icon name="cog" size="sm" />
-<span>{{summary}}</span>
+<FrameIcon :value="currentRatio" />
+<span class="video-summary">{{summary}}</span>
 </button>
 <Teleport to="body">
 <div v-if="settings && options" ref="settingsPanel" class="video-settings-popover" :style="settingsPosition" role="region" :aria-label="t('videoStudio.parameters')" @keydown.esc="escape">
@@ -197,7 +200,7 @@ function paste(event: ClipboardEvent) { const files = Array.from(event.clipboard
 .mention-list button {
   @apply block w-full px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-dark-700}
 @media(max-width:640px) {
-  .video-parameter-trigger span {
+  .video-parameter-trigger .video-summary {
   display:none}
 .video-kind {
   display:none}

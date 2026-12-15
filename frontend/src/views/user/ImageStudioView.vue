@@ -10,6 +10,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
+import ImageFramePicker from '@/features/image-studio/components/ImageFramePicker.vue'
 import ImagePreview from '@/features/image-studio/components/ImagePreview.vue'
 import ResultBatch from '@/features/image-studio/components/ResultBatch.vue'
 import { prepareImageDownload } from '@/features/image-studio/download'
@@ -153,7 +154,8 @@ onBeforeUnmount(() => window.clearInterval(timer))
 
 const options = computed(() => studio.models.map(model => ({ value: model.id, label: `${model.label || model.model} · ${groupDisplayLabel(model.group_name, model.display_multiplier)}` })))
 const pricingTiers = computed(() => selectablePriceTiers(studio.selectedModel?.sizes || [], !!studio.selectedModel?.supports_custom_size))
-const sizes = computed(() => [...(studio.selectedModel?.sizes || []).map(value => ({ value, label: value === 'auto' ? t('imageStudio.auto') : value })), ...(studio.selectedModel?.supports_custom_size ? [{ value: '__custom', label: t('imageStudio.customSize') }] : [])])
+const sizes = computed(() => [...(studio.selectedModel?.sizes || []).map(value => ({ value, label: value === 'auto' ? t('imageStudio.auto') : value.replace('x', '×') })), ...(studio.selectedModel?.supports_custom_size ? [{ value: '__custom', label: t('imageStudio.customSize') }] : [])])
+const aspectRatios = GEMINI_IMAGE_ASPECT_RATIOS.map(value => ({ value, label: value }))
 const qualities = computed(() => (studio.selectedModel?.qualities || []).map(value => ({ value, label: te(`imageStudio.qualityLabels.${value}`) ? t(`imageStudio.qualityLabels.${value}`) : value })))
 const filteredHistory = computed(() => studio.history.filter(item => {
   const matchesCategory = view.value !== 'category' || (studio.categoryID ? (item.categoryIDs || [item.categoryID]).includes(studio.categoryID) : !(item.categoryIDs?.length || item.categoryID))
@@ -455,18 +457,30 @@ function previewHistory(item: ImageHistory) {
               <p>{{ t('imageStudio.billingNotice') }}</p>
             </div>
             <div class="parameter-grid grid grid-cols-2 gap-3">
-              <div><label class="mb-2 block text-xs font-medium">{{ studio.selectedModel?.protocol === 'gemini' ? t('imageStudio.resolution') : t('imageStudio.requestedSize') }}</label><Select v-model="sizeChoice" :options="sizes" :aria-label="studio.selectedModel?.protocol === 'gemini' ? t('imageStudio.resolution') : t('imageStudio.requestedSize')" :disabled="!sizes.length" /></div>
-              <div v-if="qualities.length"><label class="mb-2 block text-xs font-medium">{{ t('imageStudio.quality') }}</label><Select v-model="studio.quality" :options="qualities" :aria-label="t('imageStudio.quality')" :disabled="!qualities.length" /></div>
-              <div v-if="studio.selectedModel?.protocol === 'gemini'"><label class="mb-2 block text-xs font-medium">{{ t('imageStudio.aspectRatio') }}</label><Select v-model="studio.aspectRatio" :options="GEMINI_IMAGE_ASPECT_RATIOS.map(value => ({ value, label: value }))" :aria-label="t('imageStudio.aspectRatio')" /></div>
-            </div>
-            <div v-if="studio.selectedModel?.supports_custom_size && sizeChoice === '__custom'" class="space-y-2">
-              <div class="grid grid-cols-2 gap-3">
-                <label class="text-xs font-medium">{{ t('imageStudio.width') }}<input v-model.number="customWidth" type="number" min="16" max="3840" class="input mt-2" :aria-invalid="Boolean(customSizeError)" @blur="commitDimensions" @keydown.enter.prevent="commitDimensions" /></label>
-                <label class="text-xs font-medium">{{ t('imageStudio.height') }}<input v-model.number="customHeight" type="number" min="16" max="3840" class="input mt-2" :aria-invalid="Boolean(customSizeError)" @blur="commitDimensions" @keydown.enter.prevent="commitDimensions" /></label>
+              <div v-if="studio.selectedModel?.protocol === 'gemini'">
+                <label class="mb-2 block text-xs font-medium">{{ t('imageStudio.resolution') }}</label>
+                <Select v-model="sizeChoice" :options="sizes" :aria-label="t('imageStudio.resolution')" :disabled="!sizes.length" />
               </div>
-              <label class="flex items-center gap-2 text-xs"><input v-model="alignDimensions" type="checkbox" class="accent-primary-600" @change="commitDimensions" />{{ t('imageStudio.alignDimensions', { step: dimensionStep }) }}</label>
-              <p v-if="customSizeError" role="alert" class="text-xs leading-5 text-red-600 dark:text-red-400">{{ t('imageStudio.customSizeInvalid', { step: dimensionStep }) }}</p>
+              <div v-else>
+                <label class="mb-2 block text-xs font-medium">{{ t('imageStudio.requestedSize') }}</label>
+                <ImageFramePicker v-if="!inactive" v-model="sizeChoice" :label="t('imageStudio.requestedSize')" :options="sizes" :dimensions="studio.size">
+                  <div class="mb-3 space-y-2">
+                    <div class="grid grid-cols-2 gap-3">
+                      <label class="text-xs font-medium">{{ t('imageStudio.width') }}<input v-model.number="customWidth" type="number" min="16" max="3840" class="input mt-2" :aria-invalid="Boolean(customSizeError)" @blur="commitDimensions" @keydown.enter.prevent="commitDimensions" /></label>
+                      <label class="text-xs font-medium">{{ t('imageStudio.height') }}<input v-model.number="customHeight" type="number" min="16" max="3840" class="input mt-2" :aria-invalid="Boolean(customSizeError)" @blur="commitDimensions" @keydown.enter.prevent="commitDimensions" /></label>
+                    </div>
+                    <label class="flex items-center gap-2 text-xs"><input v-model="alignDimensions" type="checkbox" class="accent-primary-600" @change="commitDimensions" />{{ t('imageStudio.alignDimensions', { step: dimensionStep }) }}</label>
+                    <p v-if="customSizeError" class="text-xs text-red-600 dark:text-red-400">{{ t('imageStudio.customSizeInvalid', { step: dimensionStep }) }}</p>
+                  </div>
+                </ImageFramePicker>
+              </div>
+              <div v-if="qualities.length"><label class="mb-2 block text-xs font-medium">{{ t('imageStudio.quality') }}</label><Select v-model="studio.quality" :options="qualities" :aria-label="t('imageStudio.quality')" :disabled="!qualities.length" /></div>
+              <div v-if="studio.selectedModel?.protocol === 'gemini'">
+                <label class="mb-2 block text-xs font-medium">{{ t('imageStudio.aspectRatio') }}</label>
+                <ImageFramePicker v-if="!inactive" v-model="studio.aspectRatio" :label="t('imageStudio.aspectRatio')" :options="aspectRatios" :dimensions="studio.size" />
+              </div>
             </div>
+            <p v-if="customSizeError" role="alert" class="text-xs leading-5 text-red-600 dark:text-red-400">{{ t('imageStudio.customSizeInvalid', { step: dimensionStep }) }}</p>
             <div><label for="studio-count" class="mb-2 block text-xs font-medium">{{ t('imageStudio.count') }}</label><div class="flex gap-2"><button v-for="number in [1, 2, 4]" :key="number" type="button" class="count-button" :class="{ active: studio.count === number }" :aria-pressed="studio.count === number"  @click="studio.count = number">{{ number }}</button><input id="studio-count" v-model.number="studio.count" type="number" min="1" max="10" class="input min-w-0 flex-1 text-center" /></div></div>
           </div>
           <div class="composer-submit">

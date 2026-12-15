@@ -48,6 +48,65 @@ function render(component: Component = ImageStudioView, plugins: Plugin[] = []) 
 }
 
 describe('ImageStudioView', () => {
+  it('previews the selected crop and keeps the original dimensions for generation', async () => {
+    fixture.state.selectedModel = { sizes: ['auto', '1024x1024', '1024x1536'], qualities: [], pricing: { mode: 'token' } }
+    const wrapper = render()
+    await wrapper.get('.fullscreen-toggle').trigger('click')
+    const trigger = wrapper.get('button[aria-label="imageStudio.requestedSize"]')
+    await trigger.trigger('click')
+    const panel = document.querySelector<HTMLElement>('[role="dialog"][aria-label="imageStudio.requestedSize"]')!
+    expect(panel.querySelector('.framing-window')).toBeNull()
+    panel.querySelector<HTMLButtonElement>('[data-frame="1024x1536"]')!.click()
+    await nextTick()
+    expect(fixture.state.size).toBe('1024x1536')
+    expect(trigger.text()).toContain('1024×1536')
+    expect(panel.textContent).toContain('2:3')
+    expect(panel.querySelector('.framing-window')).not.toBeNull()
+    wrapper.get('#studio-prompt').element.focus()
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await nextTick()
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger.element)
+    expect(wrapper.get('.fullscreen-toggle').attributes('aria-pressed')).toBe('true')
+    expect(fixture.state.submit).not.toHaveBeenCalled()
+  })
+
+  it('shows the committed custom dimensions and keeps validation in the composer', async () => {
+    fixture.state.selectedModel = { supports_custom_size: true, sizes: ['1024x1024'], qualities: [], pricing: { mode: 'token' } }
+    fixture.state.size = '1024x1024'
+    const wrapper = render()
+    const trigger = wrapper.get('button[aria-label="imageStudio.requestedSize"]')
+    await trigger.trigger('click')
+    document.querySelector<HTMLButtonElement>('[data-frame="__custom"]')!.click()
+    await nextTick()
+    await nextTick()
+    const width = document.querySelector<HTMLInputElement>('[role="dialog"] input[max="3840"]')!
+    expect(document.activeElement).toBe(width)
+    const edit = async (value: string) => {
+      width.value = value
+      width.dispatchEvent(new Event('input'))
+      width.dispatchEvent(new Event('blur'))
+      await nextTick()
+    }
+    await edit('1536')
+    expect(trigger.text()).toContain('1536×1024')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('3:2')
+    await edit('16')
+    expect(width.getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('changes Gemini framing without replacing its resolution', async () => {
+    fixture.state.selectedModel = { protocol: 'gemini', sizes: ['1K', '2K'], qualities: [], pricing: { mode: 'token' } }
+    fixture.state.size = '2K'
+    const wrapper = render()
+    await wrapper.get('button[aria-label="imageStudio.aspectRatio"]').trigger('click')
+    document.querySelector<HTMLButtonElement>('[data-frame="21:9"]')!.click()
+    await nextTick()
+    expect(fixture.state.aspectRatio).toBe('21:9')
+    expect(fixture.state.size).toBe('2K')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('2K')
+  })
+
   it.each(['image', 'video'] as const)('shares fullscreen across tabs when entered from %s', async initialTab => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/image-studio', component: MediaStudioView }] })
     await router.push(`/image-studio?tab=${initialTab}`)

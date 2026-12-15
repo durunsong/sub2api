@@ -587,6 +587,8 @@ frontend/src/i18n/locales/en/misc.ts
 
 ### 8.8 在线 AI 生图工作台（Fork 新增，2026-11-17）
 
+- 画幅取景预览（2026-12-15）：`/image-studio` 图片尺寸、Gemini 宽高比和视频比例共用 `components/studio/FrameOptions.vue`。本地示意图按所选比例绘制九宫格取景框，自动模式不固定画幅。图片支持搜索、自定义尺寸及原有输入校验，Gemini 保持分辨率与比例独立，视频沿用 `computeVideoSize`、模型可选项和首帧锁定。预览不上传素材，不改变生成请求、实际输出尺寸记录或计费。回归覆盖 `ImageStudioView.spec.ts` 和 `VideoComposer.spec.ts`。
+
 - 全屏状态同步（2026-12-11）：图片与视频 Tab 通过 `MediaStudioView` 共用页面级全屏状态；按钮切换或 `tab` 查询参数变化都保持当前状态，任一 Tab 的全屏按钮或 Esc 退出同步生效。保留草稿、面板挂载和弹窗优先处理 Esc；不新增持久化或请求。回归入口：`frontend/src/features/image-studio/components/__tests__/ImageStudioView.spec.ts`。
 
 - 跨菜单续跑（2026-12-07）：`useImageStudio()` 按 Vue 应用惰性复用独立作用域，离开工作台后请求、并发队列、草稿自动保存和 Web Lock 持续存活。站内前进/后退或菜单返回显示同一任务及已保存/未保存结果，不重新初始化或重发生成。账号切换/退出同步清理旧请求与内容，应用销毁释放数据库、锁及事件监听；reload 保持中断与手工重试语义。后端、计费、IndexedDB 格式、视频和 AI 文本工作流不变，无新增依赖。设计与验证见 `openspec/changes/persist-image-studio-session/`，浏览器回归入口为 `frontend/e2e/image-studio-navigation.cjs`。
