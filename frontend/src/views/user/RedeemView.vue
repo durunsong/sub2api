@@ -414,6 +414,7 @@
 </template>
 
 <script setup lang="ts">
+import { groupDisplayLabel } from '@/utils/groupDisplay'
 import { formatQuotaTokens } from '@/utils/tokenQuota'
 import type { RedeemResult } from '@/api/redeem'
 import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
@@ -498,11 +499,11 @@ const formatHistoryValue = (item: RedeemHistoryItem) => {
     const sign = item.value >= 0 ? '+' : ''
     return `${sign}$${item.value.toFixed(2)}`
   } else if (isSubscriptionType(item.type)) {
+    const groupName = groupDisplayLabel(item.group?.name || '', item.group?.display_multiplier)
     if (item.group?.token_quota?.enabled) {
-      return `${formatQuotaTokens(item.value)} ${t('tokenQuota.baselineTokens')} · ${t('tokenQuota.permanent')} - ${item.group.name}`
+      return `${formatQuotaTokens(item.value)} ${t('tokenQuota.baselineTokens')} · ${t('tokenQuota.permanent')} - ${groupName}`
     }
     const days = item.validity_days || Math.round(item.value)
-    const groupName = item.group?.name || ''
     return groupName ? `${days}${t('redeem.days')} - ${groupName}` : `${days}${t('redeem.days')}`
   } else {
     const sign = item.value >= 0 ? '+' : ''
@@ -551,7 +552,7 @@ const addedLabel = (result: RedeemResult) => {
     return `${t('redeem.added')}: ${result.value} ${t('redeem.concurrentRequests')}`
   }
   if (result.type === 'subscription') {
-    const name = result.group_name || result.group?.name
+    const name = groupDisplayLabel(result.group_name || result.group?.name || '', result.group?.display_multiplier)
     const days = result.group?.token_quota?.enabled
       ? `${formatQuotaTokens(result.value)} ${t('tokenQuota.baselineTokens')} · ${t('tokenQuota.permanent')}`
       : result.validity_days ? t('redeem.subscriptionDays', { days: result.validity_days }) : ''

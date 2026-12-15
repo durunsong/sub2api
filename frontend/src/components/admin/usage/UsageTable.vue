@@ -133,6 +133,7 @@
         <template #cell-group="{ row }">
           <span v-if="row.group" class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
             {{ row.group.name }}
+            <DisplayMultiplier v-if="!showCostDetail" class="ml-1" :value="row.group.display_multiplier" />
           </span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
@@ -572,6 +573,7 @@
 </template>
 
 <script setup lang="ts">
+import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import { computed, nextTick, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

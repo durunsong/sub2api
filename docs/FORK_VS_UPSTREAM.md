@@ -156,7 +156,7 @@ v0.1.160 同步时额外补齐 `securityaudit.ProviderSet` 中 `*PromptService` 
 
 - 精确同步官方 v0.2.20 → v0.2.21，不引入标签后的 main。基于初始 Fork HEAD 1e8e23216 三方合并，保留 3 个未提交的批量兑换源码/测试文件；不修改部署配置。
 - 用量 SQL 的参数、类型、列及扫描顺序同时保留 Kiro credits、真实上游请求 ID 和新增 30m/12h token，静态插入共 65 个参数。Kiro cache_read 不重复计量、冻结 pricingAt、独立 429 冷却及原有计费规则不变。
-- API Key 列表独立加载用量统计，同时保留用户端 Claude 品牌和倍率隐藏；账号刷新保留现有行，设置页吸附保存按钮与客服二维码/余额券邮件模板并存。
+- API Key 列表独立加载用量统计，同时保留用户端 Claude 品牌和实际分组费率隐藏；账号刷新保留现有行，设置页吸附保存按钮与客服二维码/余额券邮件模板并存。
 - EasyPay 每实例可显式选退款成功码 0 或 1，默认仍为 1；XorPay 和永久重置卡退款来源、幂等及事务不变。刷新令牌原子消费与既有 Access Ban/邮箱校验/登录失败封禁并存。
 - 新增 249_add_usage_logs_api_key_cost_index_notx.sql 与 249_mcp_oauth.sql 按完整文件名共存；250_openai_cache_write_ttl.sql 新增 token 计数和四张价卡表的可空 12h 单价（NUMERIC(20,12)），既有通用缓存写入价格保持覆盖语义。迁移只交付不执行；部署前备份，测试大表 CONCURRENTLY 索引、失败索引重试及新列读写。降级前应核验新价卡兼容性，不自动删除表、列或索引。
 - 无 go.mod、前端依赖或工具链版本变更；go.sum 仅同步上游校验和。已有退款 pending 降级约束继续适用。
@@ -356,7 +356,7 @@ backend/internal/service/
 
 | 改动               | 文件/说明                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------- |
-| 用户端隐藏倍率展示 | `PaymentView.vue`、`UsageView.vue` CSV 导出等                                         |
+| 用户端分组展示倍率 | 只显示独立配置的 `display_multiplier`，0 隐藏，见下文分组展示倍率                                         |
 | XorPay 显示名      | 原 `xorpay` 仍为 **「XorPay（支付宝）」**；新增微信订单使用 `wxpay`，显示微信图标与扫码提示                                                   |
 | 二维码支付金额     | `AmountInput.vue`、`PaymentStatusPanel.vue` — `payAmount` / `creditedAmount` 分离展示 |
 | 订阅支付商品标题   | `payment_order.go` 的 `buildPaymentSubject`：优先使用去首尾空白的 `product_name`，为空时回退去首尾空白的套餐名称，再应用全局前后缀；移除默认硬编码的 `Sub2API Subscription`，保留管理员显式填写的商品名。XorPay、支付宝、微信、易支付和 Stripe 共用此逻辑；余额充值标题、金额和履约不变，无迁移，已提交给支付平台的旧订单标题不回写。回归见 `payment_order_result_test.go`。 |
@@ -662,7 +662,7 @@ v0.2.12–v0.2.14 新增两个 `241` 迁移：订单 `bonus_amount DECIMAL(20,2)
 | `backend/migrations/157_user_platform_quotas_add_grok.sql`                                                           | CHECK 含 kiro+grok                                                |
 | `backend/internal/i18n/*` + `frontend/src/i18n/locales/{zh,en}.ts`                                                   | Kiro / XorPay 文案                                                |
 | `frontend/src/types/index.ts` / `types/payment.ts`                                                                   | Kiro / XorPay 类型                                                |
-| `frontend/src/views/user/PaymentView.vue`                                                                            | 倍率隐藏 + 支付金额 UX                                            |
+| `frontend/src/views/user/PaymentView.vue`                                                                            | 独立展示倍率 + 支付金额 UX                                            |
 | `frontend/src/components/common/VersionBadge.vue`                                                                    | 隐藏在线更新按钮                                                  |
 | `backend/internal/service/ip_ban_service.go`                                                                         | Access Ban 多规则类型                                             |
 | `backend/internal/server/middleware/ip_ban_guard.go`                                                                 | Gateway/Auth 封禁中间件                                           |
@@ -1166,3 +1166,11 @@ Token 配置支持从候选列表选择或直接输入准确模型 ID，解决�
 顶栏客服左侧的 `/invoice` 与 `/admin/users` 更多菜单复用 `frontend/src/components/user/InvoiceEditor.vue`。账号按当前用户邮箱只读显示，用户端复制时置于六项资料之前，管理端复制时省略。客服弹窗沿用站点联系信息及经过 URL 校验的微信二维码，开票由人工完成。
 
 `GET/PUT /api/v1/user/invoice` 绑定当前用户，`GET/PUT /api/v1/admin/users/:id/invoice` 由管理员认证和角色控制。资料独立存放，用户列表不携带。读写禁止缓存，管理读取入审计，写入省略请求正文。首次写入版本 0，后续按版本更新，冲突返回 409。上线前备份，按顺序应用迁移 `258_user_invoice_profiles.sql` 和 `259_remove_invoice_bank_address.sql`。259 删除旧列及其内容，须与新版服务同步上线。回退至 258 版本前需恢复旧列。详见 [变更设计](../openspec/changes/add-invoice-profiles/design.md)。
+
+## 分组展示倍率（2026-12-15）
+
+迁移 `260_group_display_multiplier.sql` 为新旧分组增加 `display_multiplier`，默认 0。管理端普通模式下在分组创建、编辑页设置，支持四位小数。复制分组保留该值，更新省略时保持不变，显式保存 0 时隐藏。
+
+密钥、可用渠道、订阅和购买、兑换、用量、模型广场与媒体工作台的分组标签仅读取该字段。模型广场只筛选正数展示倍率。用量与 CSV 读取分组当前值，不回写历史账单。导出混合分组时隐藏项留空，全部隐藏时省略该列。
+
+`rate_multiplier`、用户专属费率、高峰规则、媒体定价、Token 换算及原 API 契约保持原义。展示倍率不参与估价、扣费、订单和额度扣减。回退应用可以保留新增列。详见 [变更设计](../openspec/changes/add-group-display-multiplier/design.md)。

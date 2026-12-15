@@ -131,6 +131,7 @@ export interface SubscriptionPlan {
   group_platform?: string
   group_name?: string
   rate_multiplier?: number
+  display_multiplier?: number
   peak_rate_enabled?: boolean
   peak_start?: string
   peak_end?: string

@@ -99,6 +99,7 @@
                     :name="g.name"
                     :platform="g.platform as GroupPlatform"
                     :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
+                    :display-multiplier="g.display_multiplier"
                     :show-rate="false"
                     :user-facing="props.userFacing"
                   />
@@ -124,6 +125,7 @@
                     :name="g.name"
                     :platform="g.platform as GroupPlatform"
                     :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
+                    :display-multiplier="g.display_multiplier"
                     :show-rate="false"
                     :user-facing="props.userFacing"
                   />
@@ -220,6 +222,7 @@
                         :name="g.name"
                         :platform="g.platform as GroupPlatform"
                         :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
+                        :display-multiplier="g.display_multiplier"
                         :show-rate="false"
                         :user-facing="props.userFacing"
                       />
@@ -246,6 +249,7 @@
                         :name="g.name"
                         :platform="g.platform as GroupPlatform"
                         :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
+                        :display-multiplier="g.display_multiplier"
                         :show-rate="false"
                         :user-facing="props.userFacing"
                       />

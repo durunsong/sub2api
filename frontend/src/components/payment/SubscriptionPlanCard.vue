@@ -28,6 +28,7 @@
         >
           {{ userFacingPlatformText(plan.name) }}
         </h3>
+        <DisplayMultiplier class="mt-2" :value="plan.display_multiplier" />
         <p v-if="plan.description" class="leading-relaxed text-gray-500 line-clamp-2 dark:text-dark-400" :class="summary ? 'mt-2.5 text-[13px]' : 'mt-3 text-sm'">
           {{ userFacingPlatformText(plan.description) }}
         </p>
@@ -101,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

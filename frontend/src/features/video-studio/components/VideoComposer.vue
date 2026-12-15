@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { groupDisplayLabel } from '@/utils/groupDisplay'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Select from '@/components/common/Select.vue';
@@ -67,7 +68,7 @@ async function toggleSettings() {
         positionSettings();
     }
 }
-const modelChoices = computed(() => props.models.map(m => ({ value: m.id, label: `${m.label} · ${m.group_name}` })));
+const modelChoices = computed(() => props.models.map(m => ({ value: m.id, label: `${m.label} · ${groupDisplayLabel(m.group_name, m.display_multiplier)}` })));
 const summary = computed(() => `${props.parameters.resolution}p · ${inferVideoRatio(props.parameters.size || 'auto') === 'auto' ? t('videoStudio.auto') : inferVideoRatio(props.parameters.size || 'auto')} · ${props.parameters.seconds}s`);
 function escape(event: KeyboardEvent) { if (settings.value || mention.value) {
     event.stopPropagation();

@@ -935,6 +935,9 @@ export default {
       accountsUnit: 'accounts',
       rateAndAccounts: '{rate}x rate · {count} accounts',
       accountsCount: '{count} accounts',
+      displayMultiplier: 'User-facing multiplier',
+      displayMultiplierHint: 'Set to 0 to hide. Up to 4 decimal places. Does not affect billing or quota usage.',
+      displayHidden: 'Hidden',
       rateLabel: 'rate',
       accountFilters: {
         title: 'Account Filter Controls',

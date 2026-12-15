@@ -47,6 +47,7 @@
             <div class="mb-2 flex items-center justify-between">
               <span class="text-sm font-medium text-gray-900 dark:text-white">
                 {{ subscription.group?.name || `Group #${subscription.group_id}` }}
+                <DisplayMultiplier class="ml-1" :value="subscription.group?.display_multiplier" />
               </span>
               <span
                 v-if="!isTokenSubscription(subscription) && subscription.expires_at"
@@ -179,6 +180,7 @@
 </template>
 
 <script setup lang="ts">
+import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
 import { isTokenSubscription } from '@/utils/tokenQuota'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'

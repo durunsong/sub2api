@@ -3,6 +3,7 @@
     <div class="space-y-4">
       <h4 class="break-words text-base font-medium text-gray-800 dark:text-dark-100">
         {{ userFacingPlatformText(apiKey?.group?.name) || t('keys.noGroup') }}
+        <DisplayMultiplier class="ml-1" :value="apiKey?.group?.display_multiplier" />
       </h4>
       <section class="rounded-xl bg-gray-50 p-4 dark:bg-dark-900/50" :aria-busy="loading">
         <div class="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -48,6 +49,7 @@
 </template>
 
 <script setup lang="ts">
+import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ApiKey } from '@/types'

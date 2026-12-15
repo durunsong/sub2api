@@ -254,6 +254,10 @@
             >
           </template>
 
+          <template #cell-display_multiplier="{ value }">
+            <span class="text-sm tabular-nums text-gray-700 dark:text-gray-300">{{ value > 0 ? `${value}x` : t("admin.groups.displayHidden") }}</span>
+          </template>
+
           <template #cell-is_exclusive="{ value }">
             <span :class="['badge', value ? 'badge-primary' : 'badge-gray']">
               {{
@@ -588,6 +592,21 @@
             data-tour="group-form-multiplier"
           />
           <p class="input-hint">{{ t("admin.groups.rateMultiplierHint") }}</p>
+        </div>
+        <div>
+          <label class="input-label" for="create-display-multiplier">{{ t("admin.groups.displayMultiplier") }}</label>
+          <input
+            id="create-display-multiplier"
+            v-model.number="createForm.display_multiplier"
+            type="number"
+            min="0"
+            max="999999.9999"
+            step="0.0001"
+            required
+            class="input"
+            aria-describedby="create-display-multiplier-hint"
+          />
+          <p id="create-display-multiplier-hint" class="input-hint">{{ t("admin.groups.displayMultiplierHint") }}</p>
         </div>
         <div>
           <label class="input-label">{{ t("admin.groups.form.rpmLimit") }}</label>
@@ -2273,6 +2292,21 @@
             class="input"
             data-tour="group-form-multiplier"
           />
+        </div>
+        <div>
+          <label class="input-label" for="edit-display-multiplier">{{ t("admin.groups.displayMultiplier") }}</label>
+          <input
+            id="edit-display-multiplier"
+            v-model.number="editForm.display_multiplier"
+            type="number"
+            min="0"
+            max="999999.9999"
+            step="0.0001"
+            required
+            class="input"
+            aria-describedby="edit-display-multiplier-hint"
+          />
+          <p id="edit-display-multiplier-hint" class="input-hint">{{ t("admin.groups.displayMultiplierHint") }}</p>
         </div>
         <div>
           <label class="input-label">{{ t("admin.groups.form.rpmLimit") }}</label>
@@ -4494,6 +4528,7 @@ const allColumns = computed<Column[]>(() => {
     ...basic.slice(0, 3),
     { key: "billing_type", label: t("admin.groups.columns.billingType"), sortable: true },
     { key: "rate_multiplier", label: t("admin.groups.columns.rateMultiplier"), sortable: true },
+    { key: "display_multiplier", label: t("admin.groups.displayMultiplier"), sortable: false },
     { key: "is_exclusive", label: t("admin.groups.columns.type"), sortable: true },
     basic[3],
     { key: "capacity", label: t("admin.groups.columns.capacity"), sortable: false },
@@ -4980,6 +5015,7 @@ const createForm = reactive({
   i18n: {} as GroupI18n,
   platform: "anthropic" as GroupPlatform,
   rate_multiplier: 1.0,
+  display_multiplier: 0,
   is_exclusive: false,
   token_quota: cloneTokenQuota(),
   subscription_type: "standard" as SubscriptionType,
@@ -5357,6 +5393,7 @@ const editForm = reactive({
   i18n: {} as GroupI18n,
   platform: "anthropic" as GroupPlatform,
   rate_multiplier: 1.0,
+  display_multiplier: 0,
   is_exclusive: false,
   status: "active" as "active" | "inactive",
   token_quota: cloneTokenQuota(),
@@ -5845,6 +5882,7 @@ const closeCreateModal = () => {
   createForm.i18n = {};
   createForm.platform = "anthropic";
   createForm.rate_multiplier = 1.0;
+  createForm.display_multiplier = 0;
   createForm.is_exclusive = false;
   createForm.token_quota = cloneTokenQuota();
   createForm.subscription_type = "standard";
@@ -6194,6 +6232,7 @@ const handleEdit = async (group: AdminGroup) => {
   );
   editForm.platform = group.platform;
   editForm.rate_multiplier = group.rate_multiplier;
+  editForm.display_multiplier = group.display_multiplier ?? 0;
   editForm.is_exclusive = group.is_exclusive;
   editForm.status = group.status;
   editForm.token_quota = cloneTokenQuota(group.token_quota);

@@ -79,6 +79,7 @@ type PlanGroupInfo struct {
 	Platform           string           `json:"platform"`
 	Name               string           `json:"name"`
 	RateMultiplier     float64          `json:"rate_multiplier"`
+	DisplayMultiplier  float64          `json:"display_multiplier"`
 	PeakRateEnabled    bool             `json:"peak_rate_enabled"`
 	PeakStart          string           `json:"peak_start"`
 	PeakEnd            string           `json:"peak_end"`
@@ -116,6 +117,7 @@ func (s *PaymentConfigService) GetGroupInfoMap(ctx context.Context, plans []*dbe
 			TokenQuota:         g.TokenQuota,
 			Name:               g.Name,
 			RateMultiplier:     g.RateMultiplier,
+			DisplayMultiplier:  g.DisplayMultiplier,
 			PeakRateEnabled:    g.PeakRateEnabled,
 			PeakStart:          g.PeakStart,
 			PeakEnd:            g.PeakEnd,

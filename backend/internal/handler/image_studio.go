@@ -42,6 +42,7 @@ type imageStudioModel struct {
 	ID                 string                     `json:"id"`
 	GroupID            int64                      `json:"group_id"`
 	GroupName          string                     `json:"group_name"`
+	DisplayMultiplier  float64                    `json:"display_multiplier"`
 	Model              string                     `json:"model"`
 	Label              string                     `json:"label"`
 	Protocol           string                     `json:"protocol"`
@@ -94,7 +95,7 @@ func imageStudioProtocol(platform, model string) string {
 	return ""
 }
 func studioModel(group service.Group, model, protocol string) imageStudioModel {
-	m := imageStudioModel{ID: studioModelID(group.ID, model), GroupID: group.ID, GroupName: group.Name, Model: model, Label: model, Protocol: protocol, MaxImages: 1, MaxReferences: 3, Sizes: []string{"1024x1024", "1536x1024", "1024x1536"}, Qualities: []string{}, platform: group.Platform}
+	m := imageStudioModel{ID: studioModelID(group.ID, model), GroupID: group.ID, GroupName: group.Name, DisplayMultiplier: group.DisplayMultiplier, Model: model, Label: model, Protocol: protocol, MaxImages: 1, MaxReferences: 3, Sizes: []string{"1024x1024", "1536x1024", "1024x1536"}, Qualities: []string{}, platform: group.Platform}
 	if service.Is879AIImageModel(model) {
 		oneK := []string{"1024x1024", "1024x576", "576x1024"}
 		twoK := []string{"2048x2048", "2048x1152", "1152x2048"}

@@ -7,6 +7,7 @@ export interface StudioModel {
   id: string
   group_id: number
   group_name: string
+  display_multiplier?: number
   model: string
   label: string
   protocol: 'images' | 'gemini'
@@ -39,6 +40,7 @@ export interface WorkflowModel {
   id: string
   group_id: number
   group_name: string
+  display_multiplier?: number
   model: string
   label: string
   supports_references: boolean

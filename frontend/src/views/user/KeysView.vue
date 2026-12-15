@@ -187,6 +187,7 @@
                   :name="row.group.name"
                   :platform="row.group.platform"
                   :subscription-type="row.group.subscription_type"
+                  :display-multiplier="row.group.display_multiplier"
                   :show-rate="false"
                   user-facing
                 />
@@ -588,6 +589,7 @@
                 :name="(option as unknown as GroupOption).label"
                 :platform="(option as unknown as GroupOption).platform"
                 :subscription-type="(option as unknown as GroupOption).subscriptionType"
+                :display-multiplier="(option as unknown as GroupOption).displayMultiplier"
                 :show-rate="false"
                 user-facing
               />
@@ -598,7 +600,7 @@
                 :name="(option as unknown as GroupOption).label"
                 :platform="(option as unknown as GroupOption).platform"
                 :subscription-type="(option as unknown as GroupOption).subscriptionType"
-                :show-rate="false"
+                :display-multiplier="(option as unknown as GroupOption).displayMultiplier"
                 :description="(option as unknown as GroupOption).description"
                 :selected="selected"
                 user-facing
@@ -1199,7 +1201,7 @@
               :name="option.label"
               :platform="option.platform"
               :subscription-type="option.subscriptionType"
-              :show-rate="false"
+              :display-multiplier="option.displayMultiplier"
               :description="option.description"
               :selected="
                 selectedKeyForGroup?.group_id === option.value ||
@@ -1270,6 +1272,7 @@ interface GroupOption {
   label: string
   description: string | null
   subscriptionType: SubscriptionType
+  displayMultiplier?: number
   platform: GroupPlatform
   searchKeywords: string
 }
@@ -1546,6 +1549,7 @@ const groupOptions = computed(() =>
     label: userFacingPlatformText(group.name),
     description: userFacingPlatformText(group.description),
     subscriptionType: group.subscription_type,
+    displayMultiplier: group.display_multiplier,
     platform: group.platform,
     searchKeywords: platformSearchText(group.platform)
   }))

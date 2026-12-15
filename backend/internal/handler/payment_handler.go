@@ -57,6 +57,7 @@ func (h *PaymentHandler) GetPlans(c *gin.Context) {
 		GroupPlatform      string                   `json:"group_platform"`
 		GroupName          string                   `json:"group_name"`
 		RateMultiplier     float64                  `json:"rate_multiplier"`
+		DisplayMultiplier  float64                  `json:"display_multiplier"`
 		PeakRateEnabled    bool                     `json:"peak_rate_enabled"`
 		PeakStart          string                   `json:"peak_start"`
 		PeakEnd            string                   `json:"peak_end"`
@@ -82,7 +83,8 @@ func (h *PaymentHandler) GetPlans(c *gin.Context) {
 			TokenQuota:    gi.TokenQuota,
 			GroupPlatform: gi.Platform, GroupName: gi.I18n.LocalizeName(c.GetHeader("Accept-Language"), gi.Name),
 			RateMultiplier: gi.RateMultiplier, PeakRateEnabled: gi.PeakRateEnabled,
-			PeakStart: gi.PeakStart, PeakEnd: gi.PeakEnd, PeakRateMultiplier: gi.PeakRateMultiplier,
+			DisplayMultiplier: gi.DisplayMultiplier,
+			PeakStart:         gi.PeakStart, PeakEnd: gi.PeakEnd, PeakRateMultiplier: gi.PeakRateMultiplier,
 			Name: p.Name, Description: p.Description, Price: p.Price, OriginalPrice: p.OriginalPrice,
 			Currency:     p.Currency,
 			ValidityDays: p.ValidityDays, ValidityUnit: p.ValidityUnit, Features: p.Features,
@@ -130,8 +132,9 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 			TokenQuota: gi.TokenQuota,
 			ID:         int64(p.ID), GroupID: p.GroupID,
 			GroupPlatform: gi.Platform, GroupName: gi.I18n.LocalizeName(c.GetHeader("Accept-Language"), gi.Name),
-			RateMultiplier:  gi.RateMultiplier,
-			PeakRateEnabled: gi.PeakRateEnabled, PeakStart: gi.PeakStart,
+			RateMultiplier:    gi.RateMultiplier,
+			DisplayMultiplier: gi.DisplayMultiplier,
+			PeakRateEnabled:   gi.PeakRateEnabled, PeakStart: gi.PeakStart,
 			PeakEnd: gi.PeakEnd, PeakRateMultiplier: gi.PeakRateMultiplier,
 			DailyLimitUSD:  gi.DailyLimitUSD,
 			WeeklyLimitUSD: gi.WeeklyLimitUSD, MonthlyLimitUSD: gi.MonthlyLimitUSD,
@@ -189,6 +192,7 @@ type checkoutPlan struct {
 	GroupPlatform      string                   `json:"group_platform"`
 	GroupName          string                   `json:"group_name"`
 	RateMultiplier     float64                  `json:"rate_multiplier"`
+	DisplayMultiplier  float64                  `json:"display_multiplier"`
 	PeakRateEnabled    bool                     `json:"peak_rate_enabled"`
 	PeakStart          string                   `json:"peak_start"`
 	PeakEnd            string                   `json:"peak_end"`

@@ -45,6 +45,7 @@ const rows: UserAvailableChannel[] = [
             platform: 'anthropic',
             subscription_type: 'standard',
             rate_multiplier: 1.2,
+            display_multiplier: 0.75,
             peak_rate_enabled: true,
             peak_start: '08:00',
             peak_end: '10:00',
@@ -95,8 +96,8 @@ function mountTable(props = {}) {
         Icon: { props: ['name'], template: '<i :data-icon="name" />' },
         PlatformIcon: { template: '<i data-platform-icon />' },
         GroupBadge: {
-          props: ['name', 'showRate', 'userFacing'],
-          template: '<span data-group-badge :data-show-rate="String(showRate)">{{ name }}</span>',
+          props: ['name', 'showRate', 'userFacing', 'displayMultiplier'],
+          template: '<span data-group-badge :data-display="displayMultiplier" :data-show-rate="String(showRate)">{{ name }}</span>',
         },
         SupportedModelChip: {
           props: ['model', 'noPricingLabel'],
@@ -120,10 +121,11 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(desktop.text()).toContain('Primary channel')
     expect(desktop.text()).toContain('Fast and reliable access')
     expect(desktop.findAll('[data-group-badge]')).toHaveLength(2)
+    expect(desktop.findAll('[data-group-badge]').map(badge => badge.attributes('data-display'))).toEqual(['0.75', undefined])
     expect(desktop.get('[data-model-chip]').text()).toContain('claude-test:No pricing')
   })
 
-  it('renders a mobile-only readable surface without exposing group multipliers', () => {
+  it('renders a mobile-only readable surface without exposing billing multipliers', () => {
     const wrapper = mountTable()
     const mobile = wrapper.get('[data-testid="mobile-channels"]')
 
@@ -137,6 +139,7 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(mobile.text()).toContain('availableChannels.public')
     expect(mobile.get('[data-group-badge]').text()).toBe('Exclusive Pro')
     expect(mobile.findAll('[data-group-badge]')).toHaveLength(2)
+    expect(mobile.findAll('[data-group-badge]').map(badge => badge.attributes('data-display'))).toEqual(['0.75', undefined])
     expect(mobile.findAll('[data-group-badge]').every((badge) => badge.attributes('data-show-rate') === 'false')).toBe(true)
     expect(mobile.find('[data-icon="clock"]').exists()).toBe(false)
     expect(mobile.text()).not.toContain('×1.5')

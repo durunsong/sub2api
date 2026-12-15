@@ -112,6 +112,20 @@ func (_c *GroupCreate) SetNillableRateMultiplier(v *float64) *GroupCreate {
 	return _c
 }
 
+// SetDisplayMultiplier sets the "display_multiplier" field.
+func (_c *GroupCreate) SetDisplayMultiplier(v float64) *GroupCreate {
+	_c.mutation.SetDisplayMultiplier(v)
+	return _c
+}
+
+// SetNillableDisplayMultiplier sets the "display_multiplier" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableDisplayMultiplier(v *float64) *GroupCreate {
+	if v != nil {
+		_c.SetDisplayMultiplier(*v)
+	}
+	return _c
+}
+
 // SetPeakRateEnabled sets the "peak_rate_enabled" field.
 func (_c *GroupCreate) SetPeakRateEnabled(v bool) *GroupCreate {
 	_c.mutation.SetPeakRateEnabled(v)
@@ -1215,6 +1229,10 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultRateMultiplier
 		_c.mutation.SetRateMultiplier(v)
 	}
+	if _, ok := _c.mutation.DisplayMultiplier(); !ok {
+		v := group.DefaultDisplayMultiplier
+		_c.mutation.SetDisplayMultiplier(v)
+	}
 	if _, ok := _c.mutation.PeakRateEnabled(); !ok {
 		v := group.DefaultPeakRateEnabled
 		_c.mutation.SetPeakRateEnabled(v)
@@ -1443,6 +1461,9 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.RateMultiplier(); !ok {
 		return &ValidationError{Name: "rate_multiplier", err: errors.New(`ent: missing required field "Group.rate_multiplier"`)}
+	}
+	if _, ok := _c.mutation.DisplayMultiplier(); !ok {
+		return &ValidationError{Name: "display_multiplier", err: errors.New(`ent: missing required field "Group.display_multiplier"`)}
 	}
 	if _, ok := _c.mutation.PeakRateEnabled(); !ok {
 		return &ValidationError{Name: "peak_rate_enabled", err: errors.New(`ent: missing required field "Group.peak_rate_enabled"`)}
@@ -1726,6 +1747,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.RateMultiplier(); ok {
 		_spec.SetField(group.FieldRateMultiplier, field.TypeFloat64, value)
 		_node.RateMultiplier = value
+	}
+	if value, ok := _c.mutation.DisplayMultiplier(); ok {
+		_spec.SetField(group.FieldDisplayMultiplier, field.TypeFloat64, value)
+		_node.DisplayMultiplier = value
 	}
 	if value, ok := _c.mutation.PeakRateEnabled(); ok {
 		_spec.SetField(group.FieldPeakRateEnabled, field.TypeBool, value)
@@ -2254,6 +2279,24 @@ func (u *GroupUpsert) UpdateRateMultiplier() *GroupUpsert {
 // AddRateMultiplier adds v to the "rate_multiplier" field.
 func (u *GroupUpsert) AddRateMultiplier(v float64) *GroupUpsert {
 	u.Add(group.FieldRateMultiplier, v)
+	return u
+}
+
+// SetDisplayMultiplier sets the "display_multiplier" field.
+func (u *GroupUpsert) SetDisplayMultiplier(v float64) *GroupUpsert {
+	u.Set(group.FieldDisplayMultiplier, v)
+	return u
+}
+
+// UpdateDisplayMultiplier sets the "display_multiplier" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateDisplayMultiplier() *GroupUpsert {
+	u.SetExcluded(group.FieldDisplayMultiplier)
+	return u
+}
+
+// AddDisplayMultiplier adds v to the "display_multiplier" field.
+func (u *GroupUpsert) AddDisplayMultiplier(v float64) *GroupUpsert {
+	u.Add(group.FieldDisplayMultiplier, v)
 	return u
 }
 
@@ -3541,6 +3584,27 @@ func (u *GroupUpsertOne) AddRateMultiplier(v float64) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateRateMultiplier() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateRateMultiplier()
+	})
+}
+
+// SetDisplayMultiplier sets the "display_multiplier" field.
+func (u *GroupUpsertOne) SetDisplayMultiplier(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetDisplayMultiplier(v)
+	})
+}
+
+// AddDisplayMultiplier adds v to the "display_multiplier" field.
+func (u *GroupUpsertOne) AddDisplayMultiplier(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddDisplayMultiplier(v)
+	})
+}
+
+// UpdateDisplayMultiplier sets the "display_multiplier" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateDisplayMultiplier() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateDisplayMultiplier()
 	})
 }
 
@@ -5183,6 +5247,27 @@ func (u *GroupUpsertBulk) AddRateMultiplier(v float64) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateRateMultiplier() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateRateMultiplier()
+	})
+}
+
+// SetDisplayMultiplier sets the "display_multiplier" field.
+func (u *GroupUpsertBulk) SetDisplayMultiplier(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetDisplayMultiplier(v)
+	})
+}
+
+// AddDisplayMultiplier adds v to the "display_multiplier" field.
+func (u *GroupUpsertBulk) AddDisplayMultiplier(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddDisplayMultiplier(v)
+	})
+}
+
+// UpdateDisplayMultiplier sets the "display_multiplier" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateDisplayMultiplier() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateDisplayMultiplier()
 	})
 }
 

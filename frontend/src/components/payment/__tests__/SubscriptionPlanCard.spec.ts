@@ -62,6 +62,16 @@ const mountPlanCard = (groupPlatform: string, overrides: Partial<SubscriptionPla
   });
 
 describe("SubscriptionPlanCard", () => {
+  it('shows only a positive group display multiplier, including summary cards', async () => {
+    const wrapper = mountPlanCard('openai', { rate_multiplier: 3, display_multiplier: 1.25 }, true)
+    expect(wrapper.text()).toContain('1.25x')
+    expect(wrapper.text()).not.toContain('3x')
+    await wrapper.setProps({ plan: { ...wrapper.props('plan'), display_multiplier: 0 } })
+    expect(wrapper.text()).not.toContain('1.25x')
+    expect(wrapper.text()).not.toContain('3x')
+    wrapper.unmount()
+  })
+
   it('keeps quota and repurchase rules visible while initially collapsing model equivalents in summary cards', async () => {
     const token_quota = { enabled: true, total_tokens: 410_000_000, base_model: 'base', model_multipliers: { base: 1, flash: 4 } }
     const wrapper = mountPlanCard('zhipu', { token_quota }, true)

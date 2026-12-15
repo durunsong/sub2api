@@ -27,6 +27,7 @@
     <div class="flex shrink-0 items-center gap-2 pt-0.5">
       <div class="flex shrink-0 flex-col items-end gap-1">
         <!-- Rate pill (platform color) -->
+        <DisplayMultiplier :value="displayMultiplier" />
         <span v-if="rateMultiplier !== undefined" :class="['inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold', ratePillClass]">
           <template v-if="hasCustomRate">
             <span class="mr-1 line-through opacity-50">{{ rateMultiplier }}x</span>
@@ -60,6 +61,7 @@
 </template>
 
 <script setup lang="ts">
+import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GroupBadge from './GroupBadge.vue'
@@ -74,6 +76,7 @@ interface Props {
   name: string
   platform: GroupPlatform
   subscriptionType?: SubscriptionType
+  displayMultiplier?: number
   rateMultiplier?: number
   userRateMultiplier?: number | null
   peakRateEnabled?: boolean

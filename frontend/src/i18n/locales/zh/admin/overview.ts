@@ -1032,6 +1032,9 @@ export default {
       public: '公开',
       rateAndAccounts: '{rate}x 费率 · {count} 个账号',
       accountsCount: '{count} 个账号',
+      displayMultiplier: '用户端展示倍率',
+      displayMultiplierHint: '填 0 隐藏，最多 4 位小数。仅供用户查看，不参与计费或额度扣减。',
+      displayHidden: '隐藏',
       rateLabel: '倍率',
       accountFilters: {
         title: '账号过滤控制',

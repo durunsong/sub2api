@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { groupDisplayLabel } from '@/utils/groupDisplay'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -88,7 +89,7 @@ onBeforeUnmount(() => { cancel(); catalog?.abort() })
     <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
       <label class="block min-w-0 text-sm font-medium" :class="{ 'sm:col-span-2': mode === 'workflow' }">
         {{ t('imageStudio.aiModel') }}
-        <Select v-model="modelID" class="mt-2" :disabled="loading || busy || !models.length" :options="models.map(model => ({ value: model.id, label: `${model.label} · ${model.group_name}` }))" :aria-label="t('imageStudio.aiModel')" />
+        <Select v-model="modelID" class="mt-2" :disabled="loading || busy || !models.length" :options="models.map(model => ({ value: model.id, label: `${model.label} · ${groupDisplayLabel(model.group_name, model.display_multiplier)}` }))" :aria-label="t('imageStudio.aiModel')" />
       </label>
       <label v-if="mode === 'series'" class="block text-sm font-medium">{{ t('imageStudio.aiCount') }}<input v-model.number="count" type="number" min="1" max="20" step="1" class="input mt-2" :disabled="busy" /></label>
     </div>

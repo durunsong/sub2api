@@ -30,13 +30,14 @@ import (
 )
 
 type videoStudioModel struct {
-	ID           string          `json:"id"`
-	GroupID      int64           `json:"group_id"`
-	GroupName    string          `json:"group_name"`
-	Model        string          `json:"model"`
-	Label        string          `json:"label"`
-	Protocol     string          `json:"protocol"`
-	Capabilities videoStudioCaps `json:"capabilities"`
+	ID                string          `json:"id"`
+	GroupID           int64           `json:"group_id"`
+	GroupName         string          `json:"group_name"`
+	DisplayMultiplier float64         `json:"display_multiplier"`
+	Model             string          `json:"model"`
+	Label             string          `json:"label"`
+	Protocol          string          `json:"protocol"`
+	Capabilities      videoStudioCaps `json:"capabilities"`
 }
 type videoStudioCatalog struct {
 	Enabled bool               `json:"enabled"`
@@ -307,7 +308,7 @@ func (h *ImageStudioHandler) videoCatalog(ctx context.Context, userID int64, adm
 					caps.MaxReferences = min(caps.MaxReferences, other.MaxReferences)
 				}
 			}
-			out.Models = append(out.Models, videoStudioModel{Capabilities: caps, ID: id, GroupID: g.ID, GroupName: g.Name, Model: name, Label: label, Protocol: protocol})
+			out.Models = append(out.Models, videoStudioModel{Capabilities: caps, ID: id, GroupID: g.ID, GroupName: g.Name, DisplayMultiplier: g.DisplayMultiplier, Model: name, Label: label, Protocol: protocol})
 		}
 	}
 	sort.Slice(out.Models, func(i, j int) bool { return out.Models[i].ID < out.Models[j].ID })

@@ -149,6 +149,7 @@
 </template>
 
 <script setup lang="ts">
+import { groupDisplayLabel } from '@/utils/groupDisplay'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { keysAPI } from '@/api'
@@ -209,7 +210,7 @@ const ipFields: Array<{ key: IPField; label: string }> = [
 ]
 const groupOptions = computed(() => props.groups.map((group) => ({
   value: group.id,
-  label: userFacingPlatformText(group.name),
+  label: groupDisplayLabel(userFacingPlatformText(group.name), group.display_multiplier),
   searchKeywords: platformSearchText(group.platform)
 })))
 const statusOptions = computed(() => [

@@ -465,6 +465,16 @@ describe('user UsageView', () => {
     expect(csvContent).not.toContain('account_cost')
     expect(csvContent).not.toContain('account_rate_multiplier')
 
+    query.mockResolvedValueOnce({ items: [
+      { ...usageLog, rate_multiplier: 9, group: { display_multiplier: 1.25 } },
+      { ...usageLog, rate_multiplier: 9, group: { display_multiplier: 0 } },
+    ], total: 2, pages: 1 })
+    await (wrapper.vm as any).exportToCSV()
+    const [header, visible, hidden] = csvContent.split('\n')
+    expect(header).toContain('Display Multiplier,Cost')
+    expect(visible).toContain(',1.25,0.09288300,')
+    expect(hidden).toContain(',,0.09288300,')
+
     window.URL.createObjectURL = originalCreateObjectURL
     window.URL.revokeObjectURL = originalRevokeObjectURL
     vi.unstubAllGlobals()

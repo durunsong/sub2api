@@ -247,6 +247,15 @@ describe("GroupsView OpenAI forced service tier", () => {
     updateGroup.mockResolvedValue({});
   });
 
+  it("loads and clears the display multiplier without changing the billing rate", async () => {
+    const wrapper = await openEditDialog({ ...sourceGroup, rate_multiplier: 3, display_multiplier: 1.25 });
+    const field = wrapper.get<HTMLInputElement>("#edit-display-multiplier");
+    expect(field.element.value).toBe("1.25");
+    await field.setValue("0");
+    expect(await submit(wrapper)).toMatchObject({ display_multiplier: 0, rate_multiplier: 3 });
+    wrapper.unmount();
+  });
+
   it("creates a token group and resets the quota editor when creating another group", async () => {
     listGroups.mockResolvedValue({ items: [], total: 0, pages: 0 });
     createGroup.mockResolvedValue({});
@@ -254,6 +263,9 @@ describe("GroupsView OpenAI forced service tier", () => {
     await flushPromises();
     await wrapper.get('[data-tour="groups-create-btn"]').trigger('click');
     const form = wrapper.get('#create-group-form');
+    const display = form.get<HTMLInputElement>('#create-display-multiplier');
+    expect(display.element.value).toBe('0');
+    await display.setValue('2.5');
     await form.get('input[placeholder="admin.groups.enterGroupName"]').setValue('Token pack');
     const subscriptionSelect = form.findAllComponents({ name: 'Select' }).find(component => component.props('modelValue') === 'standard')!;
     subscriptionSelect.vm.$emit('update:modelValue', 'subscription');
@@ -273,8 +285,9 @@ describe("GroupsView OpenAI forced service tier", () => {
     const config = { enabled: true, total_tokens: 100_000_000, base_model: 'glm-5.4', model_multipliers: { 'glm-5.4': 1, 'glm-5.3-flash': 5, 'glm-5.2': 2, 'glm-5': 6 } };
     await form.trigger('submit');
     await flushPromises();
-    expect(createGroup).toHaveBeenCalledWith(expect.objectContaining({ token_quota: config, subscription_type: 'subscription', daily_limit_usd: null }));
+    expect(createGroup).toHaveBeenCalledWith(expect.objectContaining({ display_multiplier: 2.5, token_quota: config, subscription_type: 'subscription', daily_limit_usd: null }));
     await wrapper.get('[data-tour="groups-create-btn"]').trigger('click');
+    expect(wrapper.get<HTMLInputElement>('#create-display-multiplier').element.value).toBe('0');
     const nextSelect = wrapper.get('#create-group-form').findAllComponents({ name: 'Select' }).find(component => component.props('modelValue') === 'standard')!;
     nextSelect.vm.$emit('update:modelValue', 'subscription');
     await flushPromises();

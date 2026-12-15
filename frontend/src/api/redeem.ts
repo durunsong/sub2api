@@ -22,6 +22,7 @@ export interface RedeemHistoryItem {
   group?: {
     id: number
     name: string
+    display_multiplier?: number
     token_quota?: TokenQuotaConfig | null
   }
 }
@@ -39,7 +40,7 @@ export interface RedeemResult {
   new_concurrency?: number
   group_name?: string
   validity_days?: number
-  group?: { id?: number; name?: string; token_quota?: TokenQuotaConfig | null }
+  group?: { id?: number; name?: string; display_multiplier?: number; token_quota?: TokenQuotaConfig | null }
 }
 
 export async function redeem(code: string): Promise<RedeemResult> {

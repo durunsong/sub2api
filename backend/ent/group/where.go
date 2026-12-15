@@ -85,6 +85,11 @@ func RateMultiplier(v float64) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldRateMultiplier, v))
 }
 
+// DisplayMultiplier applies equality check predicate on the "display_multiplier" field. It's identical to DisplayMultiplierEQ.
+func DisplayMultiplier(v float64) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldDisplayMultiplier, v))
+}
+
 // PeakRateEnabled applies equality check predicate on the "peak_rate_enabled" field. It's identical to PeakRateEnabledEQ.
 func PeakRateEnabled(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldPeakRateEnabled, v))
@@ -703,6 +708,46 @@ func RateMultiplierLT(v float64) predicate.Group {
 // RateMultiplierLTE applies the LTE predicate on the "rate_multiplier" field.
 func RateMultiplierLTE(v float64) predicate.Group {
 	return predicate.Group(sql.FieldLTE(FieldRateMultiplier, v))
+}
+
+// DisplayMultiplierEQ applies the EQ predicate on the "display_multiplier" field.
+func DisplayMultiplierEQ(v float64) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldDisplayMultiplier, v))
+}
+
+// DisplayMultiplierNEQ applies the NEQ predicate on the "display_multiplier" field.
+func DisplayMultiplierNEQ(v float64) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldDisplayMultiplier, v))
+}
+
+// DisplayMultiplierIn applies the In predicate on the "display_multiplier" field.
+func DisplayMultiplierIn(vs ...float64) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldDisplayMultiplier, vs...))
+}
+
+// DisplayMultiplierNotIn applies the NotIn predicate on the "display_multiplier" field.
+func DisplayMultiplierNotIn(vs ...float64) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldDisplayMultiplier, vs...))
+}
+
+// DisplayMultiplierGT applies the GT predicate on the "display_multiplier" field.
+func DisplayMultiplierGT(v float64) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldDisplayMultiplier, v))
+}
+
+// DisplayMultiplierGTE applies the GTE predicate on the "display_multiplier" field.
+func DisplayMultiplierGTE(v float64) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldDisplayMultiplier, v))
+}
+
+// DisplayMultiplierLT applies the LT predicate on the "display_multiplier" field.
+func DisplayMultiplierLT(v float64) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldDisplayMultiplier, v))
+}
+
+// DisplayMultiplierLTE applies the LTE predicate on the "display_multiplier" field.
+func DisplayMultiplierLTE(v float64) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldDisplayMultiplier, v))
 }
 
 // PeakRateEnabledEQ applies the EQ predicate on the "peak_rate_enabled" field.

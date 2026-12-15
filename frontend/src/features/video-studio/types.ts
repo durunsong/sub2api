@@ -13,6 +13,7 @@ export interface VideoModel {
     id: string;
     group_id: number;
     group_name: string;
+    display_multiplier?: number;
     model: string;
     label: string;
     protocol: 'grok' | 'muse';

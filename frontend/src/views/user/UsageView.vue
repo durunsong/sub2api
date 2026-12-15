@@ -231,6 +231,7 @@
 </template>
 
 <script setup lang="ts">
+import { groupDisplayLabel } from '@/utils/groupDisplay'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -430,7 +431,7 @@ const apiKeyOptions = computed<SelectOption[]>(() => [
 ])
 const groupOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allGroups') },
-  ...groups.value.map((group) => ({ value: group.id, label: group.name })),
+  ...groups.value.map((group) => ({ value: group.id, label: groupDisplayLabel(group.name, group.display_multiplier) })),
 ])
 const modelOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allModels') },
@@ -686,6 +687,7 @@ const exportToCSV = async () => {
       appStore.showWarning(t('usage.noDataToExport'))
       return
     }
+    const showMultiplier = allLogs.some(log => (log.group?.display_multiplier ?? 0) > 0)
     const headers = [
       'Time',
       'API Key Name',
@@ -699,6 +701,7 @@ const exportToCSV = async () => {
       'Output Tokens',
       'Cache Read Tokens',
       'Cache Creation Tokens',
+      ...(showMultiplier ? ['Display Multiplier'] : []),
       'Cost',
       'First Token (ms)',
       'Duration (ms)',
@@ -716,6 +719,7 @@ const exportToCSV = async () => {
       log.output_tokens,
       log.cache_read_tokens,
       log.cache_creation_tokens,
+      ...(showMultiplier ? [log.group?.display_multiplier || ''] : []),
       log.actual_cost.toFixed(8),
       log.first_token_ms ?? '',
       log.duration_ms ?? '',

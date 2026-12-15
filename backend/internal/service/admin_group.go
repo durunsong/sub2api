@@ -432,12 +432,23 @@ func normalizeUpdateGroupInputForSimpleMode(input *UpdateGroupInput) {
 	*input = UpdateGroupInput{Name: input.Name, Description: input.Description, I18n: input.I18n}
 }
 
+// Match NUMERIC(10,4) without silently rounding a positive value to hidden.
+func validateDisplayMultiplier(value float64) error {
+	if value < 0 || value > 999999.9999 || math.Round(value*1e4)/1e4 != value {
+		return infraerrors.BadRequest("INVALID_DISPLAY_MULTIPLIER", "display_multiplier must be between 0 and 999999.9999 with at most 4 decimal places")
+	}
+	return nil
+}
+
 func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupInput) (*Group, error) {
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && NormalizeGroupPlatform(input.Platform) == PlatformComposite {
 		return nil, infraerrors.BadRequest("SIMPLE_MODE_GROUP_NOT_BINDABLE", "composite groups are not supported in simple mode")
 	}
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
 		normalizeCreateGroupInputForSimpleMode(input)
+	}
+	if err := validateDisplayMultiplier(input.DisplayMultiplier); err != nil {
+		return nil, err
 	}
 	if input.RateMultiplier <= 0 {
 		return nil, errors.New("rate_multiplier must be > 0")
@@ -652,6 +663,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		I18n:                            i18n,
 		Platform:                        platform,
 		RateMultiplier:                  input.RateMultiplier,
+		DisplayMultiplier:               input.DisplayMultiplier,
 		IsExclusive:                     input.IsExclusive,
 		Status:                          StatusActive,
 		SubscriptionType:                subscriptionType,
@@ -896,6 +908,12 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if input.Platform != "" {
 		group.Platform = input.Platform
+	}
+	if input.DisplayMultiplier != nil {
+		if err := validateDisplayMultiplier(*input.DisplayMultiplier); err != nil {
+			return nil, err
+		}
+		group.DisplayMultiplier = *input.DisplayMultiplier
 	}
 	if input.RateMultiplier != nil {
 		if *input.RateMultiplier <= 0 {

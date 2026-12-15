@@ -143,6 +143,7 @@
                       <div class="flex flex-wrap items-center gap-2">
                         <span :class="['shrink-0 rounded-md px-2 py-0.5 text-xs font-medium', platformBadgeLightClass(userFacingPlatform(sub.group?.platform || ''))]">{{ platformLabel(sub.group?.platform || '') }}</span>
                         <span class="font-bold text-gray-900 dark:text-white">{{ sub.group?.name ? userFacingPlatformText(sub.group.name) : t('payment.groupFallback', { id: sub.group_id }) }}</span>
+                        <DisplayMultiplier :value="sub.group?.display_multiplier" />
                         <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ t('userSubscriptions.status.active') }}</span>
                         <button class="btn btn-primary ml-auto px-3 py-1.5 text-xs" @click="router.push(subscriptionPurchaseLocation(sub))">{{ t(isTokenSubscription(sub) ? 'tokenQuota.buyMore' : 'payment.renewNow') }}</button>
                       </div>
@@ -182,6 +183,7 @@
                     <span :class="['shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', planBadgeClass]">{{ planValiditySuffix }}</span>
                   </div>
                   <h3 class="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-bold text-gray-900 dark:text-white">{{ userFacingPlatformText(selectedPlan.name) }}</h3>
+                  <DisplayMultiplier class="mt-2" :value="selectedPlan.display_multiplier" />
                 </div>
                 <!-- Price -->
                 <div class="flex flex-wrap items-baseline gap-2">
@@ -299,6 +301,7 @@
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5">
                         <span class="truncate text-xs font-semibold text-gray-900 dark:text-white">{{ sub.group?.name ? userFacingPlatformText(sub.group.name) : t('payment.groupFallback', { id: sub.group_id }) }}</span>
+                        <DisplayMultiplier :value="sub.group?.display_multiplier" />
                         <span :class="['shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium', platformBadgeLightClass(userFacingPlatform(sub.group?.platform || ''))]">{{ platformLabel(sub.group?.platform || '') }}</span>
                       </div>
                       <div class="flex flex-wrap gap-x-3 text-[11px] text-gray-400 dark:text-gray-500">
@@ -354,6 +357,7 @@
 </template>
 
 <script setup lang="ts">
+import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
 import { subscriptionPurchaseLocation, isTokenSubscription, formatQuotaTokens } from '@/utils/tokenQuota'
 import { ref, computed, onMounted, watch } from 'vue'

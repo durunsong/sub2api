@@ -47,10 +47,11 @@
             <div class="flex min-w-0 flex-1 items-center gap-3">
               <div :class="['h-1.5 w-1.5 shrink-0 rounded-full', platformAccentDotClass(userFacingPlatform(subscription.group?.platform || ''))]" />
               <div class="min-w-0">
-                <div class="flex min-w-0 items-center gap-2">
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
                   <h3 class="truncate font-semibold text-gray-900 dark:text-white">
                     {{ subscription.group?.name ? userFacingPlatformText(subscription.group.name) : `Group #${subscription.group_id}` }}
                   </h3>
+                  <DisplayMultiplier :value="subscription.group?.display_multiplier" />
                   <span :class="['shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-medium', platformBadgeClass(userFacingPlatform(subscription.group?.platform || ''))]">
                     {{ platformLabel(subscription.group?.platform || '') }}
                   </span>
@@ -329,6 +330,7 @@
 </template>
 
 <script setup lang="ts">
+import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
 import { subscriptionPurchaseLocation, isTokenSubscription } from '@/utils/tokenQuota'
 import { computed, ref, onMounted } from 'vue'
