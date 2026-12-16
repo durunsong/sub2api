@@ -121,6 +121,34 @@ describe('admin SubscriptionsView filters', () => {
     expect(filters).toMatchObject({ status: 'active_available' })
   })
 
+  it('opts into Token billing independently and resets pagination on each toggle', async () => {
+    listSubscriptions.mockResolvedValue({ items: [], total: 80, pages: 4 })
+    const wrapper = mountSubscriptionsView()
+    await flushPromises()
+    const lastRequest = () => listSubscriptions.mock.calls.at(-1)!
+    expect(lastRequest()[2]).not.toHaveProperty('token_quota_only')
+    const checkbox = wrapper.get<HTMLInputElement>('input[type="checkbox"][name="token_quota_only"]')
+    expect(checkbox.element.checked).toBe(false)
+    await wrapper.get('[data-option="revoked"]').trigger('click')
+    const pagination = wrapper.getComponent({ name: 'Pagination' })
+    pagination.vm.$emit('update:page', 2)
+    await flushPromises()
+    expect(lastRequest()[0]).toBe(2)
+    await checkbox.setValue(true)
+    await flushPromises()
+    expect(lastRequest()[0]).toBe(1)
+    expect(lastRequest()[2]).toMatchObject({ status: 'revoked', token_quota_only: true })
+    pagination.vm.$emit('update:page', 2)
+    await flushPromises()
+    expect(lastRequest()[2].token_quota_only).toBe(true)
+    await checkbox.setValue(false)
+    await flushPromises()
+    expect(lastRequest()[0]).toBe(1)
+    expect(lastRequest()[2]).not.toHaveProperty('token_quota_only')
+    expect(lastRequest()[2].status).toBe('revoked')
+    wrapper.unmount()
+  })
+
   it('shows the reset card column and only marks subscriptions with card details', async () => {
     listSubscriptions.mockResolvedValueOnce({
       items: [

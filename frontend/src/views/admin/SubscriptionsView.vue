@@ -89,6 +89,16 @@
                 @change="applyFilters"
               />
             </div>
+            <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <input
+                v-model="filters.token_quota_only"
+                type="checkbox"
+                name="token_quota_only"
+                class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-800"
+                @change="applyFilters"
+              />
+              {{ t('admin.subscriptions.tokenQuotaOnly') }}
+            </label>
           </div>
 
           <!-- Right: Actions -->
@@ -1144,7 +1154,8 @@ const filters = reactive({
   status: 'active_available',
   group_id: '',
   platform: '',
-  user_id: null as number | null
+  user_id: null as number | null,
+  token_quota_only: false
 })
 
 // Sorting state
@@ -1232,7 +1243,8 @@ const loadSubscriptions = async () => {
         platform: filters.platform || undefined,
         user_id: filters.user_id || undefined,
         sort_by: sortState.sort_by,
-        sort_order: sortState.sort_order
+        sort_order: sortState.sort_order,
+        ...(filters.token_quota_only ? { token_quota_only: true } : {})
       },
       {
         signal

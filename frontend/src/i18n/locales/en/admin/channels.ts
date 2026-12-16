@@ -744,6 +744,7 @@ export default {
       allStatus: 'All Status',
       allGroups: 'All Groups',
       allPlatforms: 'All Platforms',
+      tokenQuotaOnly: 'Token-billed only',
       daily: 'Daily',
       weekly: 'Weekly',
       monthly: 'Term quota',

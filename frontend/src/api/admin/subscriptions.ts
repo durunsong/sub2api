@@ -83,6 +83,7 @@ export async function list(
     platform?: string
     sort_by?: string
     sort_order?: 'asc' | 'desc'
+    token_quota_only?: boolean
   },
   options?: {
     signal?: AbortSignal

@@ -744,6 +744,7 @@ export default {
       allStatus: '全部状态',
       allGroups: '全部分组',
       allPlatforms: '全部平台',
+      tokenQuotaOnly: '仅看 Token 计费',
       daily: '每日',
       weekly: '每周',
       monthly: '周期额度',

@@ -265,7 +265,7 @@ func (r *userSubscriptionRepository) ListByGroupID(ctx context.Context, groupID 
 	return userSubscriptionEntitiesToService(subs), paginationResultFromTotal(int64(total), params), nil
 }
 
-func (r *userSubscriptionRepository) List(ctx context.Context, params pagination.PaginationParams, userID, groupID *int64, status, platform, sortBy, sortOrder string) ([]service.UserSubscription, *pagination.PaginationResult, error) {
+func (r *userSubscriptionRepository) List(ctx context.Context, params pagination.PaginationParams, userID, groupID *int64, status, platform, sortBy, sortOrder string, tokenQuotaOnly bool) ([]service.UserSubscription, *pagination.PaginationResult, error) {
 	client := clientFromContext(ctx, r.client)
 	q := client.UserSubscription.Query()
 	includeSoftDeleted := status == "" || status == service.SubscriptionStatusRevoked
@@ -274,6 +274,9 @@ func (r *userSubscriptionRepository) List(ctx context.Context, params pagination
 	}
 	if groupID != nil {
 		q = q.Where(usersubscription.GroupIDEQ(*groupID))
+	}
+	if tokenQuotaOnly {
+		q = q.Where(usersubscription.TokenQuotaEnabledEQ(true))
 	}
 	if platform != "" {
 		groupPredicates := []predicate.Group{group.PlatformEQ(platform)}

@@ -16,12 +16,12 @@ type resetCardListRepo struct {
 	err error
 }
 
-func (r *resetCardListRepo) List(context.Context, pagination.PaginationParams, *int64, *int64, string, string, string, string) ([]UserSubscription, *pagination.PaginationResult, error) {
+func (r *resetCardListRepo) List(context.Context, pagination.PaginationParams, *int64, *int64, string, string, string, string, bool) ([]UserSubscription, *pagination.PaginationResult, error) {
 	return []UserSubscription{*r.byID[1], *r.byID[2]}, &pagination.PaginationResult{Total: 2}, nil
 }
 
 func (r *resetCardListRepo) ListByGroupID(ctx context.Context, _ int64, params pagination.PaginationParams) ([]UserSubscription, *pagination.PaginationResult, error) {
-	return r.List(ctx, params, nil, nil, "", "", "", "")
+	return r.List(ctx, params, nil, nil, "", "", "", "", false)
 }
 
 func (r *resetCardListRepo) ListAvailableResetCardGroups(ctx context.Context, ids []int64) ([]ResetCardGroup, error) {
@@ -43,7 +43,7 @@ func TestAdminSubscriptionListsAttachResetCards(t *testing.T) {
 	svc := NewSubscriptionService(groupRepoNoop{}, repo, nil, nil, nil)
 	for _, list := range []func() ([]UserSubscription, *pagination.PaginationResult, error){
 		func() ([]UserSubscription, *pagination.PaginationResult, error) {
-			return svc.List(context.Background(), 1, 20, nil, nil, "", "", "", "")
+			return svc.List(context.Background(), 1, 20, nil, nil, "", "", "", "", false)
 		},
 		func() ([]UserSubscription, *pagination.PaginationResult, error) {
 			return svc.ListGroupSubscriptions(context.Background(), 3, 1, 20)

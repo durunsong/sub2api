@@ -1117,6 +1117,7 @@ Video error propagation (2026-11-29): Muse create/status/content and workbench D
 ## 永久 Token 总量订阅（2026-11-30）
 
 订阅列表按角色展示永久 Token 额度：管理端用量列显示已用比例及已用量 / 总量，用户端订阅卡显示剩余基准 Token 和剩余比例，可展开模型换算。
+管理端 `/admin/subscriptions` 提供默认关闭的 Token 计费筛选。启用后以订阅记录自身的 `token_quota_enabled` 字段过滤，在数据库分页和总数统计之前与状态、用户、分组及平台筛选组合；未启用时不改变旧列表行为。
 
 购买页支持分享分类。`/purchase?tab=recharge` 打开充值，`/purchase?tab=subscription&filter=all` 打开全部订阅。`filter` 使用平台标识（如 `claude`、`openai`、`zhipu-glm`）或期限标识（`permanent`、`day`、`week`、`oneMonth`、`threeMonths`）。切换分类会记录浏览历史，永久套餐全部下架时保留该分类并显示暂无可购套餐，其他不可用的筛选回到全部。“增加 Token 额度”和旧的 Token 套餐分组链接打开 `filter=permanent`，用户选好套餐后进入支付确认。
 

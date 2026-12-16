@@ -52,7 +52,7 @@ func TestTokenQuotaGrantLifecycle(t *testing.T) {
 	require.Zero(t, count)
 	_, err = client.UserSubscription.UpdateOneID(sub.ID).SetTokenQuotaUsed(200000000).Save(ctx)
 	require.NoError(t, err)
-	items, page, err := repo.List(ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, &u.ID, &g.ID, service.SubscriptionFilterActiveAvailable, "", "", "")
+	items, page, err := repo.List(ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, &u.ID, &g.ID, service.SubscriptionFilterActiveAvailable, "", "", "", false)
 	require.NoError(t, err)
 	require.Empty(t, items)
 	require.Zero(t, page.Total)
