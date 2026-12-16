@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAppStore } from '@/stores/app'
 import type { PublicSettings } from '@/types'
+import SupportContact from '@/components/common/SupportContact.vue'
 import LoginView from '@/views/auth/LoginView.vue'
 import RegisterView from '@/views/auth/RegisterView.vue'
 
@@ -96,6 +97,22 @@ function mountPage(page: typeof LoginView | typeof RegisterView) {
   mounted.push(wrapper)
   return wrapper
 }
+
+it('uses the larger green WeChat icon only in the header', async () => {
+  setActivePinia(createPinia())
+  useAppStore().contactInfo = 'support-test'
+  const wrapper = mount(SupportContact)
+  try {
+    const icon = wrapper.get('button svg')
+    expect(icon.classes()).toEqual(expect.arrayContaining(['h-6', 'w-6', 'bg-[#2ec102]', 'text-white']))
+    expect(icon.attributes('aria-hidden')).toBe('true')
+    await wrapper.setProps({ hint: 'auth.loginSupportHint' })
+    expect(icon.classes()).toEqual(expect.arrayContaining(['h-4', 'w-4']))
+    expect(icon.classes()).not.toContain('bg-[#2ec102]')
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 describe.each([
   ['login', LoginView, 'auth.loginSupportHint'],
