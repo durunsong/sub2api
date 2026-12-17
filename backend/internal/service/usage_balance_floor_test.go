@@ -6,11 +6,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestResolveOldBalance_UsesActualSettlement(t *testing.T) {
+func TestResolveBalanceTransition_UsesActualSettlement(t *testing.T) {
 	before, after := 1.0, 0.0
 	p := &postUsageBillingParams{User: &User{Balance: 100}, Cost: &CostBreakdown{ActualCost: 3}}
 	result := &UsageBillingApplyResult{OldBalance: &before, NewBalance: &after, BalanceCharged: 1, BalanceAbsorbed: 2}
-	require.Equal(t, 1.0, resolveOldBalance(p, result), "notification must not invent a $3 starting balance")
+	oldBalance, newBalance := resolveBalanceTransition(p, result)
+	require.Equal(t, 1.0, oldBalance, "notification must not invent a $3 starting balance")
+	require.Equal(t, 0.0, newBalance)
+	require.False(t, crossedDownward(oldBalance, newBalance, 2), "a user already below the threshold must not get a second alert")
 }
 
 func TestResolveBalanceCharge_RoundedZeroCost(t *testing.T) {
@@ -21,6 +24,18 @@ func TestResolveBalanceCharge_RoundedZeroCost(t *testing.T) {
 	// No wallet update means the repository returns no balance snapshot.
 	result := &UsageBillingApplyResult{Applied: true}
 	require.Zero(t, resolveBalanceCharge(p, result), "cache and notifications must not deduct a cost rounded to zero")
+	p.User = &User{Balance: 10}
+	before, after := resolveBalanceTransition(p, result)
+	require.Equal(t, before, after)
+}
+
+func TestResolveBalanceTransition_LegacySnapshotRespectsFloor(t *testing.T) {
+	for _, balance := range []float64{1, 0, -2} {
+		p := &postUsageBillingParams{User: &User{Balance: balance}, Cost: &CostBreakdown{ActualCost: 3}}
+		before, after := resolveBalanceTransition(p, nil)
+		require.Equal(t, balance, before)
+		require.Equal(t, min(balance, 0), after)
+	}
 }
 
 func TestBalanceNotificationAmounts_KeepActualCostSeparate(t *testing.T) {
@@ -37,7 +52,9 @@ func TestBalanceNotificationAmounts_KeepActualCostSeparate(t *testing.T) {
 			p := &postUsageBillingParams{User: &User{Balance: 100}, Cost: &CostBreakdown{ActualCost: 3}}
 			result := &UsageBillingApplyResult{OldBalance: &tc.before, NewBalance: &tc.after, BalanceCharged: tc.charged, BalanceAbsorbed: tc.absorbed}
 			require.Equal(t, tc.charged, resolveBalanceCharge(p, result))
-			require.Equal(t, tc.after, resolveOldBalance(p, result)-resolveBalanceCharge(p, result))
+			oldBalance, newBalance := resolveBalanceTransition(p, result)
+			require.Equal(t, tc.before, oldBalance)
+			require.Equal(t, tc.after, newBalance)
 			require.Equal(t, 3.0, p.Cost.ActualCost, "usage and quota accounting must retain the full cost")
 		})
 	}

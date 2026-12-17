@@ -13,6 +13,7 @@ import (
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
+	"github.com/shopspring/decimal"
 )
 
 func (s *GatewayService) getUserGroupRateMultiplier(ctx context.Context, userID, groupID int64, groupDefaultMultiplier float64) float64 {
@@ -527,8 +528,7 @@ func resolveBalanceCharge(p *postUsageBillingParams, result *UsageBillingApplyRe
 }
 
 // notifyBalanceLow sends balance low notification after deduction.
-// When result.NewBalance is available (from DB transaction RETURNING), it is used directly
-// to reconstruct oldBalance, avoiding stale Redis reads and concurrent-deduction races.
+// Prefer both balances from the committed settlement over a request snapshot.
 func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *billingDeps, result *UsageBillingApplyResult) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -545,31 +545,34 @@ func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *bill
 		return
 	}
 
-	oldBalance := resolveOldBalance(p, result)
-	// Legacy notifications have only a request snapshot; consumption cannot exceed it.
-	charged := math.Min(resolveBalanceCharge(p, result), math.Max(oldBalance, 0))
-	slog.Debug("notifyBalanceLow: calling CheckBalanceAfterDeduction",
+	oldBalance, newBalance := resolveBalanceTransition(p, result)
+	slog.Debug("notifyBalanceLow: checking settled balance transition",
 		"user_id", p.User.ID,
 		"old_balance", oldBalance,
-		"cost", charged,
+		"new_balance", newBalance,
 		"notify_enabled", p.User.BalanceNotifyEnabled,
 		"threshold", p.User.BalanceNotifyThreshold,
 		"result_has_new_balance", result != nil && result.NewBalance != nil,
 	)
-	deps.balanceNotifyService.CheckBalanceAfterDeductionWithKey(ctx, p.User, oldBalance, charged, p.DeductionKey)
+	deps.balanceNotifyService.checkBalanceTransitionWithKey(ctx, p.User, oldBalance, newBalance, p.DeductionKey)
 }
 
-// resolveOldBalance returns the pre-deduction balance.
-// Prefers the actual pre-deduction DB balance over a request snapshot.
-func resolveOldBalance(p *postUsageBillingParams, result *UsageBillingApplyResult) float64 {
-	if result != nil && result.OldBalance != nil {
-		return *result.OldBalance
-	}
+// resolveBalanceTransition returns the balance before and after this deduction.
+// The fork's wallet floor can reduce the charged amount below the quoted cost.
+// Use both committed values when present, never reconstruct them from that cost.
+func resolveBalanceTransition(p *postUsageBillingParams, result *UsageBillingApplyResult) (oldBalance, newBalance float64) {
 	if result != nil && result.NewBalance != nil {
-		return *result.NewBalance + p.Cost.ActualCost
+		newBalance = *result.NewBalance
+		if result.OldBalance != nil {
+			return *result.OldBalance, newBalance
+		}
+		// Compatibility for callers that only supply the committed post-deduction balance.
+		deducted := decimal.NewFromFloat(resolveBalanceCharge(p, result))
+		return decimal.NewFromFloat(newBalance).Add(deducted).Round(UsageBillingMonetaryScale).InexactFloat64(), newBalance
 	}
-	// Legacy fallback: snapshot balance from request context
-	return p.User.Balance
+	oldBalance = p.User.Balance
+	charged := math.Min(resolveBalanceCharge(p, result), math.Max(oldBalance, 0))
+	return oldBalance, decimal.NewFromFloat(oldBalance).Sub(decimal.NewFromFloat(charged)).Round(UsageBillingMonetaryScale).InexactFloat64()
 }
 
 // notifyAccountQuota sends account quota threshold notification after increment.
@@ -621,6 +624,11 @@ func detachStreamUpstreamContext(ctx context.Context, stream bool) (context.Cont
 		return context.Background(), func() {}
 	}
 	if !stream {
+		// 非流式默认随客户端取消；入口显式开启后台等待时改为解绑，并用其专属上限。
+		// A disconnected caller may finish a dispatched attempt, not start a new one.
+		if drain := NonStreamDisconnectDrainFromContext(ctx); drain != nil && ctx.Err() == nil {
+			return pkghttputil.DetachUpstreamContext(ctx, drain.Timeout), func() {}
+		}
 		return ctx, func() {}
 	}
 	return pkghttputil.DetachUpstreamContext(ctx), func() {}

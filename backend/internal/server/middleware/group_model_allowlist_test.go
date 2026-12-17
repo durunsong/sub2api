@@ -82,6 +82,23 @@ func TestTokenQuotaAdmissionRejectsMissingModelAndMedia(t *testing.T) {
 	}
 }
 
+func TestTokenQuotaStagedVideoRejectsUploadButAllowsCleanup(t *testing.T) {
+	key := allowlistAPIKey(true, "glm")
+	key.Group.TokenQuota.Enabled = true
+	for _, prefix := range []string{"/v1", ""} {
+		r := gin.New()
+		r.Use(func(c *gin.Context) { c.Set(string(ContextKeyAPIKey), key) }, GroupModelAllowlist())
+		r.POST(prefix+"/files", func(c *gin.Context) { c.Status(http.StatusOK) })
+		r.DELETE(prefix+"/files/:file_id", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+		if got := doJSON(t, r, http.MethodPost, prefix+"/files", ""); got.Code != http.StatusForbidden {
+			t.Errorf("upload %s: got %d, want 403", prefix, got.Code)
+		}
+		if got := doJSON(t, r, http.MethodDelete, prefix+"/files/file-existing", ""); got.Code != http.StatusNoContent {
+			t.Errorf("cleanup %s: got %d, want 204", prefix, got.Code)
+		}
+	}
+}
+
 func doJSON(t *testing.T, router *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))

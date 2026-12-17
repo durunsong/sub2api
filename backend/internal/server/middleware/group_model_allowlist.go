@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openaivideo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
@@ -36,18 +37,25 @@ func GroupModelAllowlist() gin.HandlerFunc {
 			return
 		}
 		allowlist := apiKey.Group.EffectiveModelAllowlist()
+		if c.Request == nil || isStagedFilesDeleteRoute(c) {
+			// Cleanup is model-free and still subject to API-key auth and file ownership.
+			c.Next()
+			return
+		}
 		if apiKey.Group.TokenQuota.Enabled && (apiKey.Group.FallbackGroupID != nil || apiKey.Group.FallbackGroupIDOnInvalidRequest != nil) {
 			groupModelAllowlistErrorWriter(c)(c, http.StatusForbidden, "Token subscriptions cannot fall back to wallet groups")
 			c.Abort()
 			return
 		}
-		if c.Request == nil {
-			c.Next()
-			return
-		}
-
-		if isResponsesWebSocketRoute(c) {
-			// Responses WS 长连接由 ResponsesWebSocket 校验首帧与每个 response.create。
+		if isResponsesWebSocketRoute(c) || isStagedFilesUploadRoute(c) {
+			// Responses WS 长连接由 ResponsesWebSocket 校验首帧与每个 response.create；
+			// /v1/files 仅流式暂存媒体且不携带 model，模型准入在引用该文件的推理请求上执行。
+			if apiKey.Group.TokenQuota.Enabled && isStagedFilesUploadRoute(c) {
+				openaivideo.RejectUnread(c)
+				groupModelAllowlistErrorWriter(c)(c, http.StatusForbidden, "Token subscriptions support text token requests only")
+				c.Abort()
+				return
+			}
 			c.Next()
 			return
 		}
@@ -137,6 +145,21 @@ func isResponsesWebSocketRoute(c *gin.Context) bool {
 		return true
 	}
 	return false
+}
+
+func isStagedFilesUploadRoute(c *gin.Context) bool {
+	if c == nil || c.Request == nil || c.Request.Method != http.MethodPost {
+		return false
+	}
+	switch c.FullPath() {
+	case "/v1/files", "/files":
+		return true
+	}
+	return false
+}
+
+func isStagedFilesDeleteRoute(c *gin.Context) bool {
+	return c.Request.Method == http.MethodDelete && (c.FullPath() == "/v1/files/:file_id" || c.FullPath() == "/files/:file_id")
 }
 
 // groupModelAllowlistModelsFromBody 读取请求体并提取客户端模型名，随后把请求体

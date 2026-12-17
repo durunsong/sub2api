@@ -1,8 +1,12 @@
 # sub2api Fork 自定义功能清单
 
-当前整合版本为 **v0.2.29**，基于官方
-[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.29**，并保留本 Fork
+当前整合版本为 **v0.2.30**，基于官方
+[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.30**，并保留本 Fork
 的全部定制能力。
+
+## v0.2.30 同步（2026-12-17）
+
+支持默认关闭的 OpenAI OAuth MP4 暂存与 `video_read`、OAuth 模型目录增强、Composite Key 的 CC Switch 客户端选择、Anthropic 非流式断连结算等。保留 Fork 自定义路由、工作台、支付、配额及余额下限；阈值提醒以数据库实际结算为准。无新增迁移。[同步验证](openspec/changes/sync-upstream-v0-2-30/verification.md)
 
 ## v0.2.29 同步（2026-12-12）
 
