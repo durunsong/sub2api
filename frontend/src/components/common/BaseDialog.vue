@@ -21,10 +21,11 @@
               v-if="showCloseButton"
               v-tooltip="closeTooltip"
               @click="emit('close')"
-              class="-mr-2 rounded-xl p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:ring-offset-2 dark:text-dark-500 dark:hover:bg-dark-700 dark:hover:text-dark-300 dark:focus-visible:ring-offset-dark-900"
-              :aria-label="closeTooltip ? closeLabel() : 'Close modal'"
+              :class="['modal-close-button', closeButtonSize === 'xl' ? 'h-16 w-16 p-3' : 'p-2']"
+              class="-mr-2 inline-flex shrink-0 items-center justify-center rounded-xl text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:ring-offset-2 dark:text-dark-500 dark:hover:bg-dark-700 dark:hover:text-dark-300 dark:focus-visible:ring-offset-dark-900"
+              :aria-label="getCloseLabel()"
             >
-              <Icon name="x" size="md" />
+              <Icon name="x" :size="closeButtonSize" />
             </button>
           </div>
 
@@ -72,6 +73,8 @@ interface Props {
   closeOnClickOutside?: boolean
   showCloseButton?: boolean
   closeTooltip?: boolean
+  closeLabel?: string
+  closeButtonSize?: 'md' | 'xl'
   zIndex?: number
 }
 
@@ -85,12 +88,14 @@ const props = withDefaults(defineProps<Props>(), {
   closeOnClickOutside: false,
   showCloseButton: true,
   closeTooltip: false,
+  closeLabel: undefined,
+  closeButtonSize: 'md',
   zIndex: 50
 })
 
 const emit = defineEmits<Emits>()
 const translate = props.closeTooltip ? useI18n().t : undefined
-const closeLabel = () => translate?.('common.close') || 'Close modal'
+const getCloseLabel = () => props.closeLabel || translate?.('common.close') || 'Close modal'
 
 // Custom z-index style (overrides the default z-50 from CSS)
 const zIndexStyle = computed(() => {

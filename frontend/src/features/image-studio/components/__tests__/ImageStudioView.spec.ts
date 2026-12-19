@@ -107,6 +107,15 @@ describe('ImageStudioView', () => {
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('2K')
   })
 
+  it('canonicalizes a direct image studio URL to the image tab', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/image-studio', component: MediaStudioView }] })
+    await router.push('/image-studio')
+    await router.isReady()
+    render(MediaStudioView, [router])
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/image-studio?tab=image')
+  })
+
   it.each(['image', 'video'] as const)('shares fullscreen across tabs when entered from %s', async initialTab => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/image-studio', component: MediaStudioView }] })
     await router.push(`/image-studio?tab=${initialTab}`)

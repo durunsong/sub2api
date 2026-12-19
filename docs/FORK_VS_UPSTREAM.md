@@ -589,6 +589,8 @@ frontend/src/i18n/locales/en/misc.ts
 
 ### 8.8 在线 AI 生图工作台（Fork 新增，2026-11-17）
 
+- 预览弹窗交互（2026-12-19）：图片预览关闭按钮固定在弹窗标题栏右上角，使用 32px 图标与 64px 点击区域，并保留“关闭预览”无障碍名称；工作台直接访问 `/image-studio` 时自动规范化为 `/image-studio?tab=image`，显式的 `tab=video` 保持视频页。
+
 - 画幅取景预览（2026-12-15）：`/image-studio` 图片尺寸、Gemini 宽高比和视频比例共用 `components/studio/FrameOptions.vue`。本地示意图按所选比例绘制九宫格取景框，自动模式不固定画幅。图片支持搜索、自定义尺寸及原有输入校验，Gemini 保持分辨率与比例独立，视频沿用 `computeVideoSize`、模型可选项和首帧锁定。预览不上传素材，不改变生成请求、实际输出尺寸记录或计费。回归覆盖 `ImageStudioView.spec.ts` 和 `VideoComposer.spec.ts`。
 
 - 全屏状态同步（2026-12-11）：图片与视频 Tab 通过 `MediaStudioView` 共用页面级全屏状态；按钮切换或 `tab` 查询参数变化都保持当前状态，任一 Tab 的全屏按钮或 Esc 退出同步生效。保留草稿、面板挂载和弹窗优先处理 Esc；不新增持久化或请求。回归入口：`frontend/src/features/image-studio/components/__tests__/ImageStudioView.spec.ts`。

@@ -18,7 +18,7 @@ beforeEach(() => {
 const blobs = () => [new Blob(['first'], { type: 'image/png' }), new Blob(['second'], { type: 'image/jpeg' })]
 const root = () => document.querySelector<HTMLElement>('[data-image-preview]')!
 const stage = () => root().querySelector<HTMLElement>('[data-preview-stage]')!
-const button = (label: string) => [...root().querySelectorAll<HTMLButtonElement>('button')].find(item => item.getAttribute('aria-label') === label || item.textContent?.trim() === label)!
+const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.getAttribute('aria-label') === label || item.textContent?.trim() === label)!
 async function loaded(width = 1600, height = 800) {
   const image = stage().querySelector('img')!
   Object.defineProperty(image, 'naturalWidth', { value: width, configurable: true })
@@ -33,6 +33,16 @@ function pointer(type: string, id: number, x: number, y: number) {
 }
 
 describe('ImagePreview', () => {
+  it('places a large close button in the dialog header', async () => {
+    const wrapper = mount(ImagePreview, { attachTo: document.body, global: { stubs: { transition: true } }, props: { show: true, images: blobs() } })
+    await flushPromises()
+    const close = button('imageStudio.closePreview')
+    expect(close.closest('.modal-header')).not.toBeNull()
+    expect(close.querySelector('svg')?.classList.contains('h-8')).toBe(true)
+    expect(root().querySelector('.preview-toolbar [aria-label="imageStudio.closePreview"]')).toBeNull()
+    wrapper.unmount()
+  })
+
   it('fits uncropped image dimensions, switches through the gallery and resets view state', async () => {
     const images = blobs()
     const wrapper = mount(ImagePreview, { attachTo: document.body, global: { stubs: { transition: true } }, props: { show: true, images, captions: ['First image', 'Second image'] } })

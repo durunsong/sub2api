@@ -180,10 +180,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <BaseDialog close-tooltip :show="show" :title="t('imageStudio.previewImage')" width="full" :z-index="70" :show-close-button="false" close-on-click-outside @close="emit('close')">
+  <BaseDialog close-tooltip :close-label="t('imageStudio.closePreview')" close-button-size="xl" :show="show" :title="t('imageStudio.previewImage')" width="full" :z-index="70" close-on-click-outside @close="emit('close')">
     <div v-if="show" ref="root" data-image-preview class="image-preview">
       <div class="preview-toolbar">
-        <button v-tooltip type="button" class="preview-control order-last" :aria-label="t('imageStudio.closePreview')" @click="emit('close')"><Icon name="x" size="md" /></button>
         <div class="flex items-center gap-1">
           <button v-tooltip type="button" class="preview-control" :disabled="index === 0" :aria-label="t('imageStudio.previousImage')" @click="select(index - 1)"><Icon name="chevronLeft" size="md" /></button>
           <span class="min-w-12 text-center text-xs tabular-nums" role="status" aria-live="polite">{{ images.length ? index + 1 : 0 }} / {{ images.length }}</span>

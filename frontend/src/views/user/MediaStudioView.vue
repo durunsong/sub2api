@@ -9,7 +9,7 @@ const VideoStudio = defineAsyncComponent(() => import('@/features/video-studio/c
 const route = useRoute(), router = useRouter(), { t } = useI18n();
 const tab = ref<'image' | 'video'>(route.query.tab === 'video' ? 'video' : 'image'), visitedVideo = ref(tab.value === 'video'), fullscreen = ref(false);
 watch(tab, value => { if (value === 'video')
-    visitedVideo.value = true; void router.replace({ query: { ...route.query, tab: value } }); });
+    visitedVideo.value = true; void router.replace({ query: { ...route.query, tab: value } }); }, { immediate: true });
 watch(() => route.query.tab, value => { tab.value = value === 'video' ? 'video' : 'image'; });
 function escape(event: KeyboardEvent) { if (event.key === 'Escape' && tab.value === 'video' && !document.querySelector('[role="dialog"]') && !event.defaultPrevented)
     fullscreen.value = false; }
