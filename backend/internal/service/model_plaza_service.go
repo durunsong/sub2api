@@ -22,6 +22,7 @@ type PlazaOfficialPricing struct {
 
 // PlazaModel 模型广场中单个模型条目：按实收口径合成的展示定价 + 官方参考价。
 type PlazaModel struct {
+	DisplayMode     string
 	Name            string
 	Platform        string
 	Pricing         *ChannelModelPricing
@@ -101,7 +102,7 @@ func NewModelPlazaService(
 //   - token 模型的单价与阶梯按实收口径合成（见 ResolveContextPricingSchedule），
 //     图片计费模型的档位价按实收口径合成（见 plazaImageDisplayPricing）；
 //   - 每个模型附带官方参考价（查不到为 nil）；
-//   - 只返回 Models 非空的分组；分组按 RateMultiplier 升序（同倍率按名称），
+//   - 只返回 Models 非空的分组；分组按 DisplayMultiplier 升序（同倍率按名称），
 //     组内模型按名称排序。
 //
 // 可见性过滤（专属分组）不在此层做，由 handler 按登录态裁剪。
@@ -162,6 +163,11 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		ch.normalizeBillingModelSource()
 		supported := ch.SupportedModels()
 		fillGlobalPricingFallback(s.pricingService, supported)
+		lookupMode := ch.plazaModeLookup()
+		modes := make([]string, len(supported))
+		for j, model := range supported {
+			modes[j] = lookupMode(model.Platform, model.Name)
+		}
 
 		for _, gid := range ch.GroupIDs {
 			pg, ok := byGroup[gid]
@@ -182,8 +188,10 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 				} else if m.Platform != pg.Platform {
 					continue
 				}
-				key := modelKey{platform: m.Platform, name: m.Name}
+				mode := modes[j]
+				key := modelKey{platform: m.Platform, name: strings.ToLower(m.Name)}
 				if at, seen := idx[key]; seen {
+					pg.Models[at].DisplayMode = stricterPlazaMode(pg.Models[at].DisplayMode, mode)
 					// 先见者胜；仅当已存条目无定价而新条目有定价时升级。
 					if pg.Models[at].Pricing == nil && m.Pricing != nil {
 						pg.Models[at].Pricing = m.Pricing
@@ -192,9 +200,10 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 				}
 				idx[key] = len(pg.Models)
 				pg.Models = append(pg.Models, PlazaModel{
-					Name:     m.Name,
-					Platform: m.Platform,
-					Pricing:  m.Pricing,
+					DisplayMode: mode,
+					Name:        m.Name,
+					Platform:    m.Platform,
+					Pricing:     m.Pricing,
 				})
 			}
 		}
@@ -222,8 +231,8 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 	}
 
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].RateMultiplier != out[j].RateMultiplier {
-			return out[i].RateMultiplier < out[j].RateMultiplier
+		if out[i].DisplayMultiplier != out[j].DisplayMultiplier {
+			return out[i].DisplayMultiplier < out[j].DisplayMultiplier
 		}
 		return out[i].Name < out[j].Name
 	})

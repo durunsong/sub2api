@@ -188,14 +188,14 @@ func TestListPlazaGroups_InactiveChannelSkipped(t *testing.T) {
 	require.Empty(t, out)
 }
 
-func TestListPlazaGroups_SortedByRateMultiplierAsc(t *testing.T) {
+func TestListPlazaGroups_SortedByDisplayMultiplierAsc(t *testing.T) {
 	channels := []Channel{
 		plazaPricedChannel(1, "ch", []int64{10, 20, 30}, "anthropic", "claude-sonnet"),
 	}
 	groups := []Group{
-		{ID: 10, Name: "b-standard", Platform: "anthropic", RateMultiplier: 1},
-		{ID: 20, Name: "a-standard", Platform: "anthropic", RateMultiplier: 1},
-		{ID: 30, Name: "cheap", Platform: "anthropic", RateMultiplier: 0.5},
+		{ID: 10, Name: "b-standard", Platform: "anthropic", RateMultiplier: 1, DisplayMultiplier: 0.21},
+		{ID: 20, Name: "a-standard", Platform: "anthropic", RateMultiplier: 1, DisplayMultiplier: 0.21},
+		{ID: 30, Name: "cheap", Platform: "anthropic", RateMultiplier: 5, DisplayMultiplier: 0.2},
 	}
 	svc := newPlazaService(channels, groups, nil)
 	out, err := svc.ListGroups(context.Background())
@@ -456,6 +456,9 @@ func TestListGroups_TokenLadderFollowsGroupToggle(t *testing.T) {
 	require.Len(t, out, 2)
 
 	on, off := out[0], out[1]
+	if on.ID != 10 {
+		on, off = off, on
+	}
 	require.True(t, on.LongContextPricingEnabled)
 	require.False(t, off.LongContextPricingEnabled)
 
@@ -581,4 +584,127 @@ func TestListGroups_TimePricingPassthrough(t *testing.T) {
 	require.InDelta(t, 0.5, m.TimePricing.Periods[0].Multiplier, 1e-12)
 	// 展示单价为标准时段价
 	require.InDelta(t, 0.28e-6, *m.Pricing.InputPrice, 1e-15)
+}
+
+func TestPlazaReferencePrices(t *testing.T) {
+	rt := ModelPlazaRuntime{Pricing: PlazaPricingSettings{Mode: "actual", AboveOfficial: "official", ExchangeRate: 7, Precision: "decimal"}, RechargeMultiplier: 5}
+	unit, official := 20e-6, 10e-6
+	m := PlazaModel{Name: "sample", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken, InputPrice: &unit}, OfficialPricing: &PlazaOfficialPricing{InputPrice: &official}}
+	g := PlazaGroup{ID: 1, RateMultiplier: 50, DisplayMultiplier: 0.21, Models: []PlazaModel{m}}
+	get := func() []PlazaGroup { return rt.ReferenceGroups([]PlazaGroup{g}, map[int64]float64{1: 1.25}) }
+	require.InDelta(t, 5e-6, *get()[0].Models[0].Pricing.InputPrice*7, 1e-14)
+	require.Equal(t, 20e-6, unit)
+	official = 0.5e-6
+	require.Nil(t, get()[0].Models[0].Pricing)
+	g.Models[0].DisplayMode = "actual"
+	require.NotNil(t, get()[0].Models[0].Pricing)
+	g.SubscriptionType = "subscription"
+	require.Nil(t, get()[0].Models[0].Pricing)
+	g.Models[0].DisplayMode = "hidden"
+	require.Empty(t, get())
+}
+
+func TestPlazaTierComparisonAndRedaction(t *testing.T) {
+	rt := ModelPlazaRuntime{Pricing: PlazaPricingSettings{Mode: "actual", AboveOfficial: "official", ExchangeRate: 7, Precision: "decimal"}, RechargeMultiplier: 5}
+	limit := 100
+	low, high := 35e-6, 70e-6
+	m := PlazaModel{Pricing: &ChannelModelPricing{BillingMode: BillingModeToken, Intervals: []PricingInterval{
+		{MaxTokens: &limit, CacheWrite12hPrice: &low}, {MinTokens: limit, CacheWrite12hPrice: &high},
+	}}, LongContextBasis: ContextPricingBasisWholeRequest, OfficialPricing: &PlazaOfficialPricing{Intervals: []PricingInterval{
+		{MaxTokens: &limit, CacheWrite12hPrice: testPtrFloat64(1e-6)}, {MinTokens: limit, CacheWrite12hPrice: testPtrFloat64(2e-6)},
+	}}}
+	g := PlazaGroup{RateMultiplier: 1, Models: []PlazaModel{m}}
+	get := func() PlazaModel { return rt.ReferenceGroups([]PlazaGroup{g}, nil)[0].Models[0] }
+	require.NotNil(t, get().Pricing, "equal prices and different non-overlapping tiers must not trigger hiding")
+	high += 1e-12
+	require.Nil(t, get().Pricing, "do not compare rounded values")
+	high = 70e-6
+	g.Models[0].TimePricing = &TimePricingSchedule{Periods: []TimePricingPeriod{{Multiplier: 1.5}}}
+	masked := get()
+	require.Nil(t, masked.Pricing)
+	require.Nil(t, masked.TimePricing)
+	require.Empty(t, masked.LongContextBasis)
+	rt.Pricing.AboveOfficial = "show"
+	require.NotNil(t, get().Pricing)
+	rt.Pricing.AboveOfficial = "official"
+	g.Models[0].TimePricing = nil
+	g.PeakRateEnabled = true
+	g.PeakRateMultiplier = 1.1
+	g.PeakStart, g.PeakEnd = "09:00", "17:00"
+	require.NotNil(t, get().Pricing, "legacy peak fields do not affect a balance group")
+	require.False(t, rt.ReferenceGroups([]PlazaGroup{g}, nil)[0].PeakRateEnabled)
+	g.SubscriptionType = SubscriptionTypeSubscription
+	sub := rt.ReferenceGroups([]PlazaGroup{g}, nil)[0]
+	require.Nil(t, sub.Models[0].Pricing)
+	require.False(t, sub.PeakRateEnabled)
+	g.SubscriptionType = SubscriptionTypeStandard
+	g.PeakRateEnabled = false
+	m.Pricing.ReasoningEffortMultipliers = map[string]float64{"high": 2}
+	require.Nil(t, get().Pricing)
+	g.Models[0].OfficialPricing = nil
+	rt.Pricing.Mode = "official"
+	require.Nil(t, get().Pricing)
+	g.Models[0].DisplayMode = "actual"
+	require.NotNil(t, get().Pricing)
+	rt.Pricing.ExchangeRate = 0
+	require.Nil(t, get().Pricing)
+}
+
+func TestPlazaIndependentMediaRates(t *testing.T) {
+	rt := ModelPlazaRuntime{Pricing: PlazaPricingSettings{Mode: "actual", ExchangeRate: 7, AboveOfficial: "official"}, RechargeMultiplier: 5}
+	g := PlazaGroup{ID: 1, RateMultiplier: 3, ImageRateIndependent: true, ImageRateMultiplier: 2, VideoRateIndependent: true, VideoRateMultiplier: 0.5}
+	for _, mode := range []BillingMode{BillingModeImage, BillingModeVideo, BillingModePerRequest} {
+		g.Models = append(g.Models, PlazaModel{Pricing: &ChannelModelPricing{BillingMode: mode, PerRequestPrice: testPtrFloat64(35), Intervals: []PricingInterval{{PerRequestPrice: testPtrFloat64(70)}}}, OfficialPricing: &PlazaOfficialPricing{InputPrice: testPtrFloat64(1e-6)}})
+	}
+	out := rt.ReferenceGroups([]PlazaGroup{g}, map[int64]float64{1: 1.25})
+	for i, want := range []float64{2, 0.5, 1.25} {
+		p := out[0].Models[i].Pricing
+		require.InDelta(t, want, *p.PerRequestPrice, 1e-12)
+		require.InDelta(t, 2*want, *p.Intervals[0].PerRequestPrice, 1e-12)
+		require.Equal(t, 70.0, *g.Models[i].Pricing.Intervals[0].PerRequestPrice)
+	}
+}
+
+func TestPlazaChannelOverrideValidationAndAlias(t *testing.T) {
+	svc := ChannelService{}
+	ch := plazaPricedChannel(1, "C", []int64{10}, "openai", "Alpha", "Beta")
+	ch.ModelMapping = map[string]map[string]string{"openai": {"alias": "ALPHA"}}
+	save := func(features map[string]any) error {
+		return svc.applyUpdateInput(t.Context(), &ch, &UpdateChannelInput{FeaturesConfig: features})
+	}
+	require.Error(t, save(map[string]any{plazaModesKey: map[string]any{"openai": map[string]any{"alpha": "custom"}}}))
+	require.NoError(t, save(map[string]any{plazaModesKey: map[string]any{"openai": map[string]any{"alpha": "hidden", "beta": "official"}}}))
+	require.NoError(t, save(map[string]any{"expose_response_model": true}))
+	groups, err := newPlazaService([]Channel{ch}, []Group{{ID: 10, Platform: "openai", RateMultiplier: 1}}, nil).ListGroups(t.Context())
+	require.NoError(t, err)
+	rt := ModelPlazaRuntime{Pricing: PlazaPricingSettings{Mode: "actual", ExchangeRate: 7}, RechargeMultiplier: 5}
+	models := rt.ReferenceGroups(groups, nil)[0].Models
+	require.Len(t, models, 1)
+	require.Equal(t, "Beta", models[0].Name)
+	require.Nil(t, models[0].Pricing)
+	require.NoError(t, save(map[string]any{plazaModesKey: map[string]any{}}))
+	require.Empty(t, ch.plazaModeLookup()("openai", "Alpha"))
+}
+
+func TestPlazaWildcardPriceProtectsMappedModels(t *testing.T) {
+	ch := Channel{ModelMapping: map[string]map[string]string{"openai": {"alias": "private-A"}}, FeaturesConfig: map[string]any{plazaModesKey: map[string]any{"openai": map[string]any{"private-*": "hidden"}}}}
+	mode := ch.plazaModeLookup()
+	require.Equal(t, "hidden", mode("openai", "alias"))
+	require.Equal(t, "hidden", mode("openai", "Private-B"))
+	require.Empty(t, mode("anthropic", "Private-B"))
+}
+
+func TestPlazaModeFollowsPricingLookup(t *testing.T) {
+	ch := plazaPricedChannel(1, "C", []int64{10}, "openai", "gpt-6-astra", "foo", "foo:literal", "public-a")
+	ch.FeaturesConfig = map[string]any{plazaModesKey: map[string]any{
+		"openai":    map[string]any{"gpt-6-astra": "hidden", "foo": "official"},
+		"anthropic": map[string]any{"claude-sonnet-4.5": "hidden"},
+	}}
+	ch.ModelMapping = map[string]map[string]string{"openai": {"public-*": "gpt-6-astra"}}
+	mode := ch.plazaModeLookup()
+	require.Equal(t, "hidden", mode("anthropic", "claude-sonnet-4-5"))
+	require.Equal(t, "hidden", mode("openai", "gpt-6"))
+	require.Equal(t, "hidden", mode("openai", "Public-A"))
+	require.Equal(t, "official", mode("openai", "foo:tag"))
+	require.Empty(t, mode("openai", "foo:literal"))
 }

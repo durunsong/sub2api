@@ -99,6 +99,8 @@
           </div>
         </div>
 
+        <slot name="plaza" />
+
         <!-- Token mode -->
         <div v-if="entry.billing_mode === 'token'">
           <!-- Default prices (fallback when no interval matches) -->

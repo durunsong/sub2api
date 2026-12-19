@@ -7345,6 +7345,37 @@
               <Toggle v-model="form.model_plaza_require_auth" />
             </div>
 
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="text-sm">
+                {{ t('admin.settings.features.modelPlaza.mode') }}
+                <select v-model="form.model_plaza_pricing.mode" class="input mt-1">
+                  <option value="actual">{{ t('admin.channels.form.plazaActual') }}</option>
+                  <option value="official">{{ t('admin.channels.form.plazaOfficial') }}</option>
+                </select>
+              </label>
+              <label class="text-sm">
+                {{ t('admin.settings.features.modelPlaza.above') }}
+                <select v-model="form.model_plaza_pricing.above_official" class="input mt-1" :disabled="form.model_plaza_pricing.mode === 'official'">
+                  <option value="official">{{ t('admin.channels.form.plazaOfficial') }}</option>
+                  <option value="show">{{ t('admin.settings.features.modelPlaza.show') }}</option>
+                </select>
+              </label>
+              <label class="text-sm">
+                {{ t('admin.settings.features.modelPlaza.fx') }}
+                <input v-model.number="form.model_plaza_pricing.exchange_rate" type="number" min="0" max="1000000" step="any" class="input mt-1" />
+              </label>
+              <label class="text-sm">
+                {{ t('admin.settings.features.modelPlaza.precision') }}
+                <select v-model="form.model_plaza_pricing.precision" class="input mt-1">
+                  <option value="decimal">{{ t('admin.settings.features.modelPlaza.decimal') }}</option>
+                  <option value="significant">{{ t('admin.settings.features.modelPlaza.significant') }}</option>
+                </select>
+              </label>
+              <p class="text-xs leading-5 text-gray-500 dark:text-gray-400 sm:col-span-2">
+                {{ t('admin.settings.features.modelPlaza.pricingHint', { credits: form.payment_balance_recharge_multiplier || 1 }) }}
+              </p>
+            </div>
+
             <div v-if="form.model_plaza_enabled">
               <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
                 {{ t('admin.settings.features.modelPlaza.priceDescription') }}
@@ -10100,6 +10131,7 @@ const form = reactive<SettingsForm>({
   model_plaza_enabled: false,
   model_plaza_require_auth: false,
   model_plaza_description: '',
+  model_plaza_pricing: { mode: 'actual', above_official: 'official', exchange_rate: 0, precision: 'decimal' },
   // Plugin management menu visibility; plugin runtime is unaffected.
   plugin_management_enabled: false,
   // Affiliate (邀请返利) feature switch
@@ -11361,6 +11393,11 @@ const siteBillingModeHint = computed(() =>
 );
 
 async function saveSettings() {
+  const fx = form.model_plaza_pricing.exchange_rate;
+  if (!Number.isFinite(fx) || (fx !== 0 && (fx < 0.000001 || fx > 1000000))) {
+    appStore.showError(t('admin.settings.features.modelPlaza.invalidFx'));
+    return;
+  }
   saving.value = true;
   try {
     const normalizedTableDefaultPageSize = Math.floor(
@@ -11848,6 +11885,7 @@ async function saveSettings() {
       model_plaza_enabled: form.model_plaza_enabled,
       model_plaza_require_auth: form.model_plaza_require_auth,
       model_plaza_description: form.model_plaza_description,
+      model_plaza_pricing: form.model_plaza_pricing,
       plugin_management_enabled: form.plugin_management_enabled,
       // Affiliate (邀请返利) feature switch
       affiliate_enabled: form.affiliate_enabled,

@@ -10,7 +10,7 @@
     <!-- Group name -->
     <span :class="truncate ? 'truncate' : 'min-w-0 whitespace-normal [overflow-wrap:anywhere]'">{{ displayName }}</span>
     <!-- Right side label -->
-    <DisplayMultiplier :value="displayMultiplier" />
+    <DisplayMultiplier :value="displayMultiplier" :label="displayMultiplierLabel" />
     <span v-if="showLabel" :class="labelClass">
       <template v-if="hasCustomRate">
         <!-- 原倍率删除线 + 专属倍率高亮 -->
@@ -42,6 +42,7 @@ interface Props {
   platform?: GroupPlatform
   subscriptionType?: SubscriptionType
   displayMultiplier?: number
+  displayMultiplierLabel?: string
   rateMultiplier?: number
   userRateMultiplier?: number | null // 用户专属倍率
   peakRateEnabled?: boolean

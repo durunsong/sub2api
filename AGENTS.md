@@ -344,3 +344,7 @@ Token 配置支持从候选列表选择或直接输入准确模型 ID，解决�
 ## 首次接入、统计与低余额提醒（2026-12-19）
 
 首页只展示邮箱注册实际可得的正余额和公开在售订阅价格。Grok、智谱、ChatGPT-Pro 50x 为展示规范，不写回模型、倍率或历史订单。管理端统计按站点本地日隔离两层缓存；OpenAI 高级调度仅在有可比样本的新请求中追加有限降权。迁移 261 一次性开启全局余额提醒，保留个人开关、验证邮箱与退订。发布和回退见 [设计说明](openspec/changes/improve-first-request/design.md)。
+
+## 模型广场参考价
+
+`model_plaza_pricing` 和渠道 `features_config.model_plaza_modes` 只控制广场。保留后端按权限、模型策略及实际计费倍率折算后再下发的边界，前端不可对美元等值重复乘倍率。展示倍率只做标签、排序、筛选。订阅或未设参考汇率不显示余额折算价。发布与回退见 [模型广场设计](openspec/changes/model-plaza-reference-prices/design.md)。

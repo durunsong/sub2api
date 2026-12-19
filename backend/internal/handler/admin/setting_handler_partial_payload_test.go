@@ -203,3 +203,25 @@ func TestUpdateSettingsSubscriptionEnabledIsWritableAndKeptWhenOmitted(t *testin
 	require.Equal(t, "false", repo.values[service.SettingKeySubscriptionEnabled],
 		"a payload without subscription_enabled must not flip the stored value back to true")
 }
+
+func TestUpdateSettingsPlazaPricingRoundTrip(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{service.SettingBalanceRechargeMult: "5"})
+	p := service.PlazaPricingSettings{Mode: "actual", AboveOfficial: "official", ExchangeRate: 7, Precision: "significant"}
+	put := func() int { return doUpdateSettings(t, h, map[string]any{"model_plaza_pricing": p}, nil).Code }
+	require.Equal(t, http.StatusOK, put())
+	require.Equal(t, http.StatusOK, doUpdateSettings(t, h, map[string]any{"model_plaza_enabled": true}, nil).Code)
+	runtime := h.settingService.GetModelPlazaRuntime(t.Context())
+	require.True(t, runtime.Enabled)
+	require.Equal(t, p, runtime.Pricing)
+	require.Equal(t, 5.0, runtime.RechargeMultiplier)
+	settings, err := h.settingService.GetAllSettings(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, p, settings.ModelPlazaPricing)
+	p.ExchangeRate = -1
+	require.Equal(t, http.StatusBadRequest, put())
+	p.ExchangeRate = 7
+	p.Mode = "custom"
+	require.Equal(t, http.StatusBadRequest, put())
+	require.Equal(t, runtime, h.settingService.GetModelPlazaRuntime(t.Context()))
+	require.Equal(t, "5", repo.values[service.SettingBalanceRechargeMult])
+}

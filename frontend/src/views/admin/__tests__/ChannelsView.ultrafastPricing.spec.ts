@@ -110,6 +110,40 @@ describe('ChannelsView Ultra Fast pricing', () => {
     return wrapper
   }
 
+  it('preserves plaza restrictions on mapping-only models when editing the channel', async () => {
+    const modes = { openai: { alias: 'hidden', target: 'official' } }
+    stored = [{ ...makeChannel(), model_mapping: { openai: { Alias: 'Target' } }, features_config: { model_plaza_modes: modes } }]
+    const wrapper = mountView()
+    await flushPromises()
+    await clickButton(wrapper, 'common.edit')
+    await wrapper.get('#channel-form').trigger('submit')
+    await flushPromises()
+    expect(update.mock.lastCall![1].features_config.model_plaza_modes).toEqual(modes)
+    wrapper.unmount()
+  })
+
+  it('keeps separate plaza overrides on a shared card across saves', async () => {
+    const wrapper = await createPricingForm()
+    const input = wrapper.getComponent(PricingEntryCard).get('input[placeholder=""]')
+    await input.setValue('Second')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await wrapper.get('[data-plaza-model="gpt-6-astra"]').setValue('official')
+    await wrapper.get('[data-plaza-model="Second"]').setValue('hidden')
+    await wrapper.get('#channel-form').trigger('submit')
+    await flushPromises()
+    expect(create.mock.calls[0][0].features_config.model_plaza_modes).toEqual({ openai: { 'gpt-6-astra': 'official', second: 'hidden' } })
+    await clickButton(wrapper, 'common.edit')
+    await clickButton(wrapper, 'admin.groups.platforms.openai')
+    const select = wrapper.get('[data-plaza-model="Second"]')
+    expect((select.element as HTMLSelectElement).value).toBe('hidden')
+    await select.setValue('')
+    await wrapper.get('#channel-form').trigger('submit')
+    await flushPromises()
+    expect(update.mock.lastCall![1].features_config.model_plaza_modes).toEqual({ openai: { 'gpt-6-astra': 'official' } })
+    wrapper.unmount()
+  })
+
   async function setMultiplier(wrapper: View, value: string) {
     multiplierInput(wrapper).value = value
     multiplierInput(wrapper).dispatchEvent(new Event('input', { bubbles: true }))

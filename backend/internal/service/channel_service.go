@@ -892,6 +892,9 @@ func formatMaxTokens(max *int) string {
 
 // Create 创建渠道
 func (s *ChannelService) Create(ctx context.Context, input *CreateChannelInput) (*Channel, error) {
+	if err := validatePlazaModes(input.FeaturesConfig); err != nil {
+		return nil, err
+	}
 	exists, err := s.repo.ExistsByName(ctx, input.Name)
 	if err != nil {
 		return nil, fmt.Errorf("check channel exists: %w", err)
@@ -1026,7 +1029,16 @@ func (s *ChannelService) applyUpdateInput(ctx context.Context, channel *Channel,
 		channel.BillingModelSource = input.BillingModelSource
 	}
 	if input.FeaturesConfig != nil {
-		channel.FeaturesConfig = mergeWebSearchEmulationDimensions(channel.FeaturesConfig, input.FeaturesConfig)
+		if err := validatePlazaModes(input.FeaturesConfig); err != nil {
+			return err
+		}
+		features := mergeWebSearchEmulationDimensions(channel.FeaturesConfig, input.FeaturesConfig)
+		// Older clients omit the plaza key. An explicit empty object clears overrides.
+		if _, present := features[plazaModesKey]; !present && channel.FeaturesConfig[plazaModesKey] != nil {
+			features = deepCopyFeaturesConfig(features)
+			features[plazaModesKey] = channel.FeaturesConfig[plazaModesKey]
+		}
+		channel.FeaturesConfig = features
 	}
 	if input.ApplyPricingToAccountStats != nil {
 		channel.ApplyPricingToAccountStats = *input.ApplyPricingToAccountStats

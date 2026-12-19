@@ -74,7 +74,7 @@
           :disabled="!rateEnabled(r)"
           @click="$emit('update:rate', r)"
         >
-          {{ r }}x
+          {{ formatPlazaRate(r) }}x
         </button>
       </div>
     </div>
@@ -106,12 +106,14 @@
           <Icon name="x" size="xs" class="h-3.5 w-3.5" />
         </button>
       </div>
+      <slot />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { formatPlazaRate } from './prices'
 import Icon from '@/components/icons/Icon.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import { platformAccentColor } from '@/utils/platformColors'

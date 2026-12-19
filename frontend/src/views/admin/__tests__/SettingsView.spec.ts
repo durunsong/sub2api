@@ -754,6 +754,30 @@ describe("admin SettingsView payment visible method controls", () => {
     wrapper.unmount();
   });
 
+  it("loads and saves plaza pricing independently of the recharge multiplier", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      payment_balance_recharge_multiplier: 5,
+      model_plaza_pricing: { mode: "actual", above_official: "official", exchange_rate: 7, precision: "decimal" },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    const field = (name: string) => wrapper.findAll("label").find(label =>
+      label.text().includes(`admin.settings.features.modelPlaza.${name}`),
+    )!;
+    expect((field("fx").get("input").element as HTMLInputElement).value).toBe("7");
+    await field("fx").get("input").setValue("6.85");
+    await field("precision").get("select").setValue("significant");
+    await field("mode").get("select").setValue("official");
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
+      payment_balance_recharge_multiplier: 5,
+      model_plaza_pricing: { mode: "official", above_official: "official", exchange_rate: 6.85, precision: "significant" },
+    }));
+    wrapper.unmount();
+  });
+
   it("submits the compact home page toggle", async () => {
     const wrapper = mountView();
     await flushPromises();

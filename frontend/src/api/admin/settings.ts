@@ -432,6 +432,13 @@ export function deriveWeChatConnectStoredMode(
 /**
  * System settings interface
  */
+export interface PlazaPricingSettings {
+  mode: "actual" | "official";
+  above_official: "official" | "show";
+  exchange_rate: number;
+  precision: "decimal" | "significant";
+}
+
 export interface SystemSettings {
   // Registration settings
   registration_enabled: boolean;
@@ -781,6 +788,7 @@ export interface SystemSettings {
   model_plaza_enabled: boolean;
   model_plaza_require_auth: boolean;
   model_plaza_description: string;
+  model_plaza_pricing: PlazaPricingSettings;
   plugin_management_enabled: boolean;
 
   // Affiliate (邀请返利) feature switch
@@ -1095,6 +1103,7 @@ export interface UpdateSettingsRequest {
   model_plaza_enabled?: boolean;
   model_plaza_require_auth?: boolean;
   model_plaza_description?: string;
+  model_plaza_pricing?: PlazaPricingSettings;
   plugin_management_enabled?: boolean;
 
   // Affiliate (邀请返利) feature switch

@@ -107,8 +107,10 @@ func TestToModelPlazaGroupDTO_UserRateAndFieldWhitelist(t *testing.T) {
 		}},
 	}
 
-	// 有专属倍率:user_rate_multiplier 序列化输出
-	dto := toModelPlazaGroupDTO(&g, map[int64]float64{2: 0.5})
+	rt := service.ModelPlazaRuntime{Pricing: service.PlazaPricingSettings{Mode: "actual", ExchangeRate: 7}, RechargeMultiplier: 5}
+	groups := rt.ReferenceGroups([]service.PlazaGroup{g}, map[int64]float64{2: 0.5})
+	dto := toModelPlazaGroupDTO(&groups[0])
+	require.InDelta(t, 3e-6*0.5/35, *dto.Models[0].Pricing.InputPrice, 1e-16)
 	raw, err := json.Marshal(dto)
 	require.NoError(t, err)
 	var decoded map[string]any
@@ -116,18 +118,17 @@ func TestToModelPlazaGroupDTO_UserRateAndFieldWhitelist(t *testing.T) {
 
 	for _, key := range []string{
 		"id", "name", "description", "platform", "subscription_type",
-		"rate_multiplier", "user_rate_multiplier", "is_exclusive", "models",
+		"is_exclusive", "models",
 		"peak_rate_enabled", "peak_start", "peak_end", "peak_rate_multiplier",
-		"image_rate_independent", "image_rate_multiplier", "long_context_pricing_enabled",
-		"video_rate_independent", "video_rate_multiplier",
+		"long_context_pricing_enabled",
+		"display_multiplier",
 	} {
 		_, exists := decoded[key]
 		require.Truef(t, exists, "plaza group DTO must expose %q", key)
 	}
-	require.InDelta(t, 0.5, decoded["user_rate_multiplier"].(float64), 1e-9)
-	require.Equal(t, true, decoded["video_rate_independent"])
-	require.Equal(t, 0.7, decoded["video_rate_multiplier"])
-
+	for _, key := range []string{"rate_multiplier", "user_rate_multiplier", "image_rate_multiplier", "video_rate_multiplier"} {
+		require.NotContains(t, decoded, key)
+	}
 	// 模型条目:pricing + official_pricing 并存;official 缺失字段输出 null 而非省略
 	models := decoded["models"].([]any)
 	require.Len(t, models, 1)
@@ -146,14 +147,6 @@ func TestToModelPlazaGroupDTO_UserRateAndFieldWhitelist(t *testing.T) {
 	_, hasTimePricing := model["time_pricing"]
 	require.False(t, hasTimePricing, "无分时时不输出 time_pricing")
 
-	// 无专属倍率:user_rate_multiplier 整个字段省略
-	dtoNoRate := toModelPlazaGroupDTO(&g, nil)
-	rawNoRate, err := json.Marshal(dtoNoRate)
-	require.NoError(t, err)
-	var decodedNoRate map[string]any
-	require.NoError(t, json.Unmarshal(rawNoRate, &decodedNoRate))
-	_, hasRate := decodedNoRate["user_rate_multiplier"]
-	require.False(t, hasRate, "无专属倍率时 user_rate_multiplier 应 omitempty")
 }
 
 func TestToModelPlazaOfficialPricing_NilPassthrough(t *testing.T) {
@@ -187,7 +180,7 @@ func TestToModelPlazaGroupDTO_LongContextTiersAndBasis(t *testing.T) {
 		}},
 	}
 
-	raw, err := json.Marshal(toModelPlazaGroupDTO(&g, nil))
+	raw, err := json.Marshal(toModelPlazaGroupDTO(&g))
 	require.NoError(t, err)
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(raw, &decoded))
@@ -231,7 +224,7 @@ func TestToModelPlazaGroupDTO_TimePricing(t *testing.T) {
 			}},
 		}},
 	}
-	raw, err := json.Marshal(toModelPlazaGroupDTO(&g, nil))
+	raw, err := json.Marshal(toModelPlazaGroupDTO(&g))
 	require.NoError(t, err)
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(raw, &decoded))
@@ -304,4 +297,21 @@ func TestModelPlazaHandler_VaryKeepsCORSOrigin(t *testing.T) {
 		// 共享缓存需同时按来源与语言区分，否则 A 来源的响应可能被复用给 B。
 		require.Equal(t, []string{"Origin", "Accept-Language"}, w.Header().Values("Vary"))
 	}
+}
+
+func TestModelPlazaOfficialOnlyResponse(t *testing.T) {
+	g := service.PlazaGroup{RateMultiplier: 3.467, DisplayMultiplier: 0.21, PeakRateEnabled: true, PeakRateMultiplier: 4.89, Models: []service.PlazaModel{
+		{Name: "removed-model", DisplayMode: "hidden"},
+		{Name: "catalog-model", DisplayMode: "official", Pricing: &service.ChannelModelPricing{InputPrice: testPtr(123.456), Intervals: []service.PricingInterval{{TierLabel: "private-tier"}}}, OfficialPricing: &service.PlazaOfficialPricing{InputPrice: testPtr(1.20)}, TimePricing: &service.TimePricingSchedule{Periods: []service.TimePricingPeriod{{Multiplier: 6}}}, LongContextBasis: service.ContextPricingBasisWholeRequest},
+	}}
+	rt := service.ModelPlazaRuntime{Pricing: service.PlazaPricingSettings{Mode: "actual", ExchangeRate: 7}, RechargeMultiplier: 5}
+	result := toLocalizedModelPlazaGroups(rt.ReferenceGroups([]service.PlazaGroup{g}, nil), "zh")
+	raw, err := json.Marshal(result)
+	require.NoError(t, err)
+	for _, private := range []string{"removed-model", "3.467", "4.89", "123.456", "private-tier", "time_pricing", "long_context_basis", "user_rate_multiplier"} {
+		require.NotContains(t, string(raw), private)
+	}
+	require.Contains(t, string(raw), `"pricing":null`)
+	require.Contains(t, string(raw), `"input_price":1.2`)
+	require.Contains(t, string(raw), `"display_multiplier":0.21`)
 }

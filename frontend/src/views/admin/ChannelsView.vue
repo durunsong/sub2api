@@ -489,7 +489,28 @@
                   enable-tier-multipliers
                   @update="updatePricingEntry(sIdx, idx, $event)"
                   @remove="removePricingEntry(sIdx, idx)"
-                />
+                >
+                  <template #plaza>
+                    <div v-if="entry.models.length" class="mt-3 space-y-1.5 text-xs">
+                      <div class="font-medium text-gray-600 dark:text-gray-300">{{ t('admin.channels.form.plaza') }}</div>
+                      <label v-for="model in entry.models" :key="model" class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="break-all font-mono">{{ model }}</span>
+                        <select
+                          class="input w-auto max-w-full py-1 text-xs"
+                          :data-plaza-model="model"
+                          :value="plazaModes.get(plazaKey(section.platform, model)) || ''"
+                          @change="plazaModes.set(plazaKey(section.platform, model), ($event.target as HTMLSelectElement).value)"
+                        >
+                          <option value="">{{ t('admin.channels.form.plazaInherit') }}</option>
+                          <option value="actual">{{ t('admin.channels.form.plazaActual') }}</option>
+                          <option value="official">{{ t('admin.channels.form.plazaOfficial') }}</option>
+                          <option value="hidden">{{ t('admin.channels.form.plazaHidden') }}</option>
+                        </select>
+                      </label>
+                      <p class="text-gray-500 dark:text-gray-400">{{ t('admin.channels.form.plazaHint') }}</p>
+                    </div>
+                  </template>
+                </PricingEntryCard>
               </div>
             </div>
 
@@ -799,6 +820,8 @@ const sortState = reactive({
 // Dialog state
 const showDialog = ref(false)
 const editingChannel = ref<Channel | null>(null)
+const plazaModes = ref(new Map<string, string>())
+const plazaKey = (platform: string, model: string) => `${platform}:${model.trim().toLowerCase()}`
 const submitting = ref(false)
 const showDeleteDialog = ref(false)
 const deletingChannel = ref<Channel | null>(null)
@@ -1264,6 +1287,25 @@ function formToAPI(): { group_ids: number[], model_pricing: ChannelModelPricing[
   // Channel-level boolean: lets users see the actual response model in usage records.
   featuresConfig.expose_response_model = !!form.expose_response_model
 
+  // Keep mapping-only overrides, but discard names removed from both cards and mappings.
+  const modes: Record<string, Record<string, string>> = Object.create(null)
+  function keepMode(platform: string, model: string) {
+    const mode = plazaModes.value.get(plazaKey(platform, model))
+    if (!mode) return
+    const platformModes = modes[platform] ??= Object.create(null)
+    platformModes[model.trim().toLowerCase()] = mode
+  }
+  for (const entry of model_pricing) {
+    for (const model of entry.models) keepMode(entry.platform, model)
+  }
+  for (const [platform, mapping] of Object.entries(model_mapping)) {
+    for (const [source, target] of Object.entries(mapping)) {
+      keepMode(platform, source)
+      keepMode(platform, target)
+    }
+  }
+  if (Object.keys(modes).length || featuresConfig.model_plaza_modes) featuresConfig.model_plaza_modes = modes
+
   return { group_ids: uniqueGroupIds, model_pricing, model_mapping, features_config: featuresConfig }
 }
 
@@ -1442,6 +1484,7 @@ function handleSort(key: string, order: 'asc' | 'desc') {
 
 // ── Dialog ──
 function resetForm() {
+  plazaModes.value.clear()
   form.name = ''
   form.description = ''
   form.status = 'active'
@@ -1465,6 +1508,11 @@ async function openCreateDialog() {
 
 async function openEditDialog(channel: Channel) {
   editingChannel.value = channel
+  plazaModes.value.clear()
+  const modes = channel.features_config?.model_plaza_modes as Record<string, Record<string, string>> | undefined
+  for (const [platform, entries] of Object.entries(modes ?? {})) {
+    for (const [model, mode] of Object.entries(entries)) plazaModes.value.set(plazaKey(platform, model), mode)
+  }
   form.name = channel.name
   form.description = channel.description || ''
   form.status = channel.status

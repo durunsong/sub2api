@@ -1,11 +1,11 @@
 <template>
   <div class="plaza-pricing-table overflow-x-auto" :style="accentStyle">
-    <table class="w-full min-w-[1000px] table-auto border-collapse text-sm tabular-nums">
+    <table class="w-full table-auto border-collapse text-sm tabular-nums">
       <colgroup>
         <col class="w-[25%]" />
-        <col class="w-[11%]" />
-        <col class="w-[9%]" />
-        <col class="w-[14%]" />
+        <col v-if="showLocal" class="w-[11%]" />
+        <col v-if="showLocal" class="w-[9%]" />
+        <col v-if="showLocal" class="w-[14%]" />
         <col class="w-[11%]" />
         <col class="w-[8%]" />
         <col class="w-[14%]" />
@@ -21,7 +21,7 @@
           >
             {{ t('modelPlaza.table.model') }}
           </th>
-          <th colspan="3" class="pz-bg pt-2 text-center">
+          <th v-if="showLocal" colspan="3" class="pz-bg pt-2 text-center">
             <div class="pz-title border-b pb-2 font-semibold">
               {{ t('modelPlaza.table.paidPrice') }}
               <span class="pz-unit ml-1 normal-case font-normal">{{ t('modelPlaza.table.unitPerMillion') }}</span>
@@ -47,9 +47,9 @@
         <tr
           class="border-b border-gray-200 text-left text-[11px] font-medium uppercase leading-4 tracking-wide text-gray-400 dark:border-dark-700 dark:text-dark-500"
         >
-          <th class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.input') }}</th>
-          <th class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.output') }}</th>
-          <th class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.cache') }}</th>
+          <th v-if="showLocal" class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.input') }}</th>
+          <th v-if="showLocal" class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.output') }}</th>
+          <th v-if="showLocal" class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.cache') }}</th>
           <th class="border-l border-gray-100 px-3 py-2 font-medium dark:border-dark-700/60">
             {{ t('modelPlaza.table.input') }}
           </th>
@@ -124,7 +124,10 @@
           </td>
 
           <!-- token 计费:输入 / 输出 / 缓存(写/读),有阶梯时每档一行;档位标签只放输入列,其余列按行对齐 -->
-          <template v-if="billingMode(m) === BILLING_MODE_TOKEN">
+          <td v-if="showLocal && !m.pricing" colspan="3" class="pz-cell px-3 py-2 text-center text-xs text-gray-500 dark:text-dark-400">
+            {{ t('modelPlaza.table.onlyOfficial') }}
+          </td>
+          <template v-else-if="showLocal && billingMode(m) === BILLING_MODE_TOKEN">
             <td class="pz-cell px-3 py-2.5 align-middle font-mono font-semibold text-gray-900 dark:text-gray-50">
               <template v-if="tokenIntervals(m).length">
                 <div
@@ -144,12 +147,12 @@
                   v-for="(iv, idx) in tokenIntervals(m)"
                   :key="idx"
                   class="whitespace-nowrap text-xs leading-5"
-                  :title="tierHint(m)"
+                  :title="[tierHint(m), difference(m, period, iv)].filter(Boolean).join(' · ')"
                 >
                   {{ paidPerMillion(iv.output_price, period) }}
                 </div>
               </template>
-              <template v-else>{{ paidPerMillion(m.pricing?.output_price, period) }}</template>
+              <span v-else :title="difference(m, period)">{{ paidPerMillion(m.pricing?.output_price, period) }}</span>
             </td>
             <td class="pz-cell px-3 py-2.5 align-middle">
               <template v-if="hasTierCachePricing(tokenIntervals(m))">
@@ -200,7 +203,7 @@
           </template>
 
           <!-- 按次 / 按图片计费:实付区整体合并,阶梯芯片或单一按次价 -->
-          <template v-else>
+          <template v-else-if="showLocal">
             <td colspan="3" class="pz-cell px-3 py-2.5 align-middle">
               <div
                 v-if="requestIntervals(m).length"
@@ -226,8 +229,11 @@
             </td>
           </template>
 
-          <!-- 官方价格(参考价,不乘倍率;官方有阶梯时每档一行) -->
+          <td v-if="!m.official_pricing" colspan="3" class="border-l border-gray-100 px-3 py-2 text-center text-xs text-gray-500 dark:border-dark-700 dark:text-dark-400">
+            {{ t('modelPlaza.table.noOfficial') }}
+          </td>
           <td
+            v-else
             class="border-l border-gray-100 px-3 py-2.5 align-middle font-mono text-xs text-gray-500 dark:border-dark-700/60 dark:text-dark-400"
           >
             <template v-if="officialIntervals(m).length">
@@ -242,7 +248,7 @@
             </template>
             <template v-else>{{ official(m.official_pricing?.input_price) }}</template>
           </td>
-          <td class="px-3 py-2.5 align-middle font-mono text-xs text-gray-500 dark:text-dark-400">
+          <td v-if="m.official_pricing" class="px-3 py-2.5 align-middle font-mono text-xs text-gray-500 dark:text-dark-400">
             <template v-if="officialIntervals(m).length">
               <div
                 v-for="(iv, idx) in officialIntervals(m)"
@@ -255,7 +261,7 @@
             </template>
             <template v-else>{{ official(m.official_pricing?.output_price) }}</template>
           </td>
-          <td class="px-3 py-2.5 align-middle">
+          <td v-if="m.official_pricing" class="px-3 py-2.5 align-middle">
             <template v-if="hasTierCachePricing(officialIntervals(m))">
               <div
                 v-for="(iv, idx) in officialIntervals(m)"
@@ -306,7 +312,7 @@
             v-if="showMultiplier"
             class="border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle font-mono text-xs font-bold dark:border-dark-700/60"
           >
-            {{ displayMultiplier }}x
+            {{ formatPlazaRate(displayMultiplier ?? 0) }}x
           </td>
         </tr>
       </tbody>
@@ -319,7 +325,8 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
-import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
+import { formatPlazaRate, formatPlazaPrice } from './prices'
+import { resolveIntervalPrices } from '@/utils/pricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
 import {
   BILLING_MODE_TOKEN,
@@ -343,6 +350,9 @@ function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
 
 const props = defineProps<{
   models: PlazaModel[]
+  currency?: 'CNY' | 'USD'
+  exchangeRate?: number
+  precision?: 'decimal' | 'significant'
   /** 分组平台;实付分区底色随平台着色,未知平台回退品牌青。 */
   platform?: string
   displayMultiplier?: number
@@ -406,8 +416,26 @@ function billingModeLabel(m: PlazaModel): string {
     : t('modelPlaza.table.perRequest')
 }
 
-/** 价格统一保底 2 位小数,更长的有效小数原样保留。 */
-const MIN_DECIMALS = 2
+const showLocal = computed(() => props.models.some(model => model.pricing != null))
+
+function money(usd: number) {
+  const cny = props.currency === 'CNY' && !!props.exchangeRate
+  return (cny ? '¥' : '$') + formatPlazaPrice(usd * (cny ? props.exchangeRate! : 1), props.precision)
+}
+
+function difference(m: PlazaModel, period: PlazaTimePricingPeriod | null, iv?: UserPricingInterval) {
+  const local = iv ? iv.output_price : m.pricing?.output_price
+  const tiers = m.official_pricing?.intervals
+  const official = tiers?.length
+    ? tiers.find(tier => tier.min_tokens === iv?.min_tokens && tier.max_tokens === iv?.max_tokens)?.output_price
+    : m.official_pricing?.output_price
+  if (local == null || official == null) return undefined
+  const localUSD = local * effectiveRate.value * (period?.multiplier ?? 1)
+  const delta = localUSD - official
+  if (Math.abs(delta) <= Number.EPSILON * 8 * Math.max(Math.abs(localUSD), Math.abs(official))) return undefined
+  const diff = delta * PER_MILLION
+  return t('modelPlaza.table.difference', { amount: `${diff < 0 ? '−' : '+'}${money(Math.abs(diff))}` })
+}
 
 /** 表格行:每个模型一行标准价;配置了分时倍率的模型再按时段各加一行。 */
 interface PlazaRow {
@@ -428,16 +456,9 @@ const rows = computed<PlazaRow[]>(() =>
   })
 )
 
-/** 时段行的生效倍率 = 生效倍率 × 时段倍率(去掉浮点噪声)。 */
-function periodRate(period: PlazaTimePricingPeriod): number {
-  return Math.round(effectiveRate.value * period.multiplier * 1000) / 1000
-}
-
-/** 实付价 = 渠道单价 × 生效倍率(时段行再乘时段倍率),按 $/1M token 展示。 */
 function paidPerMillion(value: number | null | undefined, period: PlazaTimePricingPeriod | null = null): string {
   if (value == null) return '-'
-  const rate = period ? periodRate(period) : effectiveRate.value
-  return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS)
+  return money(value * effectiveRate.value * (period?.multiplier ?? 1) * PER_MILLION)
 }
 
 /** 非 token 行的生效倍率，图片和视频可分别覆盖通用倍率。 */
@@ -453,13 +474,13 @@ function requestRate(m: PlazaModel): number {
 /** 非 token 单价乘该行生效倍率，不换算为每百万 token。 */
 function paidRequestPrice(m: PlazaModel, value: number | null | undefined): string {
   if (value == null) return '-'
-  return formatScaled(value * requestRate(m), 1, MIN_DECIMALS)
+  return money(value * requestRate(m))
 }
 
 /** 官方参考价不乘倍率。 */
 function official(value: number | null | undefined): string {
   if (value == null) return '-'
-  return formatScaled(value, PER_MILLION, MIN_DECIMALS)
+  return money(value * PER_MILLION)
 }
 
 /** 非 token 计费的单位后缀:按图片 → “/ 张”,按次 → “/ 次”。 */
@@ -566,6 +587,7 @@ function trimZero(n: number): string {
 <style scoped>
 /* 实付分区配色统一从 --plaza-accent(平台主色)派生,新增平台无需扩展样式 */
 .plaza-pricing-table {
+  container-type: inline-size;
   --pz-title: color-mix(in srgb, var(--plaza-accent) 88%, black);
   --pz-bg: color-mix(in srgb, var(--plaza-accent) 7%, transparent);
   --pz-bg-hover: color-mix(in srgb, var(--plaza-accent) 13%, transparent);
@@ -600,4 +622,12 @@ tbody tr:hover .pz-cell {
 .pz-unit {
   color: color-mix(in srgb, var(--pz-title) 62%, transparent);
 }
+@container (max-width: 1050px) {
+  th, td { padding-inline: 0.45rem; }
+  td { font-size: 0.75rem; overflow-wrap: anywhere; }
+  td .whitespace-nowrap { white-space: normal; }
+  .font-mono { overflow-wrap: normal; }
+}
+
+table { min-width: 44rem; }
 </style>

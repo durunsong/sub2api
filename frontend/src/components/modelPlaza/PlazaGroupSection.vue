@@ -11,6 +11,7 @@
           :platform="group.platform as GroupPlatform"
           :subscription-type="(group.subscription_type || 'standard') as SubscriptionType"
           :display-multiplier="group.display_multiplier"
+          :display-multiplier-label="formatPlazaRate(group.display_multiplier ?? 0)"
           :show-rate="false"
         />
         <span
@@ -53,7 +54,10 @@
         :models="group.models"
         :platform="group.platform"
         :display-multiplier="group.display_multiplier"
-        :rate-multiplier="group.rate_multiplier"
+        :rate-multiplier="group.rate_multiplier ?? 1"
+        :currency="currency"
+        :exchange-rate="exchangeRate"
+        :precision="precision"
         :user-rate-multiplier="group.user_rate_multiplier ?? null"
         :image-rate-independent="group.image_rate_independent"
         :image-rate-multiplier="group.image_rate_multiplier"
@@ -71,6 +75,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatPlazaRate } from './prices'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
@@ -83,6 +88,9 @@ import { useAppStore } from '@/stores/app'
 
 const props = defineProps<{
   group: ModelPlazaGroup
+  currency?: 'CNY' | 'USD'
+  exchangeRate?: number
+  precision?: 'decimal' | 'significant'
 }>()
 
 const { t } = useI18n()
@@ -112,7 +120,7 @@ const peakNote = computed(() => {
 const longContextNote = computed(() => {
   if (props.group.long_context_pricing_enabled !== false) return ''
   const hasOfficialLadder = props.group.models.some(
-    (m) => (m.official_pricing?.intervals?.length ?? 0) > 1
+    (m) => m.pricing && (m.official_pricing?.intervals?.length ?? 0) > 1
   )
   return hasOfficialLadder ? t('modelPlaza.detail.longContextDisabledNote') : ''
 })

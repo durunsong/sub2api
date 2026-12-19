@@ -441,6 +441,16 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	updates[SettingKeyModelPlazaEnabled] = strconv.FormatBool(settings.ModelPlazaEnabled)
 	updates[SettingKeyModelPlazaRequireAuth] = strconv.FormatBool(settings.ModelPlazaRequireAuth)
 	updates[SettingKeyModelPlazaDescription] = settings.ModelPlazaDescription
+	if settings.ModelPlazaPricing != (PlazaPricingSettings{}) {
+		if !settings.ModelPlazaPricing.Valid() {
+			return nil, errors.New("invalid model plaza pricing settings")
+		}
+		raw, err := json.Marshal(settings.ModelPlazaPricing)
+		if err != nil {
+			return nil, err
+		}
+		updates[SettingKeyModelPlazaPricing] = string(raw)
+	}
 	updates[SettingKeyPluginManagementEnabled] = strconv.FormatBool(settings.PluginManagementEnabled)
 
 	// Affiliate (邀请返利) feature switch

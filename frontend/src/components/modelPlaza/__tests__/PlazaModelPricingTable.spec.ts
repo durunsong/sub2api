@@ -306,17 +306,15 @@ describe('PlazaModelPricingTable', () => {
     expect(wrapper.findAll('tbody td')).toHaveLength(7)
   })
 
-  it('官方价包含 1h 缓存写入价;official_pricing 为 null 时官方三列显示 -', () => {
+  it('官方价包含 1h 缓存写入价;official_pricing 为 null 时明确提示缺少报价', () => {
     const withOfficial = mountTable([tokenModel()], 1)
     expect(withOfficial.text()).toContain('$6.00')
     expect(withOfficial.text()).toContain('(1h')
 
     const withoutOfficial = mountTable([tokenModel({ official_pricing: null })], 1)
     const cells = withoutOfficial.findAll('tbody td')
-    // 官方 输入/输出/缓存 三列均为 -
-    expect(cells[4].text().trim()).toBe('-')
-    expect(cells[5].text().trim()).toBe('-')
-    expect(cells[6].text().trim()).toBe('-')
+    expect(cells[4].attributes('colspan')).toBe('3')
+    expect(cells[4].text()).toBe('modelPlaza.table.noOfficial')
   })
 
   it('实付价分别展示自定义 5m 与 1h 缓存写入价', () => {
@@ -643,7 +641,7 @@ describe('PlazaModelPricingTable 长上下文阶梯', () => {
     expect(rows).toHaveLength(2)
     // 写 6.25 × 0.5 / 读 0.5 × 0.5;高档 12.5 × 0.5 / 1 × 0.5
     expect(rows[0].text()).toContain('modelPlaza.table.cacheWriteShort')
-    expect(rows[0].text()).toContain('$3.125')
+    expect(rows[0].text()).toContain('$3.13')
     expect(rows[0].text()).toContain('$0.25')
     expect(rows[1].text()).toContain('$6.25')
     expect(rows[1].text()).toContain('$0.50')
@@ -801,5 +799,42 @@ describe('PlazaModelPricingTable 分时计价', () => {
     const wrapper = mountTable([tokenModel()], 1)
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
     expect(wrapper.find('[title*="modelPlaza.table.timePricingRowHint"]').exists()).toBe(false)
+  })
+})
+
+describe('plaza reference pricing', () => {
+  it('switches converted amounts and never rounds a tiny amount to zero', async () => {
+    const model = tokenModel()
+    model.pricing!.input_price = 5e-6 / 7
+    model.pricing!.cache_read_price = 0.001234e-6 / 7
+    const table = mount(PlazaModelPricingTable, { props: {
+      models: [model], rateMultiplier: 1, currency: 'CNY', exchangeRate: 7, precision: 'decimal'
+    } })
+    expect(table.text()).toContain('¥5.00')
+    expect(table.text()).toContain('¥0.0012')
+    expect(table.text()).toContain('¥21.00')
+    await table.setProps({ currency: 'USD', precision: 'significant' })
+    expect(table.text()).toContain('$0.71')
+    expect(table.text()).toContain('$3.0')
+  })
+
+  it('ignores conversion noise but keeps genuinely small differences', () => {
+    for (const [price, show] of [[3.0000000000000005e-6, false], [3.000001e-6, true]] as const) {
+      const model = tokenModel()
+      model.pricing!.output_price = price
+      model.official_pricing!.output_price = 3e-6
+      const table = mountTable([model], 1)
+      expect(table.find('[title="modelPlaza.table.difference"]').exists()).toBe(show)
+      table.unmount()
+    }
+  })
+
+  it('collapses local columns and distinguishes a missing official price', async () => {
+    const hidden = tokenModel({ name: 'official', pricing: null, official_pricing: null })
+    const table = mountTable([hidden], 1)
+    expect(table.text()).not.toContain('modelPlaza.table.paidPrice')
+    expect(table.text()).toContain('modelPlaza.table.noOfficial')
+    await table.setProps({ models: [hidden, tokenModel()] })
+    expect(table.text()).toContain('modelPlaza.table.onlyOfficial')
   })
 })

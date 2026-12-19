@@ -46,11 +46,26 @@
         @update:group-id="selectedGroupId = $event"
         @update:rate="selectedRate = $event"
         @update:search="searchQuery = $event"
-      />
+      >
+        <div v-if="exchangeRate > 0" class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 py-0.5 text-xs text-gray-500 dark:text-dark-300">
+          <span v-if="response?.recharge_multiplier">{{ t('modelPlaza.recharge', { credits: response.recharge_multiplier }) }}</span>
+          <span>{{ t('modelPlaza.exchange', { fx: formatPlazaRate(exchangeRate) }) }}</span>
+          <div class="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-dark-700">
+            <button
+              v-for="unit in currencies" :key="unit" type="button"
+              class="rounded-md px-2.5 py-1.5 font-medium"
+              :class="currency === unit && 'bg-white text-gray-900 shadow-sm dark:bg-dark-600 dark:text-white'"
+              :aria-pressed="currency === unit" @click="currency = unit"
+            >{{ t(unit === 'CNY' ? 'modelPlaza.cny' : 'modelPlaza.usd') }}</button>
+          </div>
+        </div>
+      </PlazaFilterBar>
+      <p class="text-xs leading-5 text-gray-500 dark:text-dark-400">{{ t('modelPlaza.referenceNote') }}</p>
 
       <!-- 分组分节的模型清单(默认按展示倍率升序) -->
       <div v-if="filteredGroups.length > 0" class="space-y-5">
-        <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g" />
+        <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g"
+          :currency="exchangeRate > 0 ? currency : 'USD'" :exchange-rate="exchangeRate" :precision="response?.precision" />
       </div>
       <div
         v-else
@@ -72,6 +87,7 @@ import PlazaFilterBar from './PlazaFilterBar.vue'
 import PlazaGroupSection from './PlazaGroupSection.vue'
 import type { ModelPlazaGroup, ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAuthStore } from '@/stores/auth'
+import { formatPlazaRate } from './prices'
 
 const props = defineProps<{
   response: ModelPlazaResponse | null
@@ -89,6 +105,9 @@ const selectedPlatform = ref<string>('all')
 const selectedGroupId = ref<number | 'all'>('all')
 const selectedRate = ref<number | 'all'>('all')
 const searchQuery = ref('')
+const currencies = ['CNY', 'USD'] as const
+const currency = ref<typeof currencies[number]>('CNY')
+const exchangeRate = computed(() => props.response?.exchange_rate ?? 0)
 
 const searchActive = computed(() => searchQuery.value.trim() !== '')
 

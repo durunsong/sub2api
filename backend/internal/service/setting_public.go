@@ -539,9 +539,11 @@ func (s *SettingService) GetAvailableChannelsRuntime(ctx context.Context) Availa
 // ModelPlazaRuntime is the lightweight view of the model-plaza feature consumed
 // by the public plaza handler.
 type ModelPlazaRuntime struct {
-	Enabled     bool
-	RequireAuth bool
-	Description string
+	Pricing            PlazaPricingSettings
+	RechargeMultiplier float64
+	Enabled            bool
+	RequireAuth        bool
+	Description        string
 }
 
 // GetModelPlazaRuntime reads the model-plaza feature switches directly from the
@@ -552,14 +554,18 @@ func (s *SettingService) GetModelPlazaRuntime(ctx context.Context) ModelPlazaRun
 		SettingKeyModelPlazaEnabled,
 		SettingKeyModelPlazaRequireAuth,
 		SettingKeyModelPlazaDescription,
+		SettingKeyModelPlazaPricing,
+		SettingBalanceRechargeMult,
 	})
 	if err != nil {
 		return ModelPlazaRuntime{Enabled: false}
 	}
 	return ModelPlazaRuntime{
-		Enabled:     vals[SettingKeyModelPlazaEnabled] == "true",
-		RequireAuth: vals[SettingKeyModelPlazaRequireAuth] == "true",
-		Description: vals[SettingKeyModelPlazaDescription],
+		Enabled:            vals[SettingKeyModelPlazaEnabled] == "true",
+		RequireAuth:        vals[SettingKeyModelPlazaRequireAuth] == "true",
+		Description:        vals[SettingKeyModelPlazaDescription],
+		Pricing:            parsePlazaPricing(vals[SettingKeyModelPlazaPricing]),
+		RechargeMultiplier: normalizeBalanceRechargeMultiplier(pcParseFloat(vals[SettingBalanceRechargeMult], defaultBalanceRechargeMultiplier)),
 	}
 }
 
