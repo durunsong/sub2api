@@ -1,14 +1,29 @@
 import { platformLabel } from '@/utils/platformColors'
 
+interface SubscriptionPlanBadgeSource {
+  group_name?: string
+  name?: string
+  description?: string
+}
+
+function isOpenAICompatibleGlm(platform: string, plan?: SubscriptionPlanBadgeSource): boolean {
+  return platform === 'openai'
+    && [plan?.group_name, plan?.name, plan?.description]
+      .some(value => String(value || '').toLowerCase().includes('glm'))
+}
+
+export function subscriptionPlanBadgePlatform(platform: string, plan?: SubscriptionPlanBadgeSource): string {
+  if (isOpenAICompatibleGlm(platform, plan)) return 'zhipu'
+  if (platform === 'kiro' || platform === 'anthropic' || platform === 'claude') return 'anthropic'
+  return platform
+}
+
 export function subscriptionPlanBadgeLabel(
   platform: string,
   plan?: { group_name?: string; name?: string; description?: string },
 ): string {
-  const isOpenAICompatibleGlm = platform === 'openai'
-    && [plan?.group_name, plan?.name, plan?.description]
-      .some(value => String(value || '').toLowerCase().includes('glm'))
   if (platform === 'kiro' || platform === 'anthropic') return 'Claude Max'
-  if (isOpenAICompatibleGlm) return 'GLM'
+  if (isOpenAICompatibleGlm(platform, plan)) return 'GLM'
   return subscriptionPlanFilterLabel(platform)
 }
 

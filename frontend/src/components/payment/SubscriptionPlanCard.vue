@@ -14,7 +14,8 @@
       <!-- Keep metadata above the title so long platform names cannot squeeze it. -->
       <div :class="summary ? 'mb-3' : 'mb-4'">
         <div class="flex min-w-0 flex-wrap items-start justify-between gap-2" :class="summary ? 'mb-2.5' : 'mb-3'">
-          <span :class="['min-w-0 max-w-full break-words [overflow-wrap:anywhere] rounded-md border px-2 py-0.5 text-xs font-medium', badgeLightClass, borderClass]">
+          <span :class="['inline-flex min-w-0 max-w-full items-center gap-1.5 break-words [overflow-wrap:anywhere] rounded-md border px-2 py-0.5 text-xs font-medium', badgeLightClass, borderClass]">
+            <PlatformIcon :platform="visualPlatform" size="sm" aria-hidden="true" />
             {{ pLabel }}
           </span>
           <span :class="['shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', badgeLightClass]">
@@ -103,6 +104,7 @@
 
 <script setup lang="ts">
 import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
+import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -111,7 +113,7 @@ import type { SubscriptionPlan } from '@/types/payment'
 import type { UserSubscription } from '@/types'
 import { planValiditySuffix } from './validity'
 import { currencySymbol } from '@/components/payment/currency'
-import { subscriptionPlanBadgeLabel } from '@/components/payment/subscriptionPlanLabels'
+import { subscriptionPlanBadgeLabel, subscriptionPlanBadgePlatform } from '@/components/payment/subscriptionPlanLabels'
 import {
   platformAccentBarClass,
   platformBadgeLightClass,
@@ -129,7 +131,8 @@ const emit = defineEmits<{ select: [plan: SubscriptionPlan] }>()
 const { t } = useI18n()
 
 const platform = computed(() => props.plan.group_platform || '')
-const visualPlatform = computed(() => userFacingPlatform(platform.value))
+const badgePlatform = computed(() => subscriptionPlanBadgePlatform(platform.value, props.plan))
+const visualPlatform = computed(() => userFacingPlatform(badgePlatform.value))
 const isRenewal = computed(() =>
   props.activeSubscriptions?.some(s => s.group_id === props.plan.group_id && s.status === 'active') ?? false
 )
