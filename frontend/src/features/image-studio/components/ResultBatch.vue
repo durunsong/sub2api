@@ -105,7 +105,7 @@ function inspect(index: number) { emit('preview', images.value.map(item => item.
 .fan-sheet { --fan-offset: 0; --fan-z: 1; position: absolute; left: 20%; top: 15%; width: 60%; height: 66%; overflow: hidden; border: 4px solid white; border-radius: 9px; box-shadow: 0 8px 18px rgb(20 40 35 / 16%); transform-origin: 50% 105%; transform: translateX(calc(var(--fan-offset) * 15px)) rotate(calc(var(--fan-offset) * 6deg)); z-index: var(--fan-z); transition: transform 400ms cubic-bezier(.16,1,.3,1), box-shadow 400ms; }
 .fan-placeholder { background: #d7e5df; transform: translateX(-10px) rotate(-7deg); }
 .batch-fan:hover .fan-sheet, .batch-fan:focus-visible .fan-sheet, .fan-open .fan-sheet { transform: translateX(calc(var(--fan-offset) * 28px)) rotate(calc(var(--fan-offset) * 11deg)); box-shadow: 0 12px 24px rgb(20 40 35 / 18%); }
-.batch-fan:focus-visible { outline: 2px solid var(--color-primary-500, #0d9488); outline-offset: -3px; }
+.batch-fan:focus-visible { outline: 2px solid theme('colors.primary.600'); outline-offset: -3px; }
 .fan-count { @apply absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-gray-900 px-3 py-1.5 text-xs font-medium text-white; }
 .batch-info { @apply min-w-0 p-4; }
 .batch-empty { @apply flex h-full flex-col items-center justify-center gap-3 text-sm text-gray-500 dark:text-dark-300; }

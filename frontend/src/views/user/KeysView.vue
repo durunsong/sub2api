@@ -39,11 +39,11 @@
                 <span class="block text-xs font-medium text-primary-700 dark:text-primary-300">
                   {{ t('keys.docsGuide.title') }}
                 </span>
-                <span class="mt-0.5 hidden text-[11px] leading-tight text-primary-600/80 dark:text-primary-400/80 sm:block">
+                <span class="mt-0.5 hidden text-[11px] leading-tight text-primary-700 dark:text-primary-400 sm:block">
                   {{ t('keys.docsGuide.subtitle') }}
                 </span>
               </span>
-              <span class="shrink-0 text-xs font-semibold text-primary-600 dark:text-primary-400">
+              <span class="shrink-0 text-xs font-semibold text-primary-700 dark:text-primary-400">
                 {{ t('keys.docsGuide.cta') }}
               </span>
             </router-link>
@@ -368,7 +368,7 @@
               <button
                 v-if="row.usage_5h > 0 || row.usage_1d > 0 || row.usage_7d > 0"
                 @click.stop="confirmResetRateLimitFromTable(row)"
-                class="mt-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
+                class="mt-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-700 dark:hover:bg-dark-700 dark:hover:text-primary-400"
                 :title="t('keys.resetRateLimitUsage')"
               >
                 <Icon name="refresh" size="xs" />
@@ -423,7 +423,7 @@
               <button
                 type="button"
                 @click="modelsKey = row"
-                class="flex min-h-11 shrink-0 flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-primary-50 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:bg-primary-900/20 dark:hover:text-primary-400"
+                class="flex min-h-11 shrink-0 flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:bg-primary-900/20 dark:hover:text-primary-400"
               >
                 <Icon name="cpu" size="sm" aria-hidden="true" />
                 <span class="whitespace-nowrap text-xs">{{ t('keys.viewAvailableModels') }}</span>
@@ -462,7 +462,7 @@
               <!-- Edit Button -->
               <button
                 @click="editKey(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
+                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-700 dark:hover:bg-dark-700 dark:hover:text-primary-400"
               >
                 <Icon name="edit" size="sm" />
                 <span class="text-xs">{{ t('common.edit') }}</span>

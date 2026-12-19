@@ -94,7 +94,7 @@
         <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
           <router-link
             :to="isAuthenticated ? dashboardPath : (registrationEnabled ? '/register' : '/login')"
-            class="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
+            class="inline-flex min-h-10 items-center justify-center rounded-lg btn-primary px-5 py-2.5 text-sm font-medium"
           >
             {{ isAuthenticated ? t('home.goToDashboard') : (registrationEnabled ? t('home.register') : t('home.login')) }}
           </router-link>
@@ -158,7 +158,7 @@
             <div class="text-sm font-semibold tracking-[0.24em] text-slate-900 dark:text-white">
               {{ siteName }}
             </div>
-            <div class="text-[11px] uppercase tracking-[0.28em] text-cyan-700/80 dark:text-cyan-300/80">
+            <div class="text-[11px] uppercase tracking-[0.28em] text-primary-700 dark:text-primary-300">
               {{ t('home.showcase.headerService') }}
             </div>
           </div>
@@ -179,7 +179,7 @@
             :href="docUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="nav-control hover-pop flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/80 bg-white/90 text-slate-700 shadow-sm shadow-slate-900/5 backdrop-blur-xl transition-colors hover:bg-white hover:text-cyan-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15 dark:hover:text-cyan-200"
+            class="nav-control hover-pop flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/80 bg-white/90 text-slate-700 shadow-sm shadow-slate-900/5 backdrop-blur-xl transition-colors hover:bg-white hover:text-primary-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15 dark:hover:text-primary-200"
             :title="t('home.viewDocs')"
             :aria-label="t('home.viewDocs')"
           >
@@ -200,7 +200,7 @@
           <!-- Theme Toggle -->
           <button
             @click="toggleTheme"
-            class="nav-control hover-pop flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/80 bg-white/90 text-slate-700 shadow-sm shadow-slate-900/5 backdrop-blur-xl transition-colors hover:bg-white hover:text-cyan-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15 dark:hover:text-cyan-200"
+            class="nav-control hover-pop flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/80 bg-white/90 text-slate-700 shadow-sm shadow-slate-900/5 backdrop-blur-xl transition-colors hover:bg-white hover:text-primary-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15 dark:hover:text-primary-200"
             :title="isDark ? t('home.switchToLight') : t('home.switchToDark')"
             :aria-label="isDark ? t('home.switchToLight') : t('home.switchToDark')"
           >
@@ -215,7 +215,7 @@
             class="hover-pop inline-flex items-center gap-1.5 rounded-full bg-slate-950 py-1 pl-1 pr-3 shadow-lg shadow-cyan-950/20 transition-colors hover:bg-slate-800 dark:bg-white dark:hover:bg-cyan-50"
           >
             <span
-              class="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-emerald-400 text-[10px] font-semibold text-slate-950"
+              class="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-primary-300 to-primary-400 text-[10px] font-semibold text-slate-950"
             >
               {{ userInitial }}
             </span>
@@ -291,7 +291,7 @@
             <div v-reveal="{ delay: 280 }" class="flex flex-wrap items-center justify-center gap-4 lg:justify-start">
               <router-link
                 :to="isAuthenticated ? dashboardPath : (registrationEnabled ? '/register' : '/login')"
-                class="cta-orbit inline-flex items-center rounded-full px-7 py-3 text-base font-semibold text-slate-950 shadow-xl shadow-cyan-950/20"
+                class="cta-orbit btn-primary inline-flex items-center rounded-full px-7 py-3 text-base font-semibold"
               >
                 {{ isAuthenticated ? t('home.goToDashboard') : (registrationEnabled ? t('home.register') : t('home.login')) }}
                 <Icon name="arrowRight" size="md" class="cta-arrow ml-2" :stroke-width="2" />
@@ -505,7 +505,7 @@
 
         <!-- Supported Providers -->
         <div v-reveal="{ delay: 0 }" class="mb-8 text-center">
-          <div class="mb-3 text-xs font-bold uppercase tracking-[0.32em] text-cyan-700 dark:text-cyan-300">
+          <div class="mb-3 text-xs font-bold uppercase tracking-[0.32em] text-primary-700 dark:text-primary-300">
             {{ t('home.showcase.providers.eyebrow') }}
           </div>
           <h2 class="mb-3 text-3xl font-black tracking-[-0.04em] text-slate-950 dark:text-white">
@@ -529,7 +529,7 @@
             </div>
             <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('home.providers.claude') }}</span>
             <span
-              class="rounded-md bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300"
+              class="rounded-md bg-primary-100 px-1.5 py-0.5 text-[10px] font-bold text-primary-700 dark:bg-primary-400/10 dark:text-primary-300"
               >{{ t('home.providers.supported') }}</span
             >
           </div>
@@ -545,7 +545,7 @@
             </div>
             <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">GPT</span>
             <span
-              class="rounded-md bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300"
+              class="rounded-md bg-primary-100 px-1.5 py-0.5 text-[10px] font-bold text-primary-700 dark:bg-primary-400/10 dark:text-primary-300"
               >{{ t('home.providers.supported') }}</span
             >
           </div>
@@ -561,7 +561,7 @@
             </div>
             <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('home.providers.gemini') }}</span>
             <span
-              class="rounded-md bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300"
+              class="rounded-md bg-primary-100 px-1.5 py-0.5 text-[10px] font-bold text-primary-700 dark:bg-primary-400/10 dark:text-primary-300"
               >{{ t('home.providers.supported') }}</span
             >
           </div>
@@ -577,7 +577,7 @@
             </div>
             <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('home.providers.antigravity') }}</span>
             <span
-              class="rounded-md bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300"
+              class="rounded-md bg-primary-100 px-1.5 py-0.5 text-[10px] font-bold text-primary-700 dark:bg-primary-400/10 dark:text-primary-300"
               >{{ t('home.providers.supported') }}</span
             >
           </div>
@@ -593,7 +593,7 @@
             </div>
             <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('home.providers.kiro') }}</span>
             <span
-              class="rounded-md bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300"
+              class="rounded-md bg-primary-100 px-1.5 py-0.5 text-[10px] font-bold text-primary-700 dark:bg-primary-400/10 dark:text-primary-300"
               >{{ t('home.providers.supported') }}</span
             >
           </div>
@@ -655,7 +655,7 @@
         >
           <div class="grid gap-6 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
             <div>
-              <div class="mb-3 text-xs font-bold uppercase tracking-[0.28em] text-cyan-700 dark:text-cyan-300">
+              <div class="mb-3 text-xs font-bold uppercase tracking-[0.28em] text-primary-700 dark:text-primary-300">
                 {{ t('home.showcase.firstRequest.eyebrow') }}
               </div>
               <h2 class="mb-3 text-2xl font-black tracking-[-0.03em] text-slate-950 dark:text-white md:text-3xl">
@@ -671,7 +671,7 @@
                 :key="item.title"
                 class="rounded-2xl border border-white/80 bg-white/80 p-4 dark:border-white/10 dark:bg-white/[0.07]"
               >
-                <div class="mb-3 text-xs font-black uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">
+                <div class="mb-3 text-xs font-black uppercase tracking-[0.2em] text-primary-700 dark:text-primary-300">
                   0{{ index + 1 }}
                 </div>
                 <h3 class="mb-2 text-sm font-bold text-slate-950 dark:text-white">{{ item.title }}</h3>
@@ -690,7 +690,7 @@
             class="workflow-card rounded-[2rem] border border-white/70 bg-white/65 p-6 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.06]"
           >
             <div class="mb-5 flex items-center justify-between">
-              <span class="text-xs font-black uppercase tracking-[0.26em] text-cyan-700 dark:text-cyan-300">
+              <span class="text-xs font-black uppercase tracking-[0.26em] text-primary-700 dark:text-primary-300">
                 0{{ index + 1 }}
               </span>
               <span class="h-px flex-1 bg-gradient-to-r from-cyan-300/70 to-transparent ml-4"></span>
@@ -1163,7 +1163,7 @@ onMounted(() => {
   border: 1px solid rgba(125, 211, 252, 0.16);
   border-radius: 28px;
   background:
-    radial-gradient(circle at 84% 22%, rgba(45, 212, 191, 0.3), transparent 27%),
+    radial-gradient(circle at 84% 22%, theme('colors.primary.400 / 30%'), transparent 27%),
     linear-gradient(135deg, #07111f 0%, #0a2434 58%, #0d3a42 100%);
   padding: 26px;
   color: white;
@@ -1195,14 +1195,14 @@ onMounted(() => {
   height: 230px;
   width: 230px;
   border-radius: 50%;
-  background: rgba(45, 212, 191, 0.18);
+  background: theme('colors.primary.400 / 18%');
   filter: blur(16px);
 }
 
 .pass-topline {
   justify-content: space-between;
   gap: 16px;
-  color: #67e8f9;
+  color: theme('colors.primary.300');
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 9px;
   font-weight: 800;
@@ -1291,15 +1291,15 @@ onMounted(() => {
   width: 32px;
   place-items: center;
   border-radius: 11px;
-  background: #ecfeff;
-  color: #0891b2;
+  background: theme('colors.primary.50');
+  color: theme('colors.primary.700');
   font-size: 10px;
   font-weight: 950;
 }
 
 .page-root.is-dark .service-index {
   background: rgba(34, 211, 238, 0.1);
-  color: #67e8f9;
+  color: theme('colors.primary.300');
 }
 
 .service-row > div {
@@ -1328,7 +1328,7 @@ onMounted(() => {
 }
 
 .service-row > i {
-  color: #0f766e;
+  color: theme('colors.primary.700');
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 9px;
   font-style: normal;
@@ -1345,7 +1345,7 @@ onMounted(() => {
 }
 
 .page-root.is-dark .service-row > i {
-  color: #5eead4;
+  color: theme('colors.primary.300');
 }
 
 .access-footer {
@@ -1432,7 +1432,7 @@ onMounted(() => {
 .color-wash {
   background:
     radial-gradient(circle at 10% 18%, rgba(34, 211, 238, 0.11), transparent 28%),
-    radial-gradient(circle at 86% 18%, rgba(20, 184, 166, 0.12), transparent 30%),
+    radial-gradient(circle at 86% 18%, theme('colors.primary.500 / 12%'), transparent 30%),
     radial-gradient(circle at 70% 72%, rgba(245, 158, 11, 0.08), transparent 34%),
     linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(235, 248, 255, 0.9));
 }
@@ -1466,11 +1466,11 @@ onMounted(() => {
   opacity: 0.3;
 }
 .orb-1 {
-  background: #22d3ee;
+  background: theme('colors.primary.400');
   animation: float-1 16s ease-in-out infinite;
 }
 .orb-2 {
-  background: #34d399;
+  background: theme('colors.primary.500');
   animation: float-2 20s ease-in-out infinite;
 }
 .orb-3 {
@@ -1569,7 +1569,7 @@ onMounted(() => {
 .page-root.is-dark .nav-control:hover {
   border-color: rgba(103, 232, 249, 0.3);
   background: rgba(11, 34, 52, 0.96);
-  color: #67e8f9;
+  color: theme('colors.primary.300');
 }
 
 .page-root.is-dark .feature-tag,
@@ -1655,9 +1655,9 @@ onMounted(() => {
     110deg,
     transparent 0%,
     transparent 40%,
-    #67e8f9 46%,
-    #5eead4 50%,
-    #fcd34d 54%,
+    theme('colors.primary.300') 46%,
+    theme('colors.primary.400') 50%,
+    theme('colors.primary.200') 54%,
     transparent 60%,
     transparent 100%
   );
@@ -1687,14 +1687,13 @@ onMounted(() => {
 .cta-orbit {
   position: relative;
   overflow: hidden;
-  background-image: linear-gradient(135deg, #a7f3d0, #67e8f9 48%, #fcd34d);
   transition:
     background-image 0.25s ease,
     box-shadow 0.25s ease,
     transform 0.2s ease;
 }
 .cta-orbit:hover {
-  box-shadow: 0 18px 42px -18px rgba(8, 145, 178, 0.8);
+  box-shadow: 0 18px 42px -18px theme('colors.primary.700 / 80%');
   transform: translateY(-2px);
 }
 .cta-orbit::after {
@@ -1707,7 +1706,7 @@ onMounted(() => {
   background: linear-gradient(
     120deg,
     transparent,
-    rgba(255, 255, 255, 0.45),
+    theme('colors.primary.950 / 16%'),
     transparent
   );
   transform: skewX(-20deg);

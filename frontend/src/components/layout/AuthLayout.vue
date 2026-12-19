@@ -256,7 +256,7 @@ function onPointerMove(e: MouseEvent) {
 
 .text-gradient {
   @apply bg-clip-text text-transparent;
-  background-image: linear-gradient(110deg, #0e7490, #0f766e);
+  background-image: linear-gradient(110deg, theme('colors.primary.650'), theme('colors.primary.700'));
 }
 
 .auth-header {
@@ -283,7 +283,7 @@ function onPointerMove(e: MouseEvent) {
 
 .auth-header-brand span {
   margin-top: 2px;
-  color: #0e7490;
+  color: theme('colors.primary.700');
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.22em;
@@ -294,7 +294,7 @@ function onPointerMove(e: MouseEvent) {
 }
 
 .auth-root.auth-dark .auth-header-brand span {
-  color: #67e8f9;
+  color: theme('colors.primary.300');
 }
 
 .auth-header-logo {
@@ -332,13 +332,13 @@ function onPointerMove(e: MouseEvent) {
 
 .auth-theme-toggle:hover {
   border-color: rgba(8, 145, 178, 0.28);
-  color: #0891b2;
+  color: theme('colors.primary.800');
   transform: translateY(-2px);
 }
 
 .auth-root.auth-dark .auth-theme-toggle:hover {
   border-color: rgba(103, 232, 249, 0.28);
-  color: #67e8f9;
+  color: theme('colors.primary.300');
 }
 
 .auth-stage {
@@ -360,7 +360,7 @@ function onPointerMove(e: MouseEvent) {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.66);
   padding: 7px 12px;
-  color: #0e7490;
+  color: theme('colors.primary.700');
   font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.16em;
@@ -379,7 +379,7 @@ function onPointerMove(e: MouseEvent) {
 .auth-root.auth-dark .auth-kicker {
   border-color: rgba(103, 232, 249, 0.16);
   background: rgba(8, 22, 36, 0.72);
-  color: #67e8f9;
+  color: theme('colors.primary.300');
 }
 
 .auth-showcase > h1 {
@@ -413,9 +413,9 @@ function onPointerMove(e: MouseEvent) {
     110deg,
     transparent 0%,
     transparent 40%,
-    #67e8f9 46%,
-    #5eead4 50%,
-    #fcd34d 54%,
+    theme('colors.primary.300') 46%,
+    theme('colors.primary.400') 50%,
+    theme('colors.primary.200') 54%,
     transparent 60%,
     transparent 100%
   );
@@ -465,7 +465,7 @@ function onPointerMove(e: MouseEvent) {
   border: 1px solid rgba(125, 211, 252, 0.15);
   border-radius: 28px;
   background:
-    radial-gradient(circle at 85% 20%, rgba(45, 212, 191, 0.26), transparent 28%),
+    radial-gradient(circle at 85% 20%, theme('colors.primary.400 / 26%'), transparent 28%),
     linear-gradient(135deg, #07111f 0%, #0a2434 58%, #0d3a42 100%);
   padding: 24px;
   color: white;
@@ -494,7 +494,7 @@ function onPointerMove(e: MouseEvent) {
 .auth-pass-topline {
   justify-content: space-between;
   gap: 16px;
-  color: #67e8f9;
+  color: theme('colors.primary.300');
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 9px;
   font-weight: 900;
@@ -553,7 +553,7 @@ function onPointerMove(e: MouseEvent) {
   height: 5px;
   width: 5px;
   border-radius: 999px;
-  background: #14b8a6;
+  background: theme('colors.primary.500');
 }
 
 .auth-root.auth-dark .auth-trust-row {
@@ -671,8 +671,8 @@ function onPointerMove(e: MouseEvent) {
 }
 
 :deep(.input:focus) {
-  border-color: #06b6d4 !important;
-  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.16) !important;
+  border-color: theme('colors.primary.600') !important;
+  box-shadow: 0 0 0 3px theme('colors.primary.500 / 16%') !important;
 }
 
 :deep(.input-hint) {
@@ -690,9 +690,6 @@ function onPointerMove(e: MouseEvent) {
 :deep(.btn-primary) {
   position: relative;
   overflow: hidden;
-  background-image: linear-gradient(110deg, #67e8f9, #5eead4 54%, #fcd34d) !important;
-  color: #06202b !important;
-  box-shadow: 0 16px 36px -20px rgba(8, 145, 178, 0.78) !important;
   transition:
     background-image 0.25s ease,
     box-shadow 0.25s ease,
@@ -700,8 +697,6 @@ function onPointerMove(e: MouseEvent) {
 }
 
 :deep(.btn-primary:hover) {
-  background-image: linear-gradient(110deg, #a5f3fc, #6ee7b7 54%, #fde68a) !important;
-  box-shadow: 0 20px 42px -20px rgba(8, 145, 178, 0.9) !important;
   transform: translateY(-1px);
 }
 
@@ -715,9 +710,7 @@ function onPointerMove(e: MouseEvent) {
   background: linear-gradient(
     120deg,
     transparent,
-    rgba(103, 232, 249, 0.28),
-    rgba(94, 234, 212, 0.58),
-    rgba(252, 211, 77, 0.64),
+    theme('colors.primary.950 / 16%'),
     transparent
   );
   pointer-events: none;
@@ -752,19 +745,19 @@ function onPointerMove(e: MouseEvent) {
 }
 
 :deep(a.text-primary-600) {
-  color: #0e7490 !important;
+  color: theme('colors.primary.700') !important;
 }
 
 :deep(a.text-primary-600:hover) {
-  color: #0891b2 !important;
+  color: theme('colors.primary.800') !important;
 }
 
 .auth-root.auth-dark :deep(a.text-primary-600) {
-  color: #67e8f9 !important;
+  color: theme('colors.primary.300') !important;
 }
 
 .auth-root.auth-dark :deep(a.text-primary-600:hover) {
-  color: #a5f3fc !important;
+  color: theme('colors.primary.200') !important;
 }
 
 @keyframes auth-card-in {
@@ -812,17 +805,17 @@ function onPointerMove(e: MouseEvent) {
 }
 
 .auth-blob-1 {
-  background: #22d3ee;
+  background: theme('colors.primary.400');
   animation: auth-float-1 16s ease-in-out infinite;
 }
 
 .auth-blob-2 {
-  background: #34d399;
+  background: theme('colors.primary.500');
   animation: auth-float-2 20s ease-in-out infinite;
 }
 
 .auth-blob-3 {
-  background: #0e7490;
+  background: theme('colors.primary.700');
   animation: auth-float-3 22s ease-in-out infinite;
 }
 

@@ -45,7 +45,7 @@ v0.2.26 同步保留 Kiro credits 与上游错误统计、流式计量，粘性 
 | 1   | **Kiro 平台**                  | 新增      | AWS Kiro 全链路：OAuth、翻译、缓存模拟、粘性会话、计费 credits、429 冷却                             |
 | 2   | **XorPay 支付**                | 新增      | 支付宝及微信 Native 扫码聚合支付，含 webhook、管理端配置、用户端 QR 流程                                           |
 | 3   | **Grok + Kiro 配额口径**       | 修改      | 平台常量、默认配额、`157` 迁移 CHECK 约束同时含 `kiro` + `grok`                                      |
-| 4   | **UI / 品牌**                  | 修改      | 首页/登录注册靛蓝紫罗兰主题、`logo.svg`、Kiro 紫色平台图标                                           |
+| 4   | **UI / 品牌**                  | 修改      | 首页、认证页和控制台清透青主题、`logo.svg`、Kiro 紫色平台图标                                           |
 | 5   | **组件规范化**                 | 修改      | 原生 `<select>` → `Select.vue`；原生 `confirm/alert` → `ConfirmDialog`                               |
 | 6   | **支付 UX**                    | 修改      | 隐藏用户端倍率；XorPay 前端展示为「XorPay（支付宝）」；二维码金额展示优化                            |
 | 7   | **版本弹窗**                   | 修改      | 管理员版本下拉**隐藏「立即更新」**，保留版本提示与更新日志链接                                       |
@@ -400,7 +400,7 @@ backend/internal/service/
 
 | 项               | 说明                                   | 主要文件                                                                 |
 | ---------------- | -------------------------------------- | ------------------------------------------------------------------------ |
-| 首页与认证页配色 | 靛蓝紫罗兰主题 + 动效                  | `frontend/src/views/HomeView.vue`, `components/layout/AuthLayout.vue`    |
+| 清透青主题 | 主色 `#12b4ad`，白字主按钮 `#087e7e` → `#096c6e`，侧栏选中态浅底 `#e9fcf9`、深色模式文字 `#37dcce`。平台、状态与图表类别色独立。 | `frontend/tailwind.config.js`、`frontend/src/style.css`、[设计说明](../openspec/changes/clear-teal-theme/design.md) |
 | 登录页公开配置 | 复用 App Store 的服务端注入、缓存及在途请求，避免重复请求失败导致注册/找回密码入口消失；保留注册开关与后台模式限制 | `frontend/src/views/auth/LoginView.vue` |
 | CC Switch 导入品牌 | Codex 的供应商标识、配置节及显示名使用站点名并安全转义；空名回退 `sub2api`，内置保留 ID 同名时加 `-custom`，端点、模型及鉴权保持不变 | `frontend/src/utils/ccswitchImport.ts` |
 | 密钥可用模型弹窗 | `/keys` 在“使用密钥”前增加“查看可用模型”；所有平台使用当前密钥读取网关 `/v1/models`，保留账号映射（含 Antigravity 自定义别名）与分组授权，显示真实分组名及模型、支持点击复制、加载/无分组/空列表/失败重试；取消过期请求防止串组，移动端换行，保留 Kiro→Claude 用户端别名；不改后端权限或模型路由 | `frontend/src/components/keys/AvailableModelsModal.vue`、`frontend/src/api/keyModels.ts`、`frontend/src/views/user/KeysView.vue` |
