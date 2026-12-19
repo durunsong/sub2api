@@ -1,102 +1,104 @@
 <template>
-  <header class="glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50">
-    <div class="flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
-      <!-- Left: Mobile Menu Toggle + Page Title -->
-      <div class="flex min-w-0 items-center gap-2 sm:gap-4">
+  <header class="app-header sticky top-0 z-30 border-b border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-900">
+    <div class="header-row flex h-16 items-center gap-4 px-6">
+      <div class="mr-auto flex min-w-0 items-center gap-2">
         <button
-          @click="toggleMobileSidebar"
-          class="btn-ghost btn-icon lg:hidden"
+          class="btn-ghost btn-icon shrink-0 lg:hidden"
           :aria-label="t('common.toggleMenu')"
+          @click="toggleMobileSidebar"
         >
-          <Icon name="menu" size="md" />
+          <Icon name="menu" />
         </button>
-
-        <div class="hidden min-w-0 lg:block">
-          <h1 class="truncate text-lg font-semibold text-gray-900 dark:text-white">
+        <div class="min-w-0">
+          <h1 :title="pageTitle" class="truncate text-lg font-semibold text-gray-900 dark:text-white">
             {{ pageTitle }}
           </h1>
-          <p v-if="pageDescription" :title="pageDescription" class="truncate text-xs text-gray-500 dark:text-dark-400">
+          <p v-if="pageDescription" :title="pageDescription" class="page-description truncate text-xs text-gray-500 dark:text-dark-400">
             {{ pageDescription }}
           </p>
         </div>
       </div>
 
-      <!-- Right: Announcements + Docs + Language + Subscriptions + Balance + User Dropdown -->
-      <div class="flex shrink-0 items-center gap-1 xl:gap-3">
-        <router-link
-          v-if="user"
-          to="/invoice"
-          :aria-label="t('invoice.title')"
-          class="flex min-h-10 items-center gap-1.5 rounded-lg px-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:text-dark-300 dark:hover:bg-dark-800 sm:px-2.5"
-          active-class="bg-teal-50 !text-teal-700 dark:bg-teal-900/40 dark:!text-teal-300"
-        >
-          <Icon name="document" size="sm" />
-          <span class="hidden sm:inline">{{ t('invoice.title') }}</span>
-        </router-link>
-        <SupportContact />
-
-        <!-- Announcement Bell -->
+      <div class="header-actions flex shrink-0 items-center gap-4">
+        <div ref="servicesRef" class="contents" @keydown.esc="dismissServices" @focusout="onServicesFocusOut">
+          <button
+            ref="moreRef"
+            type="button"
+            class="more-button service-link"
+            :aria-label="t('common.more')"
+            :aria-expanded="servicesOpen"
+            :aria-controls="servicesId"
+            @click="servicesOpen = !servicesOpen"
+          >
+            <Icon name="more" />
+          </button>
+          <div :id="servicesId" class="services" :class="{ 'is-open': servicesOpen }">
+            <nav class="flex items-center gap-1" :aria-label="t('common.more')">
+              <router-link
+                v-if="user"
+                to="/invoice"
+                :title="t('invoice.title')"
+                :aria-label="t('invoice.title')"
+                class="service-link"
+                active-class="service-active"
+                @click="servicesOpen = false"
+              >
+                <Icon name="document" />
+                <span>{{ t('invoice.title') }}</span>
+              </router-link>
+              <SupportContact />
+              <router-link
+                v-if="user"
+                to="/guides"
+                :title="t('nav.docs')"
+                :aria-label="t('nav.docs')"
+                class="service-link"
+                active-class="service-active"
+                @click="servicesOpen = false"
+              >
+                <Icon name="book" />
+                <span>{{ t('nav.docs') }}</span>
+              </router-link>
+              <router-link
+                v-if="user && modelPlazaEnabled"
+                :to="{ path: '/model-plaza', query: { embedded: '1' } }"
+                :title="t('nav.modelPlaza')"
+                :aria-label="t('nav.modelPlaza')"
+                class="service-link"
+                active-class="service-active"
+                @click="servicesOpen = false"
+              >
+                <Icon name="grid" />
+                <span>{{ t('nav.modelPlaza') }}</span>
+              </router-link>
+            </nav>
+            <LocaleSwitcher header />
+            <!-- Mount once: the progress control fetches subscriptions on mount. -->
+            <SubscriptionProgressMini v-if="user && subscriptionFeatureEnabled" class="header-subscription" />
+          </div>
+        </div>
         <AnnouncementBell v-if="user" />
 
-        <!-- Docs Link -->
-        <router-link
-          v-if="user"
-          to="/guides"
-          :title="t('nav.docs')"
-          :aria-label="t('nav.docs')"
-          class="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white sm:flex"
-        >
-          <Icon name="book" size="sm" />
-          <span class="hidden xl:inline">{{ t('nav.docs') }}</span>
-        </router-link>
-
-        <!-- Model Plaza Entry (icon only below sm) -->
-        <router-link
-          v-if="user && modelPlazaEnabled"
-          :to="{ path: '/model-plaza', query: { embedded: '1' } }"
-          :title="t('nav.modelPlaza')"
-          :aria-label="t('nav.modelPlaza')"
-          class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
-        >
-          <Icon name="grid" size="sm" />
-          <span class="hidden xl:inline">{{ t('nav.modelPlaza') }}</span>
-        </router-link>
-
-        <!-- Language Switcher -->
-        <LocaleSwitcher />
-
-        <!-- Subscription Progress (for users with active subscriptions; not mounted at all when the feature is off) -->
-        <SubscriptionProgressMini v-if="user && subscriptionFeatureEnabled" />
-
-        <!-- Balance Display -->
         <div
           v-if="user"
-          class="group relative hidden items-center gap-2 rounded-xl bg-primary-50 px-3 py-1.5 dark:bg-primary-900/20 sm:flex"
+          role="group"
+          class="balance group relative flex items-center gap-2 rounded-lg bg-primary-50 px-3 py-1.5 text-sm font-semibold tabular-nums text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+          tabindex="0"
+          :aria-label="`${balanceAvailableText} ${formatHeaderMoney(availableBalance)}, ${balanceFrozenLabel}, ${balanceTotalText} ${formatHeaderMoney(totalBalance)}`"
         >
-          <svg
-            class="h-4 w-4 text-primary-600 dark:text-primary-400"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            stroke-width="1.5"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"
-            />
+          <svg class="wallet-icon h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19.5 8H5a2 2 0 0 1-.4-4l11-2a2 2 0 0 1 2.4 2v4M3 6v12a2.5 2.5 0 0 0 2.5 2.5h14A1.5 1.5 0 0 0 21 19V9.5A1.5 1.5 0 0 0 19.5 8Z" />
+            <path d="M21 12h-4a2 2 0 1 0 0 4h4" />
           </svg>
-          <span class="text-sm font-semibold text-primary-700 dark:text-primary-300">
-            {{ formatHeaderMoney(availableBalance) }}
-          </span>
+          <span class="balance-amount truncate">{{ formatHeaderMoney(availableBalance) }}</span>
           <span
             v-if="frozenBalance > 0"
-            class="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-200"
+            class="frozen-amount max-w-40 truncate rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-200"
           >
             {{ balanceFrozenLabel }}
           </span>
           <div
-            class="pointer-events-none absolute right-0 top-full mt-2 hidden w-56 rounded-lg border border-gray-200 bg-white p-3 text-xs shadow-lg group-hover:block dark:border-dark-700 dark:bg-dark-800"
+            class="pointer-events-none absolute right-0 top-full mt-2 hidden w-56 rounded-lg border border-gray-200 bg-white p-3 text-xs font-normal shadow-lg group-hover:block group-focus:block dark:border-dark-700 dark:bg-dark-800"
           >
             <div class="flex items-center justify-between">
               <span class="text-gray-500 dark:text-dark-400">{{ balanceAvailableText }}</span>
@@ -116,13 +118,14 @@
         </div>
 
         <!-- User Dropdown -->
-        <div v-if="user" class="relative" ref="dropdownRef">
+        <div v-if="user" ref="dropdownRef" class="account relative" @keydown.esc="closeDropdown">
           <button
             @click="toggleDropdown"
-            class="flex items-center gap-2 rounded-xl p-1.5 transition-colors hover:bg-gray-100 dark:hover:bg-dark-800"
+            class="flex h-11 items-center gap-2 rounded-lg px-1 transition-colors hover:bg-gray-100 dark:hover:bg-dark-800"
             :aria-label="t('common.userMenu')"
+            :aria-expanded="dropdownOpen"
           >
-            <div class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary-500 to-primary-600 text-sm font-medium text-white shadow-sm">
+            <div class="flex h-[34px] w-[34px] items-center justify-center overflow-hidden rounded-full bg-primary-600 text-[13px] font-semibold text-white">
               <img
                 v-if="avatarUrl"
                 :src="avatarUrl"
@@ -131,7 +134,7 @@
               >
               <span v-else>{{ userInitials }}</span>
             </div>
-            <div class="hidden max-w-28 text-left xl:block">
+            <div class="account-name max-w-28 text-left">
               <div class="truncate text-sm font-medium text-gray-900 dark:text-white">
                 {{ displayName }}
               </div>
@@ -139,12 +142,12 @@
                 {{ t('admin.users.roles.' + user.role) }}
               </div>
             </div>
-            <Icon name="chevronDown" size="sm" class="hidden text-gray-400 xl:block" />
+            <Icon name="chevronDown" size="sm" class="account-chevron text-gray-400" />
           </button>
 
           <!-- Dropdown Menu -->
           <transition name="dropdown">
-            <div v-if="dropdownOpen" class="dropdown right-0 mt-2 w-60">
+            <div v-if="dropdownOpen" class="dropdown right-0 mt-2 w-60 break-words">
               <!-- User Info -->
               <div class="border-b border-gray-100 px-4 py-3 dark:border-dark-700">
                 <div class="text-sm font-medium text-gray-900 dark:text-white">
@@ -153,8 +156,8 @@
                 <div class="text-xs text-gray-500 dark:text-dark-400">{{ user.email }}</div>
               </div>
 
-              <!-- Balance (mobile only) -->
-              <div class="border-b border-gray-100 px-4 py-2 dark:border-dark-700 sm:hidden">
+              <!-- Full amounts remain available when the inline summary is compact. -->
+              <div class="account-balance border-b border-gray-100 px-4 py-2 dark:border-dark-700">
                 <div class="text-xs text-gray-500 dark:text-dark-400">
                   {{ t('common.balance') }}
                 </div>
@@ -264,7 +267,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, useId } from 'vue'
+import { onClickOutside } from '@vueuse/core'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
@@ -288,6 +292,10 @@ const adminSettingsStore = useAdminSettingsStore()
 const onboardingStore = useOnboardingStore()
 
 const user = computed(() => authStore.user)
+const servicesId = useId()
+const servicesRef = ref<HTMLElement | null>(null)
+const moreRef = ref<HTMLButtonElement | null>(null)
+const servicesOpen = ref(false)
 const dropdownOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
 const contactInfo = computed(() => appStore.contactInfo.trim())
@@ -387,25 +395,102 @@ function handleReplayGuide() {
 
 function formatHeaderMoney(value: number) {
   if (!Number.isFinite(value)) return '$0.00'
-  return `$${value.toFixed(2)}`
+  // Keep the existing rounding, including values near a half-cent.
+  const [whole, fraction] = value.toFixed(2).split('.')
+  if (!fraction) return `$${whole}`
+  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`
 }
 
-function handleClickOutside(event: MouseEvent) {
-  if (dropdownRef.value && !dropdownRef.value.contains(event.target as Node)) {
-    closeDropdown()
+function dismissServices() {
+  if (!servicesOpen.value) return
+  servicesOpen.value = false
+  moreRef.value?.focus()
+}
+
+function onServicesFocusOut(event: FocusEvent) {
+  if (event.relatedTarget && !servicesRef.value?.contains(event.relatedTarget as Node)) {
+    servicesOpen.value = false
   }
 }
 
-onMounted(() => {
-  document.addEventListener('click', handleClickOutside)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', handleClickOutside)
-})
+onClickOutside(servicesRef, () => { servicesOpen.value = false })
+onClickOutside(dropdownRef, closeDropdown)
 </script>
 
 <style scoped>
+.app-header {
+  container-type: inline-size;
+}
+
+.services { display: contents; }
+.services nav {
+  @apply relative pr-4;
+}
+.services nav::after {
+  @apply absolute right-0 h-5 w-px bg-gray-200 dark:bg-dark-700;
+  content: '';
+}
+.service-link {
+  @apply flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-300 dark:hover:bg-dark-800 dark:hover:text-white;
+}
+.service-link > svg { width: 18px; height: 18px; stroke-width: 1.75; }
+.service-link.service-active {
+  @apply bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300;
+}
+.more-button, .account-balance { display: none; }
+.balance-amount { max-width: 10rem; }
+.header-subscription { order: 1; }
+.balance, .account { order: 2; }
+
+/* Width here is the space remaining after the expanded or collapsed sidebar. */
+@container (max-width: 1380px) {
+  .header-actions:has(.frozen-amount, .header-subscription) .account-name { display: none; }
+}
+@container (max-width: 1240px) {
+  .header-actions { gap: 8px; }
+  .frozen-amount { display: none; }
+  .account-balance { display: block; }
+}
+@container (max-width: 1080px) {
+  .account-name, .account-chevron { display: none; }
+}
+@container (720px < width <= 1080px) {
+  .header-actions:has(.header-subscription) .service-link span,
+  .header-actions:has(.header-subscription) :deep(.support-label) { display: none; }
+}
+@container (max-width: 930px) {
+  .service-link span, .services :deep(.support-label), .services :deep(.locale-detail) { display: none; }
+  .header-row { gap: 8px; padding-inline: 16px; }
+  .services nav { padding-right: 8px; }
+}
+@container (max-width: 720px) {
+  .header-row { padding-inline: 8px; }
+  .header-row h1 { font-size: 16px; }
+  .page-description, .wallet-icon, .services, .services nav::after { display: none; }
+  .more-button { display: flex; }
+  .header-actions { gap: 2px; }
+  .services.is-open {
+    @apply absolute right-2 top-full z-50 mt-1 flex w-60 flex-col gap-1 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 shadow-lg dark:border-dark-700 dark:bg-dark-800;
+    max-height: calc(100dvh - 5rem);
+  }
+  .services nav { flex-direction: column; align-items: stretch; padding: 0; }
+  .services.is-open .service-link span, .services.is-open :deep(.support-label),
+  .services.is-open :deep(.locale-detail) { display: inline; }
+  .services .service-link, .services :deep(button) { width: 100%; min-height: 40px; }
+  /* Nested popovers expand in place so they stay inside the scrollable menu. */
+  .services :deep([role="region"]), .services :deep(button + div.absolute) {
+    position: static;
+    width: 100%;
+    margin-top: 0;
+    box-shadow: none;
+  }
+  .balance { padding-inline: 7px; font-size: 13px; }
+  .balance-amount { max-width: 28cqw; }
+}
+@container (max-width: 365px) {
+  .balance { display: none; }
+}
+
 .dropdown-enter-active,
 .dropdown-leave-active {
   transition: all 0.2s ease;

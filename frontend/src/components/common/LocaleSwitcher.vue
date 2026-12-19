@@ -1,18 +1,21 @@
 <template>
-  <div class="relative" ref="dropdownRef">
+  <div class="relative" ref="dropdownRef" @keydown.esc="isOpen = false">
     <button
       @click="toggleDropdown"
       :disabled="switching"
       class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
       :title="currentLocale?.name"
+      :aria-label="currentLocale?.name"
+      :aria-expanded="isOpen"
     >
-      <span class="text-base">{{ currentLocale?.flag }}</span>
-      <span class="hidden sm:inline">{{ currentLocale?.code.toUpperCase() }}</span>
+      <Icon v-if="header" name="globe" class="!h-[18px] !w-[18px]" :stroke-width="1.75" />
+      <span v-else class="text-base">{{ currentLocale?.flag }}</span>
+      <span :class="header ? 'locale-detail text-[13px]' : 'hidden sm:inline'">{{ currentLocale?.code.toUpperCase() }}</span>
       <Icon
         name="chevronDown"
         size="xs"
         class="text-gray-400 transition-transform duration-200"
-        :class="{ 'rotate-180': isOpen }"
+        :class="{ 'rotate-180': isOpen, 'locale-detail': header }"
       />
     </button>
 
@@ -47,6 +50,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { setLocale, availableLocales } from '@/i18n'
 
+defineProps<{ header?: boolean }>()
 const { locale } = useI18n()
 
 const isOpen = ref(false)

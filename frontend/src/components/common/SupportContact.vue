@@ -13,22 +13,23 @@
     >
       <button
         type="button"
-        class="flex min-h-10 items-center gap-1.5 rounded-lg py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:text-dark-300 dark:hover:bg-dark-800 dark:hover:text-white"
-        :class="hint ? 'px-2.5' : 'px-1.5 sm:px-2.5'"
+        class="flex items-center gap-1.5 rounded-lg py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:text-dark-300 dark:hover:bg-dark-800 dark:hover:text-white"
+        :class="hint ? 'min-h-10 px-2.5' : 'h-9 px-2'"
+        :title="hint ? undefined : t('nav.supportWechat')"
         :aria-label="t('nav.supportWechat')"
         :aria-expanded="visible"
         :aria-controls="panelId"
         @click="toggle"
       >
         <svg
-          :class="hint ? 'h-4 w-4' : 'h-6 w-6 rounded-[5px] bg-[#2ec102] text-white'"
-          :viewBox="hint ? '0 0 24 24' : '1.5 1.5 21 21'"
+          :class="hint ? 'h-4 w-4' : 'h-[22px] w-[22px] text-[#0caf61] dark:text-emerald-400'"
+          viewBox="0 0 24 24"
           fill="currentColor"
           aria-hidden="true"
         >
           <path d="M9.5 4C5.91 4 3 6.46 3 9.5c0 1.73.86 3.28 2.22 4.31L4.5 16.5l2.72-1.36c.72.2 1.48.36 2.28.36.34 0 .67-.02 1-.06A4.7 4.7 0 0 1 10.2 14c0-2.9 2.69-5.25 6-5.25.17 0 .34.01.5.02C16.05 6.16 13.07 4 9.5 4zm-2 3.25a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8zm4 0a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8zM16.2 10c-2.76 0-5 1.9-5 4.25S13.44 18.5 16.2 18.5c.55 0 1.08-.07 1.57-.2l2.23 1.12-.62-2.05A3.9 3.9 0 0 0 21.2 14.25C21.2 11.9 18.96 10 16.2 10zm-1.7 2.85a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5zm3.4 0a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5z" />
         </svg>
-        <span :class="hint ? '' : 'hidden sm:inline'">{{ t(hint ? 'nav.supportWechat' : 'nav.support') }}</span>
+        <span :class="{ 'support-label': !hint }">{{ t(hint ? 'nav.supportWechat' : 'nav.support') }}</span>
       </button>
       <div
         v-if="visible"
