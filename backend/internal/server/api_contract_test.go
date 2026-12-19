@@ -466,6 +466,7 @@ func TestAPIContracts(t *testing.T) {
 						"weekly_usage_tokens": 0,
 						"monthly_usage_tokens": 0,
 						"manual_reset_credits": 0,
+						"auto_reset_enabled": false,
 						"reset_cards": {"total": 2, "groups": [{"validity_days": 30, "count": 2}]},
 						"created_at": "2025-01-02T03:04:05Z",
 						"updated_at": "2025-01-02T03:04:05Z"

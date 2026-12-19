@@ -121,7 +121,9 @@ describe('SubscriptionsView reset cards', () => {
       'userSubscriptions.resetCards.action:1,2',
       'userSubscriptions.resetCards.action:30,1',
     ])
-    expect(wrapper.find('[data-test=reset-cards]').element.previousElementSibling?.textContent).toContain('Plan')
+    const autoReset = wrapper.get('[data-test=auto-reset-setting]')
+    expect(autoReset.element.previousElementSibling?.textContent).toContain('Plan')
+    expect(wrapper.get('[data-test=reset-cards]').element.previousElementSibling).toBe(autoReset.element)
     expect(wrapper.find('[data-test=reset-cards]').element.nextElementSibling?.textContent).toContain('userSubscriptions.expires')
 
     const hidden = await mountView([subscription({ reset_cards: { total: 0, groups: [] } })])
