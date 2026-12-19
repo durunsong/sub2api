@@ -302,10 +302,16 @@
                   v-for="platform in subscriptionPlanPlatforms"
                   :key="platform"
                   type="button"
-                  class="rounded-full border px-3 py-1.5 text-sm font-medium transition-colors"
+                  class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors"
                   :class="catalogFilter === platform ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400 dark:hover:text-gray-200'"
                   :aria-pressed="catalogFilter === platform" @click="navigateCatalog('subscription', platform)"
                 >
+                  <PlatformIcon
+                    :platform="subscriptionPlanPlatformIcon(platform)"
+                    size="md"
+                    aria-hidden="true"
+                    :class="catalogFilter === platform ? 'text-primary-700 dark:text-primary-200' : platformTextClass(subscriptionPlanPlatformIcon(platform))"
+                  />
                   {{ subscriptionPlanPlatformLabel(platform) }}
                 </button>
                 <button
@@ -400,6 +406,7 @@
 
 <script setup lang="ts">
 import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
+import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
 import { subscriptionPurchaseLocation, isTokenSubscription, formatQuotaTokens } from '@/utils/tokenQuota'
 import { ref, computed, onMounted, watch } from 'vue'
@@ -417,6 +424,7 @@ import { paymentAPI } from '@/api/payment'
 import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiError'
 import { isMobileDevice } from '@/utils/device'
 import type { SubscriptionPlan, CheckoutInfoResponse, CreateOrderResult, OrderType } from '@/types/payment'
+import type { GroupPlatform } from '@/types'
 import { formatBalanceRechargeMultiplier, formatRechargeBonusNumber, normalizeRechargeBonusMode, normalizeRechargeBonusTiers, quoteRechargeBonus } from '@/utils/rechargeBonus'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import AmountInput from '@/components/payment/AmountInput.vue'
@@ -778,6 +786,12 @@ const visibleSubscriptionPlanDurationFilters = computed(() =>
     (option.key === 'permanent' && route.query.filter === 'permanent') || checkout.value.plans.some(plan => subscriptionPlanDurationKey(plan) === option.key),
   ),
 )
+
+function subscriptionPlanPlatformIcon(platform: string): GroupPlatform {
+  if (platform === ZHIPU_PLAN_FILTER) return 'zhipu'
+  if (platform === CLAUDE_PLAN_FILTER) return 'anthropic'
+  return platform as GroupPlatform
+}
 
 function subscriptionPlanPlatformLabel(platform: string): string {
   if (platform === ZHIPU_PLAN_FILTER) return '智谱-GLM Plan MAX'
