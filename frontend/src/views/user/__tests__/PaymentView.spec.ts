@@ -315,6 +315,17 @@ async function mountSubscriptionList(plans: SubscriptionPlan[], query: Record<st
 }
 
 describe('PaymentView subscription filters', () => {
+  it('keeps the tabs and content in the same full-width layout when switching to recharge', async () => {
+    const wrapper = await mountSubscriptionList(checkoutInfoWithPlansFixture().data.plans)
+    const layout = '.mx-auto.max-w-7xl.space-y-6'
+    expect(wrapper.get(layout).find('.plan-card').exists()).toBe(true)
+    await wrapper.get(`${layout} button[aria-pressed="false"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.get(`${layout} button[aria-pressed="true"]`).text()).toBe('payment.tabTopUp')
+    expect(wrapper.find(`${layout} [role="status"]`).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it.each([{ tab: 'subscription', filter: 'permanent' }, { tab: 'subscription', group: '100' }])('lands on all permanent plans from %o', async query => {
     const base = checkoutInfoWithPlansFixture().data.plans[0]
     const quota = { enabled: true, total_tokens: 100, base_model: 'base', model_multipliers: { base: 1 } }
