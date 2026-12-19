@@ -84,6 +84,7 @@ const (
 	RedeemTypeBalance      = "balance"
 	RedeemTypeConcurrency  = "concurrency"
 	RedeemTypeSubscription = "subscription"
+	RedeemTypeResetCard    = "reset_card"
 	RedeemTypeInvitation   = "invitation"
 )
 

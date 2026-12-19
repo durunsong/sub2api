@@ -2612,50 +2612,54 @@ func init() {
 	usersubscription.DefaultStatus = usersubscriptionDescStatus.Default.(string)
 	// usersubscription.StatusValidator is a validator for the "status" field. It is called by the builders before save.
 	usersubscription.StatusValidator = usersubscriptionDescStatus.Validators[0].(func(string) error)
+	// usersubscriptionDescAutoResetEnabled is the schema descriptor for auto_reset_enabled field.
+	usersubscriptionDescAutoResetEnabled := usersubscriptionFields[5].Descriptor()
+	// usersubscription.DefaultAutoResetEnabled holds the default value on creation for the auto_reset_enabled field.
+	usersubscription.DefaultAutoResetEnabled = usersubscriptionDescAutoResetEnabled.Default.(bool)
 	// usersubscriptionDescDailyUsageUsd is the schema descriptor for daily_usage_usd field.
-	usersubscriptionDescDailyUsageUsd := usersubscriptionFields[8].Descriptor()
+	usersubscriptionDescDailyUsageUsd := usersubscriptionFields[9].Descriptor()
 	// usersubscription.DefaultDailyUsageUsd holds the default value on creation for the daily_usage_usd field.
 	usersubscription.DefaultDailyUsageUsd = usersubscriptionDescDailyUsageUsd.Default.(float64)
 	// usersubscriptionDescWeeklyUsageUsd is the schema descriptor for weekly_usage_usd field.
-	usersubscriptionDescWeeklyUsageUsd := usersubscriptionFields[9].Descriptor()
+	usersubscriptionDescWeeklyUsageUsd := usersubscriptionFields[10].Descriptor()
 	// usersubscription.DefaultWeeklyUsageUsd holds the default value on creation for the weekly_usage_usd field.
 	usersubscription.DefaultWeeklyUsageUsd = usersubscriptionDescWeeklyUsageUsd.Default.(float64)
 	// usersubscriptionDescMonthlyUsageUsd is the schema descriptor for monthly_usage_usd field.
-	usersubscriptionDescMonthlyUsageUsd := usersubscriptionFields[10].Descriptor()
+	usersubscriptionDescMonthlyUsageUsd := usersubscriptionFields[11].Descriptor()
 	// usersubscription.DefaultMonthlyUsageUsd holds the default value on creation for the monthly_usage_usd field.
 	usersubscription.DefaultMonthlyUsageUsd = usersubscriptionDescMonthlyUsageUsd.Default.(float64)
 	// usersubscriptionDescTokenQuotaEnabled is the schema descriptor for token_quota_enabled field.
-	usersubscriptionDescTokenQuotaEnabled := usersubscriptionFields[11].Descriptor()
+	usersubscriptionDescTokenQuotaEnabled := usersubscriptionFields[12].Descriptor()
 	// usersubscription.DefaultTokenQuotaEnabled holds the default value on creation for the token_quota_enabled field.
 	usersubscription.DefaultTokenQuotaEnabled = usersubscriptionDescTokenQuotaEnabled.Default.(bool)
 	// usersubscriptionDescTokenQuotaTotal is the schema descriptor for token_quota_total field.
-	usersubscriptionDescTokenQuotaTotal := usersubscriptionFields[12].Descriptor()
+	usersubscriptionDescTokenQuotaTotal := usersubscriptionFields[13].Descriptor()
 	// usersubscription.DefaultTokenQuotaTotal holds the default value on creation for the token_quota_total field.
 	usersubscription.DefaultTokenQuotaTotal = usersubscriptionDescTokenQuotaTotal.Default.(float64)
 	// usersubscriptionDescTokenQuotaUsed is the schema descriptor for token_quota_used field.
-	usersubscriptionDescTokenQuotaUsed := usersubscriptionFields[13].Descriptor()
+	usersubscriptionDescTokenQuotaUsed := usersubscriptionFields[14].Descriptor()
 	// usersubscription.DefaultTokenQuotaUsed holds the default value on creation for the token_quota_used field.
 	usersubscription.DefaultTokenQuotaUsed = usersubscriptionDescTokenQuotaUsed.Default.(float64)
 	// usersubscriptionDescDailyUsageTokens is the schema descriptor for daily_usage_tokens field.
-	usersubscriptionDescDailyUsageTokens := usersubscriptionFields[14].Descriptor()
+	usersubscriptionDescDailyUsageTokens := usersubscriptionFields[15].Descriptor()
 	// usersubscription.DefaultDailyUsageTokens holds the default value on creation for the daily_usage_tokens field.
 	usersubscription.DefaultDailyUsageTokens = usersubscriptionDescDailyUsageTokens.Default.(int64)
 	// usersubscriptionDescWeeklyUsageTokens is the schema descriptor for weekly_usage_tokens field.
-	usersubscriptionDescWeeklyUsageTokens := usersubscriptionFields[15].Descriptor()
+	usersubscriptionDescWeeklyUsageTokens := usersubscriptionFields[16].Descriptor()
 	// usersubscription.DefaultWeeklyUsageTokens holds the default value on creation for the weekly_usage_tokens field.
 	usersubscription.DefaultWeeklyUsageTokens = usersubscriptionDescWeeklyUsageTokens.Default.(int64)
 	// usersubscriptionDescMonthlyUsageTokens is the schema descriptor for monthly_usage_tokens field.
-	usersubscriptionDescMonthlyUsageTokens := usersubscriptionFields[16].Descriptor()
+	usersubscriptionDescMonthlyUsageTokens := usersubscriptionFields[17].Descriptor()
 	// usersubscription.DefaultMonthlyUsageTokens holds the default value on creation for the monthly_usage_tokens field.
 	usersubscription.DefaultMonthlyUsageTokens = usersubscriptionDescMonthlyUsageTokens.Default.(int64)
 	// usersubscriptionDescManualResetCredits is the schema descriptor for manual_reset_credits field.
-	usersubscriptionDescManualResetCredits := usersubscriptionFields[17].Descriptor()
+	usersubscriptionDescManualResetCredits := usersubscriptionFields[18].Descriptor()
 	// usersubscription.DefaultManualResetCredits holds the default value on creation for the manual_reset_credits field.
 	usersubscription.DefaultManualResetCredits = usersubscriptionDescManualResetCredits.Default.(int)
 	// usersubscription.ManualResetCreditsValidator is a validator for the "manual_reset_credits" field. It is called by the builders before save.
 	usersubscription.ManualResetCreditsValidator = usersubscriptionDescManualResetCredits.Validators[0].(func(int) error)
 	// usersubscriptionDescAssignedAt is the schema descriptor for assigned_at field.
-	usersubscriptionDescAssignedAt := usersubscriptionFields[19].Descriptor()
+	usersubscriptionDescAssignedAt := usersubscriptionFields[20].Descriptor()
 	// usersubscription.DefaultAssignedAt holds the default value on creation for the assigned_at field.
 	usersubscription.DefaultAssignedAt = usersubscriptionDescAssignedAt.Default.(func() time.Time)
 }

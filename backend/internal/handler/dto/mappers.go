@@ -962,6 +962,7 @@ func userSubscriptionFromServiceBase(sub *service.UserSubscription) UserSubscrip
 		StartsAt:            sub.StartsAt,
 		ExpiresAt:           sub.ExpiresAt,
 		Status:              sub.Status,
+		AutoResetEnabled:    sub.AutoResetEnabled,
 		DailyWindowStart:    sub.DailyWindowStart,
 		WeeklyWindowStart:   sub.WeeklyWindowStart,
 		MonthlyWindowStart:  sub.MonthlyWindowStart,

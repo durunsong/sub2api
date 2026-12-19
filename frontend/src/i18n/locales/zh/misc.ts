@@ -148,6 +148,7 @@ export default {
       scope: '重置范围',
       term: '有效期变化',
       reset_card: '使用重置卡',
+      automatic_reset_card: '自动重置卡',
       admin: '管理员重置',
       cardTerm: '重新起算 {days} 天',
       unchangedTerm: '有效期不变',
@@ -155,6 +156,11 @@ export default {
       empty: '暂无重置记录',
       failedToLoad: '重置记录加载失败，请重试',
       retry: '重新加载'
+    },
+    autoReset: {
+      title: '自动重置',
+      description: '额度耗尽或订阅到期时，自动使用一张重置卡续用。',
+      failed: '自动重置设置保存失败'
     },
     resetCards: {
       label: '重置卡',

@@ -557,10 +557,11 @@ type ConsumeResetCardInput struct {
 	SubscriptionID int64
 	ValidityDays   int
 	IdempotencyKey string
+	Automatic      bool
 }
 
 func (s *SubscriptionService) ConsumeResetCard(ctx context.Context, input ConsumeResetCardInput) (*UserSubscription, error) {
-	if input.ValidityDays <= 0 || input.ValidityDays > MaxValidityDays {
+	if (input.ValidityDays <= 0 && !input.Automatic) || input.ValidityDays > MaxValidityDays {
 		return nil, ErrInvalidInput
 	}
 	cardRepo, ok := s.userSubRepo.(UserSubscriptionResetCardRepository)
@@ -573,14 +574,27 @@ func (s *SubscriptionService) ConsumeResetCard(ctx context.Context, input Consum
 		if err := cardRepo.LockResetCardSubscription(txCtx, input.SubscriptionID, input.UserID); err != nil {
 			return err
 		}
+		if input.Automatic {
+			current, err := s.userSubRepo.GetByIDForUpdate(txCtx, input.SubscriptionID)
+			if err != nil {
+				return err
+			}
+			group, err := s.groupRepo.GetByID(txCtx, current.GroupID)
+			if err != nil {
+				return err
+			}
+			if !current.AutoResetEnabled || !automaticResetDue(current, group, now) {
+				return errAutoResetNotNeeded
+			}
+		}
 		consumed, err := cardRepo.ConsumeResetCard(txCtx, ConsumeResetCardRequest{
 			SubscriptionID: input.SubscriptionID, UserID: input.UserID, ValidityDays: input.ValidityDays,
-			Now: now, MaxExpiresAt: MaxExpiresAt, IdempotencyKey: input.IdempotencyKey,
+			Now: now, MaxExpiresAt: MaxExpiresAt, IdempotencyKey: input.IdempotencyKey, Automatic: input.Automatic,
 		})
 		if err != nil {
 			return err
 		}
-		if consumed.ValidityDays != input.ValidityDays {
+		if !input.Automatic && consumed.ValidityDays != input.ValidityDays {
 			return ErrResetCardIdempotencyConflict
 		}
 		current, err = s.userSubRepo.GetByID(txCtx, input.SubscriptionID)
@@ -600,6 +614,49 @@ func (s *SubscriptionService) ConsumeResetCard(ctx context.Context, input Consum
 		return nil, ErrResetCardResponseReloadFailed.WithCause(err)
 	}
 	return updated, nil
+}
+
+var errAutoResetNotNeeded = errors.New("automatic reset is not needed")
+
+func automaticResetDue(sub *UserSubscription, group *Group, now time.Time) bool {
+	if sub == nil || group == nil || sub.IsTokenQuota() || (sub.Status != SubscriptionStatusActive && sub.Status != SubscriptionStatusExpired) {
+		return false
+	}
+	if !sub.ExpiresAt.After(now) || sub.Status == SubscriptionStatusExpired {
+		return true
+	}
+	dailyExhausted := group.HasDailyLimit() && !sub.NeedsDailyResetAt(now) && sub.DailyUsageUSD >= *group.DailyLimitUSD
+	weeklyExhausted := group.HasWeeklyLimit() && !sub.NeedsWeeklyResetAt(now) && sub.WeeklyUsageUSD >= *group.WeeklyLimitUSD
+	monthlyExhausted := group.HasMonthlyLimit() && sub.MonthlyUsageUSD >= *group.MonthlyLimitUSD
+	return dailyExhausted || weeklyExhausted || monthlyExhausted
+}
+
+func (s *SubscriptionService) TryAutomaticReset(ctx context.Context, userID, groupID int64, idempotencyKey string) (*UserSubscription, bool, error) {
+	sub, err := s.userSubRepo.GetByUserIDAndGroupID(ctx, userID, groupID)
+	if err != nil {
+		if errors.Is(err, ErrSubscriptionNotFound) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	if !sub.AutoResetEnabled {
+		return nil, false, nil
+	}
+	group, err := s.groupRepo.GetByID(ctx, groupID)
+	if err != nil {
+		return nil, false, err
+	}
+	if !automaticResetDue(sub, group, s.now()) {
+		return nil, false, nil
+	}
+	updated, err := s.ConsumeResetCard(ctx, ConsumeResetCardInput{UserID: userID, SubscriptionID: sub.ID, IdempotencyKey: idempotencyKey, Automatic: true})
+	if errors.Is(err, errAutoResetNotNeeded) || errors.Is(err, ErrResetCardNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return updated, true, nil
 }
 
 func (s *SubscriptionService) ListAvailableResetCardGroups(ctx context.Context, subscriptionIDs []int64) ([]ResetCardGroup, error) {
@@ -962,6 +1019,45 @@ func (s *SubscriptionService) GetByID(ctx context.Context, id int64) (*UserSubsc
 // GetActiveSubscription 获取用户对特定分组的有效订阅
 // 使用 L1 缓存 + singleflight 加速中间件热路径。
 // 返回缓存对象的浅拷贝，调用方可安全修改字段而不会污染缓存或触发 data race。
+func (s *SubscriptionService) GrantResetCardForUser(ctx context.Context, userID, groupID int64, validityDays int, source PurchaseSource) (*UserSubscription, error) {
+	if validityDays < 1 || validityDays > MaxValidityDays {
+		return nil, ErrInvalidInput
+	}
+	sub, err := s.userSubRepo.GetByUserIDAndGroupID(ctx, userID, groupID)
+	if err != nil {
+		if errors.Is(err, ErrSubscriptionNotFound) {
+			return nil, ErrSubscriptionNotFound
+		}
+		return nil, fmt.Errorf("load subscription for reset card: %w", err)
+	}
+	if sub.IsTokenQuota() {
+		return nil, ErrGroupNotSubscriptionType
+	}
+	cardRepo, ok := s.userSubRepo.(UserSubscriptionResetCardRepository)
+	if !ok {
+		return nil, errors.New("subscription repository does not support reset cards")
+	}
+	if _, err := cardRepo.GrantResetCard(ctx, sub.ID, validityDays, source); err != nil {
+		return nil, err
+	}
+	return s.userSubRepo.GetByID(ctx, sub.ID)
+}
+
+func (s *SubscriptionService) SetAutoResetEnabled(ctx context.Context, subscriptionID, userID int64, enabled bool) (*UserSubscription, error) {
+	repo, ok := s.userSubRepo.(UserSubscriptionAutoResetRepository)
+	if !ok {
+		return nil, errors.New("subscription repository does not support automatic reset settings")
+	}
+	updated, err := repo.SetAutoResetEnabled(ctx, subscriptionID, userID, enabled)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.invalidateSubscriptionCaches(userID, updated.GroupID); err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
 func (s *SubscriptionService) GetActiveSubscription(ctx context.Context, userID, groupID int64) (*UserSubscription, error) {
 	key := subCacheKey(userID, groupID)
 

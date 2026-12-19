@@ -118,7 +118,7 @@
                       {{ t('redeem.added') }}: {{ redeemResult.value }}
                       {{ t('redeem.concurrentRequests') }}
                     </p>
-                    <p v-else-if="redeemResult.type === 'subscription'" class="font-medium">
+                    <p v-else-if="redeemResult.type === 'subscription' || redeemResult.type === 'reset_card'" class="font-medium">
                       {{ addedLabel(redeemResult) }}
                     </p>
                     <p v-if="redeemResult.group?.token_quota?.enabled">{{ t('tokenQuota.redeemHint') }}</p>
@@ -472,7 +472,7 @@ const isBalanceType = (type: string) => {
 }
 
 const isSubscriptionType = (type: string) => {
-  return type === 'subscription'
+  return type === 'subscription' || type === 'reset_card'
 }
 
 const isAdminAdjustment = (type: string) => {
@@ -490,6 +490,8 @@ const getHistoryItemTitle = (item: RedeemHistoryItem) => {
     return item.value >= 0 ? t('redeem.concurrencyAddedAdmin') : t('redeem.concurrencyReducedAdmin')
   } else if (item.type === 'subscription') {
     return t('redeem.subscriptionAssigned')
+  } else if (item.type === 'reset_card') {
+    return t('redeem.resetCardAssigned')
   }
   return t('common.unknown')
 }
@@ -551,12 +553,14 @@ const addedLabel = (result: RedeemResult) => {
   if (result.type === 'concurrency' && typeof result.value === 'number') {
     return `${t('redeem.added')}: ${result.value} ${t('redeem.concurrentRequests')}`
   }
-  if (result.type === 'subscription') {
+  if (result.type === 'subscription' || result.type === 'reset_card') {
     const name = groupDisplayLabel(result.group_name || result.group?.name || '', result.group?.display_multiplier)
     const days = result.group?.token_quota?.enabled
       ? `${formatQuotaTokens(result.value)} ${t('tokenQuota.baselineTokens')} · ${t('tokenQuota.permanent')}`
       : result.validity_days ? t('redeem.subscriptionDays', { days: result.validity_days }) : ''
-    return [t('redeem.subscriptionAssigned'), name ? `- ${name}` : '', days].filter(Boolean).join(' ')
+    return result.type === 'reset_card'
+      ? [t('redeem.resetCardAssigned'), name ? `- ${name}` : '', days].filter(Boolean).join(' ')
+      : [t('redeem.subscriptionAssigned'), name ? `- ${name}` : '', days].filter(Boolean).join(' ')
   }
   return result.message || t('redeem.codeRedeemSuccess')
 }
@@ -635,7 +639,7 @@ const handleRedeem = async () => {
         console.error('Failed to refresh user after redeem:', error)
         appStore.showWarning(t('redeem.userRefreshFailed'))
       }
-      if (successes.some((item) => item.result?.type === 'subscription')) {
+      if (successes.some((item) => item.result?.type === 'subscription' || item.result?.type === 'reset_card')) {
         try {
           await subscriptionStore.fetchActiveSubscriptions(true)
         } catch (error) {

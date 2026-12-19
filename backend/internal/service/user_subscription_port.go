@@ -35,6 +35,7 @@ type ConsumeResetCardRequest struct {
 	Now            time.Time
 	MaxExpiresAt   time.Time
 	IdempotencyKey string
+	Automatic      bool
 }
 
 type ConsumeResetCardResult struct {
@@ -91,4 +92,8 @@ type UserSubscriptionRepository interface {
 	IncrementUsage(ctx context.Context, id int64, costUSD float64, tokens int64) error
 
 	BatchUpdateExpiredStatus(ctx context.Context) (int64, error)
+}
+
+type UserSubscriptionAutoResetRepository interface {
+	SetAutoResetEnabled(ctx context.Context, subscriptionID, userID int64, enabled bool) (*UserSubscription, error)
 }

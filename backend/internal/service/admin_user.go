@@ -1292,6 +1292,21 @@ func (s *adminServiceImpl) GenerateRedeemCodes(ctx context.Context, input *Gener
 	}
 
 	// 如果是订阅类型，验证必须有 GroupID
+	if input.Type == RedeemTypeResetCard {
+		if input.GroupID == nil {
+			return nil, errors.New("group_id is required for reset_card type")
+		}
+		if input.ValidityDays < 1 || input.ValidityDays > MaxValidityDays {
+			return nil, errors.New("validity_days must be between 1 and MaxValidityDays")
+		}
+		group, err := s.groupRepo.GetByID(ctx, *input.GroupID)
+		if err != nil {
+			return nil, fmt.Errorf("group not found: %w", err)
+		}
+		if !group.IsSubscriptionType() || group.TokenQuota.Enabled {
+			return nil, errors.New("reset_card requires a fixed-term subscription group")
+		}
+	}
 	if input.Type == RedeemTypeSubscription {
 		if input.GroupID == nil {
 			return nil, errors.New("group_id is required for subscription type")
@@ -1323,7 +1338,7 @@ func (s *adminServiceImpl) GenerateRedeemCodes(ctx context.Context, input *Gener
 			ExpiresAt: input.ExpiresAt,
 		}
 		// 订阅类型专用字段
-		if input.Type == RedeemTypeSubscription {
+		if input.Type == RedeemTypeSubscription || input.Type == RedeemTypeResetCard {
 			code.GroupID = input.GroupID
 			code.ValidityDays = input.ValidityDays
 			if code.ValidityDays <= 0 {

@@ -185,6 +185,7 @@ const (
 	RedeemTypeBalance          = domain.RedeemTypeBalance
 	RedeemTypeConcurrency      = domain.RedeemTypeConcurrency
 	RedeemTypeSubscription     = domain.RedeemTypeSubscription
+	RedeemTypeResetCard        = domain.RedeemTypeResetCard
 	RedeemTypeInvitation       = domain.RedeemTypeInvitation
 	RedeemTypeAffiliateBalance = "affiliate_balance"
 )

@@ -27,7 +27,7 @@ func NewRedeemCodeRepository(client *dbent.Client) service.RedeemCodeRepository 
 func (r *redeemCodeRepository) Create(ctx context.Context, code *service.RedeemCode) error {
 	client := clientFromContext(ctx, r.client)
 	var tx *dbent.Tx
-	if code.Type == service.RedeemTypeSubscription {
+	if code.Type == service.RedeemTypeSubscription || code.Type == service.RedeemTypeResetCard {
 		var err error
 		tx, err = client.Tx(ctx)
 		if err != nil && !errors.Is(err, dbent.ErrTxStarted) {

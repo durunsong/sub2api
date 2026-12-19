@@ -21,7 +21,7 @@ func groupHasSubscriptionCommitments(ctx context.Context, client *dbent.Client, 
 	if err != nil || exists {
 		return exists, err
 	}
-	exists, err = client.RedeemCode.Query().Where(redeemcode.GroupIDEQ(id), redeemcode.TypeEQ(service.RedeemTypeSubscription)).Exist(ctx)
+	exists, err = client.RedeemCode.Query().Where(redeemcode.GroupIDEQ(id), redeemcode.TypeIn(service.RedeemTypeSubscription, service.RedeemTypeResetCard)).Exist(ctx)
 	if err != nil || exists {
 		return exists, err
 	}

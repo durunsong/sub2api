@@ -38,7 +38,7 @@
             <td class="px-3 py-3">{{ t(`userSubscriptions.resetHistory.${item.type}`) }}</td>
             <td class="px-3 py-3">{{ resetScope(item) }}</td>
             <td class="px-3 py-3">
-              {{ item.type === 'reset_card'
+              {{ (item.type === 'reset_card' || item.type === 'automatic_reset_card')
                 ? t('userSubscriptions.resetHistory.cardTerm', { days: item.validity_days })
                 : t('userSubscriptions.resetHistory.unchangedTerm') }}
             </td>

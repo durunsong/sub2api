@@ -179,6 +179,14 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 				apiKey.Group.ID,
 			)
 			if err != nil {
+				if refreshed, reset, resetErr := tryAutomaticSubscriptionReset(c, subscriptionService, apiKey, apiKey.Group.ID); resetErr != nil {
+					abortWithGoogleError(c, 500, "Failed to automatically reset subscription")
+					return
+				} else if reset {
+					subscription, err = refreshed, nil
+				}
+			}
+			if err != nil {
 				abortWithGoogleError(c, 403, "No active subscription found for this group")
 				return
 			}
@@ -192,6 +200,15 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 				}
 				subscription = refreshed
 				_, err = subscriptionService.ValidateAndCheckLimits(subscription, apiKey.Group)
+			}
+			if err != nil && subscription.AutoResetEnabled {
+				if refreshed, reset, resetErr := tryAutomaticSubscriptionReset(c, subscriptionService, apiKey, apiKey.Group.ID); resetErr != nil {
+					abortWithGoogleError(c, 500, "Failed to automatically reset subscription")
+					return
+				} else if reset {
+					subscription = refreshed
+					_, err = subscriptionService.ValidateAndCheckLimits(subscription, apiKey.Group)
+				}
 			}
 			if err != nil {
 				status := 403

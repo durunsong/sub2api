@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,6 +18,17 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
+
+func tryAutomaticSubscriptionReset(c *gin.Context, subscriptions *service.SubscriptionService, key *service.APIKey, groupID int64) (*service.UserSubscription, bool, error) {
+	if subscriptions == nil || key == nil || key.User == nil {
+		return nil, false, nil
+	}
+	var keyBytes [16]byte
+	if _, err := rand.Read(keyBytes[:]); err != nil {
+		return nil, false, err
+	}
+	return subscriptions.TryAutomaticReset(c.Request.Context(), key.User.ID, groupID, hex.EncodeToString(keyBytes[:]))
+}
 
 const maxAPIKeyAuthorizationHeaderBytes = service.MaxAPIKeyCredentialBytes + 128
 
@@ -213,6 +226,14 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 				apiKey.User.ID,
 				apiKey.Group.ID,
 			)
+			if errors.Is(subErr, service.ErrSubscriptionNotFound) && !skipBilling {
+				if refreshed, reset, resetErr := tryAutomaticSubscriptionReset(c, subscriptionService, apiKey, apiKey.Group.ID); resetErr != nil {
+					AbortWithError(c, 500, "SUBSCRIPTION_AUTO_RESET_FAILED", "Failed to automatically reset subscription")
+					return
+				} else if reset {
+					sub, subErr = refreshed, nil
+				}
+			}
 			if subErr != nil {
 				if !skipBilling {
 					AbortWithError(c, 403, "SUBSCRIPTION_NOT_FOUND", "No active subscription found for this group")
@@ -258,6 +279,15 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 					}
 					subscription = refreshed
 					_, validateErr = subscriptionService.ValidateAndCheckLimits(subscription, apiKey.Group)
+				}
+				if validateErr != nil && subscription.AutoResetEnabled {
+					if refreshed, reset, resetErr := tryAutomaticSubscriptionReset(c, subscriptionService, apiKey, apiKey.Group.ID); resetErr != nil {
+						AbortWithError(c, 500, "SUBSCRIPTION_AUTO_RESET_FAILED", "Failed to automatically reset subscription")
+						return
+					} else if reset {
+						subscription = refreshed
+						_, validateErr = subscriptionService.ValidateAndCheckLimits(subscription, apiKey.Group)
+					}
 				}
 				if validateErr != nil {
 					code := "SUBSCRIPTION_INVALID"

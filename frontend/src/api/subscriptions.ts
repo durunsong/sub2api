@@ -39,6 +39,11 @@ export interface SubscriptionSummary {
 /**
  * Get list of current user's subscriptions
  */
+export async function setAutoReset(subscriptionId: number, enabled: boolean): Promise<UserSubscription> {
+  const { data } = await apiClient.put<UserSubscription>(`/subscriptions/${subscriptionId}/auto-reset`, { enabled })
+  return data
+}
+
 export async function getMySubscriptions(): Promise<UserSubscription[]> {
   const response = await apiClient.get<UserSubscription[]>('/subscriptions')
   return response.data
@@ -101,5 +106,6 @@ export default {
   getSubscriptionsProgress,
   getSubscriptionSummary,
   consumeResetCard,
+  setAutoReset,
   getSubscriptionProgress
 }

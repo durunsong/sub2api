@@ -423,3 +423,25 @@ func TestConsumeResetCardRejectsIdempotencyReplayWithDifferentValidity(t *testin
 	require.ErrorIs(t, err, ErrResetCardIdempotencyConflict)
 	require.Equal(t, 1, base.byID[1].ManualResetCredits, "conflicting replay must not consume another card")
 }
+
+func TestAutomaticResetDueRequiresExhaustionOrExpiry(t *testing.T) {
+	limit := 1.0
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	sub := &UserSubscription{Status: SubscriptionStatusActive, StartsAt: now.Add(-12 * time.Hour), ExpiresAt: now.Add(24 * time.Hour), DailyWindowStart: func() *time.Time { t := now.Add(-12 * time.Hour); return &t }(), DailyUsageUSD: 1}
+	group := &Group{DailyLimitUSD: &limit}
+	if !automaticResetDue(sub, group, now) {
+		t.Fatal("exhausted daily quota should trigger automatic reset")
+	}
+	sub.DailyWindowStart = ptrTime(now.Add(-2 * time.Hour))
+	if !automaticResetDue(sub, group, now) {
+		t.Fatal("an exhausted quota in the current daily window should trigger automatic reset")
+	}
+	sub.DailyWindowStart = ptrTime(now.Add(-24 * time.Hour))
+	if automaticResetDue(sub, group, now) {
+		t.Fatal("a naturally elapsed daily window should not consume a reset card")
+	}
+	sub.ExpiresAt = now.Add(-time.Second)
+	if !automaticResetDue(sub, group, now) {
+		t.Fatal("an expired subscription should trigger automatic reset")
+	}
+}

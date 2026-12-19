@@ -11,7 +11,7 @@ const subscriptionResetHistorySQL = `
 	SELECT id, 'admin' AS type, reset_at, daily, weekly, monthly, 0 AS validity_days
 	FROM user_subscription_quota_resets WHERE user_subscription_id = $1
 	UNION ALL
-	SELECT id, 'reset_card' AS type, consumed_at AS reset_at, TRUE, TRUE, TRUE, validity_days
+	SELECT id, CASE WHEN auto_consumed THEN 'automatic_reset_card' ELSE 'reset_card' END AS type, consumed_at AS reset_at, TRUE, TRUE, TRUE, validity_days
 	FROM user_subscription_reset_cards
 	WHERE user_subscription_id = $1 AND consumed_at IS NOT NULL`
 

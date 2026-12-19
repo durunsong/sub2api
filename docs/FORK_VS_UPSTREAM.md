@@ -538,6 +538,10 @@ frontend/src/i18n/locales/zh/misc.ts
 frontend/src/i18n/locales/en/misc.ts
 ```
 
+#### 自动重置与重置卡兑换券（2026-12-19）
+
+迁移 `262_subscription_auto_reset.sql` 为订阅增加默认关闭的 `auto_reset_enabled`，为卡记录增加 `auto_consumed`。API Key 共用准入检查周期到期或日/周/整期 USD 额度耗尽；锁内复核后自动消费一张最短期限卡，清空所有 USD/token 窗口并按原卡快照重开；正常日/周窗口刷新不消费。重置历史区分自动消费。管理员可生成指定固定期限分组/天数的 `reset_card` 兑换券；兑换要求用户已有同组订阅，只发卡并保持到期时间不变。开关默认关闭、没有卡时沿用原拒绝逻辑。部署先备份并应用新增迁移；应用回退可保留新字段和消费记录。
+
 #### 订阅周期额度（2026-11-14）
 
 - 用户确认 90 天卡消费一小时后应剩余 89 天 23 小时，覆盖旧的 30 天月窗口定义。数据库/API 保留 `monthly_limit_usd`、`monthly_usage_*`、`monthly_window_start` 字段，业务语义改为当前订阅全期额度，结束时间统一为 `expires_at`；第 30/60 天不自动清零或补发。

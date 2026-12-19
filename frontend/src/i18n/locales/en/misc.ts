@@ -151,6 +151,7 @@ export default {
       scope: 'Reset windows',
       term: 'Subscription term',
       reset_card: 'Reset card',
+      automatic_reset_card: 'Automatic reset card',
       admin: 'Administrator reset',
       cardTerm: 'Restarted for {days} days',
       unchangedTerm: 'Term unchanged',
@@ -158,6 +159,11 @@ export default {
       empty: 'No reset history yet',
       failedToLoad: 'Unable to load reset history. Please try again.',
       retry: 'Retry'
+    },
+    autoReset: {
+      title: 'Automatic reset',
+      description: 'Automatically use one reset card when your quota is exhausted or subscription expires.',
+      failed: 'Failed to save automatic reset setting'
     },
     resetCards: {
       label: 'Reset cards',

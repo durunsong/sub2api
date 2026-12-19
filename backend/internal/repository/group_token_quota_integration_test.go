@@ -95,6 +95,21 @@ func TestLegacySubscriptionTokenQuotaDefaults(t *testing.T) {
 	require.Zero(t, sub.TokenQuotaUsed)
 }
 
+func TestResetCardVoucherLocksGroupSubscriptionMode(t *testing.T) {
+	ctx := context.Background()
+	tx := testEntTx(t)
+	client := tx.Client()
+	groups := newGroupRepositoryWithSQL(client, tx)
+	g := &service.Group{Name: "reset-card-mode-lock", Platform: service.PlatformGemini, Status: service.StatusActive, RateMultiplier: 1, SubscriptionType: service.SubscriptionTypeSubscription}
+	require.NoError(t, groups.Create(ctx, g))
+	codes := NewRedeemCodeRepository(client)
+	redeemCode := &service.RedeemCode{Code: "reset-card-mode-lock-code", Type: service.RedeemTypeResetCard, GroupID: &g.ID, ValidityDays: 30, Status: service.StatusUnused}
+	require.NoError(t, codes.Create(ctx, redeemCode))
+	require.True(t, redeemCode.GroupID != nil)
+	g.TokenQuota = service.TokenQuotaConfig{Enabled: true, TotalTokens: 100, BaseModel: "pro", ModelMultipliers: map[string]float64{"pro": 1}}
+	require.ErrorContains(t, groups.Update(ctx, g), "cannot change")
+}
+
 func TestTokenQuotaRedeemIssuanceSnapshotsAndLocksGroup(t *testing.T) {
 	ctx := context.Background()
 	tx := testEntTx(t)

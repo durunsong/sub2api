@@ -54,6 +54,38 @@ func NewSubscriptionHandler(subscriptionService *service.SubscriptionService) *S
 	}
 }
 
+// SetAutoReset updates the automatic reset preference for an owned subscription.
+func (h *SubscriptionHandler) SetAutoReset(c *gin.Context) {
+	middleware2.SetAuditAction(c, "user.subscription.auto_reset.update")
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not found in context")
+		return
+	}
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		response.BadRequest(c, "Invalid subscription ID")
+		return
+	}
+	var req struct {
+		Enabled *bool `json:"enabled" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.Enabled == nil {
+		if err != nil {
+			response.BadRequest(c, "Invalid request: "+err.Error())
+		} else {
+			response.BadRequest(c, "Invalid request: enabled is required")
+		}
+		return
+	}
+	updated, err := h.subscriptionService.SetAutoResetEnabled(c.Request.Context(), id, subject.UserID, *req.Enabled)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, dto.UserSubscriptionFromService(updated).Localized(c.GetHeader("Accept-Language")))
+}
+
 // GetResetHistory lists successful resets for a subscription owned by the user.
 // GET /api/v1/subscriptions/:id/reset-history
 func (h *SubscriptionHandler) GetResetHistory(c *gin.Context) {

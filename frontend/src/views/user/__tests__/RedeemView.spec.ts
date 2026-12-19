@@ -69,6 +69,17 @@ describe('RedeemView refresh after redemption', () => {
     wrapper.unmount()
   })
 
+  it('shows reset card redemption in the subscription history format', async () => {
+    const item = { id: 1, code: 'RESET-CARD', type: 'reset_card', value: 0, validity_days: 14, used_at: '2026-11-30T00:00:00Z', group: { id: 42, name: 'Term pack' } }
+    redeem.mockResolvedValue({ ...item, message: 'Reset card applied' })
+    getHistory.mockResolvedValue({ items: [item], total: 1 })
+    const wrapper = await submitCode()
+    expect(wrapper.text()).toContain('redeem.resetCardAssigned')
+    expect(wrapper.text()).toContain('14redeem.days')
+    expect(fetchActiveSubscriptions).toHaveBeenCalledWith(true)
+    wrapper.unmount()
+  })
+
   it('keeps fixed-term redemption days for legacy subscription codes', async () => {
     const item = { id: 1, code: 'TERM-CODE', type: 'subscription', value: 30, validity_days: 30, used_at: '2026-11-30T00:00:00Z', group: { id: 42, name: 'Term pack' } }
     redeem.mockResolvedValue({ ...item, message: 'Code applied' })

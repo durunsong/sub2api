@@ -138,7 +138,7 @@
           <template #cell-value="{ value, row }">
             <span class="text-sm font-medium text-gray-900 dark:text-white">
               <template v-if="row.type === 'balance'">${{ value.toFixed(2) }}</template>
-              <template v-else-if="row.type === 'subscription'">
+              <template v-else-if="(row.type === 'subscription' || row.type === 'reset_card')">
                 <template v-if="row.group?.token_quota?.enabled">{{ formatQuotaTokens(row.value) }} {{ t('tokenQuota.baselineTokens') }} · {{ t('tokenQuota.permanent') }}</template>
                 <template v-else>{{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}</template>
                 <span v-if="row.group" class="ml-1 text-xs text-gray-500 dark:text-gray-400"
@@ -296,7 +296,7 @@
               <Select v-model="generateForm.type" :options="typeOptions" />
             </div>
             <!-- 余额/并发类型：显示数值输入 -->
-            <div v-if="generateForm.type !== 'subscription' && generateForm.type !== 'invitation'">
+            <div v-if="generateForm.type !== 'subscription' && generateForm.type !== 'reset_card' && generateForm.type !== 'invitation'">
               <label class="input-label">
                 {{
                   generateForm.type === 'balance'
@@ -320,7 +320,7 @@
               </p>
             </div>
             <!-- 订阅类型：显示分组选择和有效天数 -->
-            <template v-if="generateForm.type === 'subscription'">
+            <template v-if="(generateForm.type === 'subscription' || generateForm.type === 'reset_card')">
               <div>
                 <label class="input-label">{{ t('admin.redeem.selectGroup') }}</label>
                 <Select
@@ -693,7 +693,7 @@ const subscriptionGroups = ref<Group[]>([])
 // 订阅类型分组选项
 const subscriptionGroupOptions = computed(() => {
   return subscriptionGroups.value
-    .filter((g) => g.subscription_type === 'subscription')
+    .filter((g) => g.subscription_type === 'subscription' && (generateForm.type !== 'reset_card' || !g.token_quota?.enabled))
     .map((g) => ({
       value: g.id,
       label: g.name,
@@ -772,6 +772,7 @@ const typeOptions = computed(() => [
   { value: 'balance', label: t('admin.redeem.balance') },
   { value: 'concurrency', label: t('admin.redeem.concurrency') },
   { value: 'subscription', label: t('admin.redeem.subscription') },
+  { value: 'reset_card', label: t('admin.redeem.resetCard') },
   { value: 'invitation', label: t('admin.redeem.invitation') }
 ])
 
@@ -780,6 +781,7 @@ const filterTypeOptions = computed(() => [
   { value: 'balance', label: t('admin.redeem.balance') },
   { value: 'concurrency', label: t('admin.redeem.concurrency') },
   { value: 'subscription', label: t('admin.redeem.subscription') },
+  { value: 'reset_card', label: t('admin.redeem.resetCard') },
   { value: 'invitation', label: t('admin.redeem.invitation') }
 ])
 
@@ -1058,7 +1060,7 @@ const buildBatchUpdateFields = (): BatchUpdateRedeemCodeFields | null => {
 
 const handleGenerateCodes = async () => {
   // 订阅类型必须选择分组
-  if (generateForm.type === 'subscription' && !generateForm.group_id) {
+  if ((generateForm.type === 'subscription' || generateForm.type === 'reset_card') && !generateForm.group_id) {
     appStore.showError(t('admin.redeem.groupRequired'))
     return
   }
@@ -1075,8 +1077,8 @@ const handleGenerateCodes = async () => {
       generateForm.count,
       generateForm.type,
       generateForm.value,
-      generateForm.type === 'subscription' ? generateForm.group_id : undefined,
-      generateForm.type === 'subscription' ? (selectedGenerateGroup.value?.token_quota?.enabled ? 30 : generateForm.validity_days) : undefined,
+      (generateForm.type === 'subscription' || generateForm.type === 'reset_card') ? generateForm.group_id : undefined,
+      (generateForm.type === 'subscription' || generateForm.type === 'reset_card') ? (selectedGenerateGroup.value?.token_quota?.enabled ? 30 : generateForm.validity_days) : undefined,
       expiresInDays
     )
     showGenerateDialog.value = false

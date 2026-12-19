@@ -259,6 +259,7 @@ export default {
         balance: '余额',
         concurrency: '并发数',
         subscription: '订阅',
+        reset_card: '重置卡',
         invitation: '邀请码',
         // 管理员在用户管理页面调整余额/并发时产生的记录
         admin_balance: '余额（管理员）',
@@ -268,6 +269,7 @@ export default {
       balance: '余额',
       concurrency: '并发数',
       subscription: '订阅',
+      resetCard: '重置卡',
       invitation: '邀请码',
       invitationHint: '邀请码用于限制用户注册，使用后自动标记为已使用。',
       allTypes: '全部类型',

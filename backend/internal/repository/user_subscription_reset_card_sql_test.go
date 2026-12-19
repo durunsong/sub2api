@@ -26,7 +26,7 @@ func TestConsumeResetCardSQLUsesDatabaseObservedConsumptionTime(t *testing.T) {
 	normalized := strings.Join(strings.Fields(consumeResetCardSQL), " ")
 	require.Contains(t, normalized, "SELECT CURRENT_TIMESTAMP AS now")
 	require.Contains(t, normalized, "GREATEST(clock.now, c.created_at)")
-	require.Contains(t, normalized, "LEAST(GREATEST(clock.now, c.created_at) + make_interval(days => $2), $3)")
+	require.Contains(t, normalized, "LEAST(GREATEST(clock.now, c.created_at) + make_interval(days => CASE WHEN $2 = 0 THEN c.validity_days ELSE $2 END), $3)")
 	require.NotContains(t, normalized, "GREATEST($3, c.created_at)")
 	require.Contains(t, normalized, "RETURNING c.id, sc.validity_days, c.consumed_at, sc.expires_at")
 }

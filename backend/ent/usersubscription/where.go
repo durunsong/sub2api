@@ -95,6 +95,11 @@ func Status(v string) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldEQ(FieldStatus, v))
 }
 
+// AutoResetEnabled applies equality check predicate on the "auto_reset_enabled" field. It's identical to AutoResetEnabledEQ.
+func AutoResetEnabled(v bool) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldAutoResetEnabled, v))
+}
+
 // DailyWindowStart applies equality check predicate on the "daily_window_start" field. It's identical to DailyWindowStartEQ.
 func DailyWindowStart(v time.Time) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldEQ(FieldDailyWindowStart, v))
@@ -488,6 +493,16 @@ func StatusEqualFold(v string) predicate.UserSubscription {
 // StatusContainsFold applies the ContainsFold predicate on the "status" field.
 func StatusContainsFold(v string) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldContainsFold(FieldStatus, v))
+}
+
+// AutoResetEnabledEQ applies the EQ predicate on the "auto_reset_enabled" field.
+func AutoResetEnabledEQ(v bool) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldAutoResetEnabled, v))
+}
+
+// AutoResetEnabledNEQ applies the NEQ predicate on the "auto_reset_enabled" field.
+func AutoResetEnabledNEQ(v bool) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNEQ(FieldAutoResetEnabled, v))
 }
 
 // DailyWindowStartEQ applies the EQ predicate on the "daily_window_start" field.

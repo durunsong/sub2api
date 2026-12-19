@@ -105,6 +105,20 @@ func (_c *UserSubscriptionCreate) SetNillableStatus(v *string) *UserSubscription
 	return _c
 }
 
+// SetAutoResetEnabled sets the "auto_reset_enabled" field.
+func (_c *UserSubscriptionCreate) SetAutoResetEnabled(v bool) *UserSubscriptionCreate {
+	_c.mutation.SetAutoResetEnabled(v)
+	return _c
+}
+
+// SetNillableAutoResetEnabled sets the "auto_reset_enabled" field if the given value is not nil.
+func (_c *UserSubscriptionCreate) SetNillableAutoResetEnabled(v *bool) *UserSubscriptionCreate {
+	if v != nil {
+		_c.SetAutoResetEnabled(*v)
+	}
+	return _c
+}
+
 // SetDailyWindowStart sets the "daily_window_start" field.
 func (_c *UserSubscriptionCreate) SetDailyWindowStart(v time.Time) *UserSubscriptionCreate {
 	_c.mutation.SetDailyWindowStart(v)
@@ -428,6 +442,10 @@ func (_c *UserSubscriptionCreate) defaults() error {
 		v := usersubscription.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.AutoResetEnabled(); !ok {
+		v := usersubscription.DefaultAutoResetEnabled
+		_c.mutation.SetAutoResetEnabled(v)
+	}
 	if _, ok := _c.mutation.DailyUsageUsd(); !ok {
 		v := usersubscription.DefaultDailyUsageUsd
 		_c.mutation.SetDailyUsageUsd(v)
@@ -505,6 +523,9 @@ func (_c *UserSubscriptionCreate) check() error {
 		if err := usersubscription.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "UserSubscription.status": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.AutoResetEnabled(); !ok {
+		return &ValidationError{Name: "auto_reset_enabled", err: errors.New(`ent: missing required field "UserSubscription.auto_reset_enabled"`)}
 	}
 	if _, ok := _c.mutation.DailyUsageUsd(); !ok {
 		return &ValidationError{Name: "daily_usage_usd", err: errors.New(`ent: missing required field "UserSubscription.daily_usage_usd"`)}
@@ -600,6 +621,10 @@ func (_c *UserSubscriptionCreate) createSpec() (*UserSubscription, *sqlgraph.Cre
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(usersubscription.FieldStatus, field.TypeString, value)
 		_node.Status = value
+	}
+	if value, ok := _c.mutation.AutoResetEnabled(); ok {
+		_spec.SetField(usersubscription.FieldAutoResetEnabled, field.TypeBool, value)
+		_node.AutoResetEnabled = value
 	}
 	if value, ok := _c.mutation.DailyWindowStart(); ok {
 		_spec.SetField(usersubscription.FieldDailyWindowStart, field.TypeTime, value)
@@ -867,6 +892,18 @@ func (u *UserSubscriptionUpsert) SetStatus(v string) *UserSubscriptionUpsert {
 // UpdateStatus sets the "status" field to the value that was provided on create.
 func (u *UserSubscriptionUpsert) UpdateStatus() *UserSubscriptionUpsert {
 	u.SetExcluded(usersubscription.FieldStatus)
+	return u
+}
+
+// SetAutoResetEnabled sets the "auto_reset_enabled" field.
+func (u *UserSubscriptionUpsert) SetAutoResetEnabled(v bool) *UserSubscriptionUpsert {
+	u.Set(usersubscription.FieldAutoResetEnabled, v)
+	return u
+}
+
+// UpdateAutoResetEnabled sets the "auto_reset_enabled" field to the value that was provided on create.
+func (u *UserSubscriptionUpsert) UpdateAutoResetEnabled() *UserSubscriptionUpsert {
+	u.SetExcluded(usersubscription.FieldAutoResetEnabled)
 	return u
 }
 
@@ -1293,6 +1330,20 @@ func (u *UserSubscriptionUpsertOne) SetStatus(v string) *UserSubscriptionUpsertO
 func (u *UserSubscriptionUpsertOne) UpdateStatus() *UserSubscriptionUpsertOne {
 	return u.Update(func(s *UserSubscriptionUpsert) {
 		s.UpdateStatus()
+	})
+}
+
+// SetAutoResetEnabled sets the "auto_reset_enabled" field.
+func (u *UserSubscriptionUpsertOne) SetAutoResetEnabled(v bool) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetAutoResetEnabled(v)
+	})
+}
+
+// UpdateAutoResetEnabled sets the "auto_reset_enabled" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertOne) UpdateAutoResetEnabled() *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateAutoResetEnabled()
 	})
 }
 
@@ -1931,6 +1982,20 @@ func (u *UserSubscriptionUpsertBulk) SetStatus(v string) *UserSubscriptionUpsert
 func (u *UserSubscriptionUpsertBulk) UpdateStatus() *UserSubscriptionUpsertBulk {
 	return u.Update(func(s *UserSubscriptionUpsert) {
 		s.UpdateStatus()
+	})
+}
+
+// SetAutoResetEnabled sets the "auto_reset_enabled" field.
+func (u *UserSubscriptionUpsertBulk) SetAutoResetEnabled(v bool) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetAutoResetEnabled(v)
+	})
+}
+
+// UpdateAutoResetEnabled sets the "auto_reset_enabled" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertBulk) UpdateAutoResetEnabled() *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateAutoResetEnabled()
 	})
 }
 

@@ -191,6 +191,21 @@ func (r *userSubscriptionRepository) Update(ctx context.Context, sub *service.Us
 	return translatePersistenceError(err, service.ErrSubscriptionNotFound, service.ErrSubscriptionAlreadyExists)
 }
 
+func (r *userSubscriptionRepository) SetAutoResetEnabled(ctx context.Context, subscriptionID, userID int64, enabled bool) (*service.UserSubscription, error) {
+	client := clientFromContext(ctx, r.client)
+	updated, err := client.UserSubscription.Update().
+		Where(usersubscription.IDEQ(subscriptionID), usersubscription.UserIDEQ(userID)).
+		SetAutoResetEnabled(enabled).
+		Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if updated == 0 {
+		return nil, service.ErrSubscriptionNotFound
+	}
+	return r.GetByID(ctx, subscriptionID)
+}
+
 func (r *userSubscriptionRepository) Delete(ctx context.Context, id int64) error {
 	// Match GORM semantics: deleting a missing row is not an error.
 	client := clientFromContext(ctx, r.client)
@@ -507,6 +522,29 @@ func (r *userSubscriptionRepository) UpdateNotes(ctx context.Context, subscripti
 
 func (r *userSubscriptionRepository) GrantResetCard(ctx context.Context, subscriptionID int64, validityDays int, source service.PurchaseSource) (bool, error) {
 	client := clientFromContext(ctx, r.client)
+	// Serialize card issuance with subscription deletion/status changes and concurrent redemptions.
+	rows, err := client.QueryContext(ctx, `SELECT id FROM user_subscriptions WHERE id = $1 AND deleted_at IS NULL AND NOT token_quota_enabled AND status IN ('active', 'expired') FOR UPDATE`, subscriptionID)
+	if err != nil {
+		return false, err
+	}
+	if !rows.Next() {
+		err := rows.Err()
+		_ = rows.Close()
+		if err != nil {
+			return false, err
+		}
+		return false, service.ErrResetCardNotFound
+	}
+	var lockedID int64
+	if err := rows.Scan(&lockedID); err != nil {
+		_ = rows.Close()
+		return false, err
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return false, err
+	}
+	_ = rows.Close()
 	result, err := client.ExecContext(ctx, `
 		INSERT INTO user_subscription_reset_cards
 			(user_subscription_id, validity_days, source_type, source_reference, source_sequence, created_at)
@@ -561,15 +599,15 @@ const consumeResetCardSQL = `
 		WHERE c.user_subscription_id = $1 AND c.consume_idempotency_key = $4 AND c.voided_at IS NULL
 	), selected_card AS (
 		SELECT c.id, c.validity_days, GREATEST(clock.now, c.created_at) AS consumed_at,
-			LEAST(GREATEST(clock.now, c.created_at) + make_interval(days => $2), $3) AS expires_at
+			LEAST(GREATEST(clock.now, c.created_at) + make_interval(days => CASE WHEN $2 = 0 THEN c.validity_days ELSE $2 END), $3) AS expires_at
 		FROM user_subscription_reset_cards c
 		CROSS JOIN statement_clock clock
-		WHERE c.user_subscription_id = $1 AND c.consumed_at IS NULL AND c.voided_at IS NULL AND c.validity_days = $2
+		WHERE c.user_subscription_id = $1 AND c.consumed_at IS NULL AND c.voided_at IS NULL AND ($2 = 0 OR c.validity_days = $2)
 		  AND NOT EXISTS (SELECT 1 FROM already_consumed)
-		ORDER BY c.id FOR UPDATE LIMIT 1
+		ORDER BY CASE WHEN $2 = 0 THEN c.validity_days ELSE 0 END, c.id FOR UPDATE LIMIT 1
 	), consumed AS (
 		UPDATE user_subscription_reset_cards c
-		SET consumed_at = sc.consumed_at, consume_idempotency_key = $4
+		SET consumed_at = sc.consumed_at, consume_idempotency_key = $4, auto_consumed = $5
 		FROM selected_card sc WHERE c.id = sc.id
 		RETURNING c.id, sc.validity_days, c.consumed_at, sc.expires_at
 	), updated AS (
@@ -590,7 +628,7 @@ const consumeResetCardSQL = `
 
 func (r *userSubscriptionRepository) ConsumeResetCard(ctx context.Context, request service.ConsumeResetCardRequest) (service.ConsumeResetCardResult, error) {
 	client := clientFromContext(ctx, r.client)
-	rows, err := client.QueryContext(ctx, consumeResetCardSQL, request.SubscriptionID, request.ValidityDays, request.MaxExpiresAt, request.IdempotencyKey)
+	rows, err := client.QueryContext(ctx, consumeResetCardSQL, request.SubscriptionID, request.ValidityDays, request.MaxExpiresAt, request.IdempotencyKey, request.Automatic)
 	if err != nil {
 		return service.ConsumeResetCardResult{}, err
 	}
@@ -1021,6 +1059,7 @@ func userSubscriptionEntityToServiceWithStatusMapping(m *dbent.UserSubscription,
 		StartsAt:           m.StartsAt,
 		ExpiresAt:          m.ExpiresAt,
 		Status:             status,
+		AutoResetEnabled:   m.AutoResetEnabled,
 		DailyWindowStart:   m.DailyWindowStart,
 		WeeklyWindowStart:  m.WeeklyWindowStart,
 		MonthlyWindowStart: m.MonthlyWindowStart,

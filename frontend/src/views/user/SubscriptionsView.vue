@@ -94,6 +94,16 @@
             </div>
           </div>
 
+          <div v-if="!isTokenSubscription(subscription)" class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-dark-700" data-test="auto-reset-setting">
+            <div>
+              <p class="text-sm font-medium text-gray-800 dark:text-dark-100">{{ t('userSubscriptions.autoReset.title') }}</p>
+              <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('userSubscriptions.autoReset.description') }}</p>
+            </div>
+            <button type="button" role="switch" :aria-checked="subscription.auto_reset_enabled === true" :disabled="autoResetSavingId === subscription.id" class="relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50" :class="subscription.auto_reset_enabled ? 'bg-emerald-600' : 'bg-gray-300 dark:bg-dark-600'" @click="handleAutoResetToggle(subscription)">
+              <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform" :class="subscription.auto_reset_enabled ? 'translate-x-5' : 'translate-x-0.5'"></span>
+            </button>
+          </div>
+
           <!-- Reset card benefits -->
           <div
             v-if="!isTokenSubscription(subscription) && subscription.reset_cards && subscription.reset_cards.total > 0"
@@ -380,6 +390,7 @@ const historySubscription = ref<UserSubscription | null>(null)
 const resetCardTotal = computed(() => subscriptions.value.reduce((total, subscription) => total + (isTokenSubscription(subscription) ? 0 : subscription.reset_cards?.total ?? 0), 0))
 const loading = ref(true)
 const resettingId = ref<number | null>(null)
+const autoResetSavingId = ref<number | null>(null)
 const resettingValidityDays = ref<number | null>(null)
 
 async function loadSubscriptions(showLoadError = true, showLoading = true) {
@@ -407,6 +418,20 @@ function canConsumeResetCard(subscription: UserSubscription): boolean {
 function createIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   return `reset-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+async function handleAutoResetToggle(subscription: UserSubscription) {
+  if (autoResetSavingId.value !== null) return
+  autoResetSavingId.value = subscription.id
+  try {
+    const updated = await subscriptionsAPI.setAutoReset(subscription.id, subscription.auto_reset_enabled !== true)
+    const index = subscriptions.value.findIndex((item) => item.id === subscription.id)
+    if (index >= 0) subscriptions.value[index] = updated
+  } catch (error) {
+    appStore.showError(extractApiErrorMessage(error, t('userSubscriptions.autoReset.failed')))
+  } finally {
+    autoResetSavingId.value = null
+  }
 }
 
 async function handleConsumeResetCard(subscription: UserSubscription, validityDays: number) {

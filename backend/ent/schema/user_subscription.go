@@ -45,6 +45,7 @@ func (UserSubscription) Fields() []ent.Field {
 		field.String("status").
 			MaxLen(20).
 			Default(domain.SubscriptionStatusActive),
+		field.Bool("auto_reset_enabled").Default(false),
 
 		field.Time("daily_window_start").
 			Optional().

@@ -155,6 +155,7 @@ func RegisterUserRoutes(
 		subscriptions := authenticated.Group("/subscriptions")
 		{
 			subscriptions.GET("", h.Subscription.List)
+			subscriptions.PUT("/:id/auto-reset", h.Subscription.SetAutoReset)
 			subscriptions.GET("/active", h.Subscription.GetActive)
 			subscriptions.GET("/progress", h.Subscription.GetProgress)
 			subscriptions.GET("/summary", h.Subscription.GetSummary)

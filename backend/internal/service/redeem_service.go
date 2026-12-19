@@ -261,7 +261,7 @@ func (s *RedeemService) CreateCode(ctx context.Context, code *RedeemCode) error 
 	if code.Type == "" {
 		code.Type = RedeemTypeBalance
 	}
-	if code.Type != RedeemTypeInvitation && code.Type != RedeemTypeSubscription && code.Value == 0 {
+	if code.Type != RedeemTypeInvitation && code.Type != RedeemTypeSubscription && code.Type != RedeemTypeResetCard && code.Value == 0 {
 		return errors.New("value must not be zero")
 	}
 	if code.Status == "" {
@@ -454,6 +454,10 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 	// 验证兑换码类型的前置条件。邀请码属于注册流程，不能通过普通兑换接口使用。
 	switch redeemCode.Type {
 	case RedeemTypeBalance, RedeemTypeConcurrency:
+	case RedeemTypeResetCard:
+		if redeemCode.GroupID == nil || redeemCode.ValidityDays < 1 || redeemCode.ValidityDays > MaxValidityDays {
+			return nil, infraerrors.BadRequest("REDEEM_CODE_INVALID", "invalid reset card voucher")
+		}
 	case RedeemTypeSubscription:
 		if redeemCode.GroupID == nil {
 			return nil, infraerrors.BadRequest("REDEEM_CODE_INVALID", "invalid subscription redeem code: missing group_id")
@@ -488,7 +492,7 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 	}
 
 	// Re-read after the claim to use the immutable issuance snapshot inside this transaction.
-	if redeemCode.Type == RedeemTypeSubscription {
+	if redeemCode.Type == RedeemTypeSubscription || redeemCode.Type == RedeemTypeResetCard {
 		redeemCode, err = s.redeemRepo.GetByID(txCtx, redeemCode.ID)
 		if err != nil {
 			return nil, fmt.Errorf("load claimed subscription redeem code: %w", err)
@@ -521,6 +525,15 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 			}
 		} else if err := s.userRepo.UpdateConcurrency(txCtx, userID, delta); err != nil {
 			return nil, fmt.Errorf("update user concurrency: %w", err)
+		}
+
+	case RedeemTypeResetCard:
+		if s.subscriptionService == nil || redeemCode.GroupID == nil {
+			return nil, infraerrors.BadRequest("REDEEM_CODE_INVALID", "reset card voucher requires a subscription group")
+		}
+		_, err := s.subscriptionService.GrantResetCardForUser(txCtx, userID, *redeemCode.GroupID, redeemCode.ValidityDays, PurchaseSource{Type: PurchaseSourceRedeem, Reference: fmt.Sprintf("reset-card-voucher:%d", redeemCode.ID)})
+		if err != nil {
+			return nil, err
 		}
 
 	case RedeemTypeSubscription:
@@ -606,7 +619,7 @@ func (s *RedeemService) invalidateRedeemCaches(ctx context.Context, userID int64
 		if s.billingCacheService == nil {
 			return
 		}
-	case RedeemTypeSubscription:
+	case RedeemTypeSubscription, RedeemTypeResetCard:
 		if s.authCacheInvalidator != nil {
 			s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, userID)
 		}

@@ -88,7 +88,7 @@ export async function generate(
   }
 
   // 订阅类型专用字段
-  if (type === 'subscription') {
+  if (type === 'subscription' || type === 'reset_card') {
     payload.group_id = groupId
     if (validityDays && validityDays > 0) {
       payload.validity_days = validityDays

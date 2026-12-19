@@ -1906,7 +1906,7 @@ export interface CodexSessionImportResult {
 
 // ==================== Usage & Redeem Types ====================
 
-export type RedeemCodeType = 'balance' | 'concurrency' | 'subscription' | 'invitation'
+export type RedeemCodeType = 'balance' | 'concurrency' | 'subscription' | 'reset_card' | 'invitation'
 export type UsageRequestType = 'unknown' | 'sync' | 'stream' | 'ws_v2' | 'cyber' | 'live'
 export type ImageSizeSource = 'output' | 'input' | 'default' | 'legacy'
 export type ImageSizeBreakdown = Record<string, number>
@@ -2387,7 +2387,7 @@ export interface SubscriptionResetCards {
 
 export interface SubscriptionResetHistory {
   id: number
-  type: 'reset_card' | 'admin'
+  type: 'reset_card' | 'automatic_reset_card' | 'admin'
   reset_at: string
   daily: boolean
   weekly: boolean
@@ -2404,6 +2404,7 @@ export interface UserSubscription {
   user_id: number
   group_id: number
   status: 'active' | 'expired' | 'revoked' | 'suspended'
+  auto_reset_enabled?: boolean
   starts_at: string
   daily_usage_usd: number
   weekly_usage_usd: number

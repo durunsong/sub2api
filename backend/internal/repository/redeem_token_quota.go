@@ -11,7 +11,7 @@ import (
 
 // Hold the group lock until issuance commits so changing mode cannot reinterpret a sold code.
 func snapshotSubscriptionRedeemCode(ctx context.Context, client *dbent.Client, code *service.RedeemCode) error {
-	if code.Type != service.RedeemTypeSubscription {
+	if code.Type != service.RedeemTypeSubscription && code.Type != service.RedeemTypeResetCard {
 		return nil
 	}
 	if code.GroupID == nil {
@@ -23,6 +23,13 @@ func snapshotSubscriptionRedeemCode(ctx context.Context, client *dbent.Client, c
 	}
 	if g.SubscriptionType != service.SubscriptionTypeSubscription {
 		return service.ErrGroupNotSubscriptionType
+	}
+	if code.Type == service.RedeemTypeResetCard {
+		if g.TokenQuota.Enabled || code.ValidityDays < 1 || code.ValidityDays > service.MaxValidityDays {
+			return infraerrors.BadRequest("REDEEM_CODE_INVALID", "reset card vouchers require a fixed-term subscription and validity_days between 1 and MaxValidityDays")
+		}
+		code.Group = groupEntityToService(g)
+		return nil
 	}
 	if g.TokenQuota.Enabled {
 		if code.ValidityDays < 0 {
