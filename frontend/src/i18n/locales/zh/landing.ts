@@ -12,6 +12,12 @@ export default {
     switchToDark: '切换到深色模式',
     dashboard: '控制台',
     login: '登录',
+    register: '免费注册',
+    prices: '查看订阅价格',
+    pricesFailed: '暂时无法获取订阅价格，请稍后重试。',
+    noPlans: '暂无在售订阅套餐。',
+    choosePlan: '选择订阅套餐',
+    freeBalance: '邮箱注册即送 {balance} 免费余额',
     getStarted: '立即开始',
     goToDashboard: '进入控制台',
     // 新增：面向用户的价值主张

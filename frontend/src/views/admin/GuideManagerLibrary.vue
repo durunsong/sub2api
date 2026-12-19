@@ -14,7 +14,7 @@
           :class="{ 'bg-primary-50 text-primary-800 dark:bg-primary-900/30 dark:text-primary-200': guide.id === selected }"
           @click="$emit('select', guide)">
           <span class="flex items-baseline justify-between gap-3">
-            <span class="min-w-0 break-words font-medium">{{ guide.title }}</span>
+            <span class="min-w-0 break-words font-medium">{{ normalizeDisplayText(guide.title) }}</span>
             <span class="text-xs tabular-nums text-gray-500 dark:text-gray-400" :aria-label="`${t('guideManager.order')} ${guide.sort_order}`">{{ guide.sort_order }}</span>
           </span>
           <span class="block text-xs text-gray-600 dark:text-gray-400">{{ t(`guideManager.${!guide.published ? 'draft' : guide.has_changes ? 'changed' : 'live'}`) }}</span>
@@ -25,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+import { normalizeDisplayText } from '@/utils/platformColors'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { GuideDraft } from '@/api/guides'

@@ -50,6 +50,16 @@ export default {
       defaultSubtitle: '稳定好用的 AI API 与 Token 服务',
       description: '无需自己维护账号和复杂配置，登录后即可查看额度、用量与账单。适合日常编码、自动化脚本和团队协作场景，重点就是稳定、透明、好用。',
       ctaMeta: '按量使用 · 余额清晰 · 长期可用',
+      firstRequest: {
+        eyebrow: '首次请求教程',
+        title: '注册后，三步发出第一条请求',
+        description: '以兼容 OpenAI 的聊天分组为例。密钥仅在自己的客户端使用，不要发给他人。',
+        steps: {
+          register: { title: '直接注册', description: '点击免费注册，完成邮箱验证后进入控制台。' },
+          key: { title: '创建 API Key', description: '打开「API 密钥」，选择聊天分组并创建密钥。在「使用密钥」中复制接入地址和密钥。' },
+          request: { title: '发送请求', description: '把地址和密钥填入客户端，从「可用模型」选择模型，发送“请回复 OK”。在「使用记录」确认请求。' },
+        },
+      },
       cockpit: {
         brandNetwork: 'AI 服务网络',
         online: '服务在线',

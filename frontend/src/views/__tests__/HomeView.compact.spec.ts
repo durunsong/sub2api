@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 import HomeView from '../HomeView.vue'
 
@@ -20,6 +20,9 @@ const { appStore, authStore } = vi.hoisted(() => ({
   },
 }))
 
+const loadPrices = vi.hoisted(() => vi.fn())
+vi.mock('@/api/payment', () => ({ paymentAPI: { getPublicPrices: loadPrices } }))
+
 vi.mock('@/stores', () => ({
   useAppStore: () => appStore,
   useAuthStore: () => authStore,
@@ -33,7 +36,7 @@ vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
   return {
     ...actual,
-    useI18n: () => ({ t: (key: string) => key }),
+    useI18n: () => ({ t: (key: string, args?: { balance?: string }) => key + (args?.balance ?? '') }),
   }
 })
 
@@ -48,6 +51,7 @@ function mountHome(settings: Record<string, unknown> = {}) {
     global: {
       stubs: {
         RouterLink: RouterLinkStub,
+        BaseDialog: { template: '<section role="dialog"><slot /><slot name="footer" /></section>' },
         LocaleSwitcher: { template: '<div data-testid="locale-switcher" />' },
         Icon: { template: '<span data-testid="icon" />' },
       },
@@ -180,5 +184,31 @@ describe('HomeView compact mode', () => {
     })
 
     expect(modelPlazaDestination(wrapper)).toBeUndefined()
+  })
+
+  it.each([true, false])('keeps login, registration and verified credit claims separate (compact=%s)', compact => {
+    const wrapper = mountHome({ compact_home_enabled: compact, registration_enabled: true, default_balance: 5, payment_enabled: true })
+    const links = wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))
+    expect(links).toContain('/register')
+    expect(links).toContain('/login')
+    expect(wrapper.text()).toContain('home.freeBalance$5')
+    expect(wrapper.text()).toContain('home.showcase.firstRequest.title')
+    expect(wrapper.text()).toContain('home.prices')
+    const closed = mountHome({ compact_home_enabled: compact, registration_enabled: false, default_balance: 5, payment_enabled: true, subscription_enabled: false })
+    expect(closed.text()).not.toContain('home.freeBalance')
+    expect(closed.text()).not.toContain('home.prices')
+    expect(mountHome({ compact_home_enabled: compact, registration_enabled: true }).text()).not.toContain('home.freeBalance')
+  })
+
+  it('opens public prices on demand without requiring login or exposing checkout data', async () => {
+    loadPrices.mockResolvedValueOnce({ data: [{ name: '智普套餐', price: 29, currency: 'CNY' }] })
+    const wrapper = mountHome({ payment_enabled: true })
+    expect(loadPrices).not.toHaveBeenCalled()
+    await wrapper.findAll('button').find(b => b.text() === 'home.prices')!.trigger('click')
+    await flushPromises()
+    const dialog = wrapper.get('[role="dialog"]')
+    expect(dialog.text()).toContain('智谱套餐')
+    expect(dialog.text()).toContain('¥29 CNY')
+    expect(dialog.getComponent(RouterLinkStub).props('to')).toEqual({ path: '/login', query: { redirect: '/purchase?tab=subscription' } })
   })
 })

@@ -134,6 +134,27 @@ func TestGetBalanceNotifyConfig_AllFields(t *testing.T) {
 	require.Equal(t, "https://example.com/pay", url)
 }
 
+func TestGetBalanceNotifyConfig_DefaultsRechargeURLToPurchase(t *testing.T) {
+	s, repo := newBalanceNotifyServiceForTest()
+	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"
+	repo.data[SettingKeyBalanceLowNotifyThreshold] = "1"
+	repo.data[SettingKeyFrontendURL] = "https://example.com/"
+
+	enabled, threshold, rechargeURL := s.getBalanceNotifyConfig(context.Background())
+	require.True(t, enabled)
+	require.Equal(t, 1.0, threshold)
+	require.Equal(t, "https://example.com/purchase", rechargeURL)
+}
+
+func TestGetBalanceNotifyConfig_PreservesConfiguredRechargeURL(t *testing.T) {
+	s, repo := newBalanceNotifyServiceForTest()
+	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"
+	repo.data[SettingKeyBalanceLowNotifyRechargeURL] = "https://pay.example.com/top-up"
+
+	_, _, rechargeURL := s.getBalanceNotifyConfig(context.Background())
+	require.Equal(t, "https://pay.example.com/top-up", rechargeURL)
+}
+
 func TestGetBalanceNotifyConfig_Disabled(t *testing.T) {
 	s, repo := newBalanceNotifyServiceForTest()
 	repo.data[SettingKeyBalanceLowNotifyEnabled] = "false"
@@ -401,4 +422,14 @@ func TestCheckQuotaDimCrossings_MultipleDims_MixedResults(t *testing.T) {
 	}
 	// None should trigger. No panic expected.
 	s.checkQuotaDimCrossings(context.Background(), account, dims, 50, []string{"admin@example.com"}, "TestSite")
+}
+
+func TestGetBalanceNotifyConfig_ExternalLinkOnly(t *testing.T) {
+	s, repo := newBalanceNotifyServiceForTest()
+	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"
+	_, _, url := s.getBalanceNotifyConfig(context.Background())
+	require.Empty(t, url)
+	s.frontendURL = "https://example.org/app/"
+	_, _, url = s.getBalanceNotifyConfig(context.Background())
+	require.Equal(t, "https://example.org/app/purchase", url)
 }

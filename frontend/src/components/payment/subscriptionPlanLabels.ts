@@ -14,7 +14,7 @@ export function subscriptionPlanBadgeLabel(
 
 export function subscriptionPlanFilterLabel(platform: string): string {
   if (platform === 'kiro' || platform === 'anthropic' || platform === 'claude') return 'Claude Max'
-  if (platform === 'openai') return 'OpenAI(GPT Pro 50x)'
+  if (platform === 'openai') return 'OpenAI(ChatGPT-Pro 50x)'
   if (platform === 'gemini') return 'Gemini Ultra'
   return platformLabel(platform)
 }

@@ -35,6 +35,7 @@
       <ProfilePasswordForm />
 
       <ProfileBalanceNotifyCard
+        id="balance-notify"
         v-if="user && balanceLowNotifyEnabled"
         :enabled="user.balance_notify_enabled ?? true"
         :threshold="user.balance_notify_threshold"
@@ -50,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@/components/icons'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -111,5 +112,9 @@ onMounted(async () => {
     })
 
   await Promise.all([profileRefresh, settingsLoad])
+  if (window.location.hash === '#balance-notify') {
+    await nextTick()
+    document.getElementById('balance-notify')?.scrollIntoView?.({ block: 'center' })
+  }
 })
 </script>

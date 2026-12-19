@@ -6,6 +6,7 @@ import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import AmountInput from '@/components/payment/AmountInput.vue'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
+import { userFacingPlatformText } from '@/utils/platformColors'
 import en from '@/i18n/locales/en'
 import zh from '@/i18n/locales/zh'
 import type { CheckoutInfoResponse, MethodLimit, SubscriptionPlan } from '@/types/payment'
@@ -299,7 +300,8 @@ async function mountSubscriptionList(plans: SubscriptionPlan[], query: Record<st
         },
         SubscriptionPlanCard: {
           props: ['plan'],
-          template: '<div class="plan-card">{{ plan.name }}</div>',
+          template: '<div class="plan-card">{{ displayName }}</div>',
+          setup(props: { plan: SubscriptionPlan }) { return { displayName: userFacingPlatformText(props.plan.name) } },
         },
         Teleport: true,
         Transition: false,
@@ -434,11 +436,11 @@ describe('PaymentView subscription filters', () => {
     try {
       const labels = wrapper.findAll('button').map(button => button.text())
       expect(labels).toContain('tokenQuota.permanent')
-      expect(labels).not.toContain('OpenAI(GPT Pro 50x)')
+      expect(labels).not.toContain('OpenAI(ChatGPT-Pro 50x)')
       expect(labels).not.toContain('Claude Max')
       expect(labels).not.toContain('Gemini Ultra')
       expect(labels).not.toContain('Zhipu GLM')
-      expect(labels).not.toContain('智普-GLM Plan MAX')
+      expect(labels).not.toContain('智谱-GLM Plan MAX')
       expect(router.currentRoute.value.query.filter).toBe('all')
       expect(wrapper.findAll('.plan-card')).toHaveLength(6)
     } finally {
@@ -461,13 +463,13 @@ describe('PaymentView subscription filters', () => {
     const wrapper = await mountSubscriptionList(plans)
     const filterLabels = wrapper.findAll('button').map(button => button.text())
 
-    expect(wrapper.text()).toContain('智普-GLM Plan MAX')
-    expect(filterLabels.indexOf('智普-GLM Plan MAX')).toBeLessThan(filterLabels.indexOf('Claude Max'))
-    expect(filterLabels.indexOf('Claude Max')).toBeLessThan(filterLabels.indexOf('OpenAI(GPT Pro 50x)'))
+    expect(wrapper.text()).toContain('智谱-GLM Plan MAX')
+    expect(filterLabels.indexOf('智谱-GLM Plan MAX')).toBeLessThan(filterLabels.indexOf('Claude Max'))
+    expect(filterLabels.indexOf('Claude Max')).toBeLessThan(filterLabels.indexOf('OpenAI(ChatGPT-Pro 50x)'))
     expect(filterLabels.filter(label => label === 'Claude Max')).toHaveLength(1)
     expect(wrapper.text()).toContain('Claude Max')
     expect(wrapper.text()).not.toContain('Claude(GLM coding Max)')
-    expect(wrapper.text()).toContain('OpenAI(GPT Pro 50x)')
+    expect(wrapper.text()).toContain('OpenAI(ChatGPT-Pro 50x)')
     expect(wrapper.text()).toContain('天卡')
     expect(wrapper.text()).toContain('周卡')
     expect(wrapper.text()).toContain('1月卡')
@@ -482,16 +484,16 @@ describe('PaymentView subscription filters', () => {
     expect(wrapper.text()).not.toContain('OpenAI Three Months')
     expect(wrapper.text()).not.toContain('OpenAI Long')
 
-    await wrapper.findAll('button').find(button => button.text() === '智普-GLM Plan MAX')?.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '智谱-GLM Plan MAX')?.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('智普套餐')
+    expect(wrapper.text()).toContain('智谱套餐')
     expect(wrapper.text()).not.toContain('OpenAI Week')
     expect(wrapper.text()).not.toContain('Claude Day')
 
-    await wrapper.findAll('button').find(button => button.text() === 'OpenAI(GPT Pro 50x)')?.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === 'OpenAI(ChatGPT-Pro 50x)')?.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('OpenAI Week')
-    expect(wrapper.text()).not.toContain('智普套餐')
+    expect(wrapper.text()).not.toContain('智谱套餐')
 
     await wrapper.findAll('button').find(button => button.text() === '3月卡')?.trigger('click')
     await flushPromises()
@@ -532,7 +534,7 @@ describe('PaymentView subscription filters', () => {
     expect(wrapper.text()).not.toContain('OpenAI One Month')
     expect(wrapper.text()).not.toContain('OpenAI Week')
 
-    await wrapper.findAll('button').find(button => button.text() === 'OpenAI(GPT Pro 50x)')?.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === 'OpenAI(ChatGPT-Pro 50x)')?.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('OpenAI Week')
     expect(wrapper.text()).toContain('OpenAI One Month')
@@ -562,7 +564,7 @@ describe('PaymentView subscription filters', () => {
 
     const wrapper = await mountSubscriptionList(plans)
 
-    await wrapper.findAll('button').find(button => button.text() === '智普-GLM Plan MAX')?.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '智谱-GLM Plan MAX')?.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual([
       'Group match',
@@ -570,7 +572,7 @@ describe('PaymentView subscription filters', () => {
       'Description match',
     ])
 
-    await wrapper.findAll('button').find(button => button.text() === 'OpenAI(GPT Pro 50x)')?.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === 'OpenAI(ChatGPT-Pro 50x)')?.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.plan-card').map(card => card.text())).toEqual(['OpenAI Plan'])
   })

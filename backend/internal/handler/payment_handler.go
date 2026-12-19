@@ -703,3 +703,13 @@ func sanitizePaymentOrderForResponse(order *dbent.PaymentOrder) *PaymentOrderRes
 func isWeChatBrowser(c *gin.Context) bool {
 	return strings.Contains(strings.ToLower(c.GetHeader("User-Agent")), "micromessenger")
 }
+
+// GetPublicSubscriptionPrices returns only public price labels for the landing page.
+func (h *PaymentHandler) GetPublicSubscriptionPrices(c *gin.Context) {
+	prices, err := h.configService.PublicSubscriptionPrices(c.Request.Context())
+	if err != nil {
+		response.Error(c, 500, "Failed to load subscription prices")
+		return
+	}
+	response.Success(c, prices)
+}

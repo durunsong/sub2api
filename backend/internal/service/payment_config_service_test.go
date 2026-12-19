@@ -600,3 +600,25 @@ func TestUpdatePaymentConfig_RejectsBalanceRechargeMultiplierWithMoreThanSixDeci
 		t.Fatalf("multiplier was persisted despite validation error: %q", repo.updates[SettingBalanceRechargeMult])
 	}
 }
+
+func TestPublicSubscriptionPrices(t *testing.T) {
+	ctx := context.Background()
+	client := newPaymentConfigServiceTestClient(t)
+	settings := map[string]string{SettingPaymentEnabled: "true"}
+	svc := NewPaymentConfigService(client, &paymentConfigSettingRepoStub{values: settings}, nil)
+	for _, sale := range []bool{true, false} {
+		client.SubscriptionPlan.Create().SetGroupID(1).SetName("Trial").SetPrice(2.35).SetCurrency("USD").SetValidityDays(1).SetValidityUnit("day").SetForSale(sale).SaveX(ctx)
+	}
+	prices, err := svc.PublicSubscriptionPrices(ctx)
+	if err != nil || len(prices) != 1 || prices[0].Price != 2.35 || prices[0].Currency != "USD" || prices[0].Name != "Trial" {
+		t.Fatalf("prices=%v, err=%v", prices, err)
+	}
+	for key, value := range map[string]string{SettingKeySubscriptionEnabled: "false", SettingPaymentEnabled: "false", SettingKeyBackendModeEnabled: "true"} {
+		old := settings[key]
+		settings[key] = value
+		if prices, err = svc.PublicSubscriptionPrices(ctx); err != nil || len(prices) != 0 {
+			t.Fatalf("%s: %v, err=%v", key, prices, err)
+		}
+		settings[key] = old
+	}
+}

@@ -84,6 +84,22 @@ func TestSettingService_GetPublicSettings_ExposesTablePreferences(t *testing.T) 
 	require.Equal(t, []int{20, 50, 100}, settings.TablePageSizeOptions)
 }
 
+func TestSettingService_GetPublicSettings_ExposesDefaultBalanceWithConfigFallback(t *testing.T) {
+	configured := NewSettingService(&settingPublicRepoStub{values: map[string]string{
+		SettingKeyDefaultBalance: "7.5",
+	}}, &config.Config{})
+	settings, err := configured.GetPublicSettings(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 7.5, settings.DefaultBalance)
+
+	cfg := &config.Config{}
+	cfg.Default.UserBalance = 5
+	fallback := NewSettingService(&settingPublicRepoStub{values: map[string]string{}}, cfg)
+	settings, err = fallback.GetPublicSettings(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 5.0, settings.DefaultBalance)
+}
+
 func TestSettingService_GetPublicSettings_ExposesCompactHomeEnabled(t *testing.T) {
 	repo := &settingPublicRepoStub{
 		values: map[string]string{
@@ -332,5 +348,22 @@ func TestSettingService_GetPublicSettings_MCPEnabledFollowsExplicitPublicURL(t *
 		encoded, err := json.Marshal(payload)
 		require.NoError(t, err)
 		require.Contains(t, string(encoded), fmt.Sprintf(`"mcp_enabled":%t`, tc.want))
+	}
+}
+
+func TestSettingService_GetPublicSettings_EmailGrant(t *testing.T) {
+	for _, value := range []string{"0", "2.75", "+Inf"} {
+		s := NewSettingService(&settingPublicRepoStub{values: map[string]string{
+			SettingKeyDefaultBalance:                      "5",
+			SettingKeyAuthSourceDefaultEmailGrantOnSignup: "true",
+			SettingKeyAuthSourceDefaultEmailBalance:       value,
+		}}, &config.Config{})
+		p, err := s.GetPublicSettings(context.Background())
+		require.NoError(t, err)
+		want := 0.0
+		if value == "2.75" {
+			want = 2.75
+		}
+		require.Equal(t, want, p.DefaultBalance)
 	}
 }

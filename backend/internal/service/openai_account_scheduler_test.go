@@ -3781,6 +3781,29 @@ func TestDefaultOpenAIAccountScheduler_ReportSwitchAndSnapshot(t *testing.T) {
 	require.Greater(t, snapshot.LoadSkewAvg, 0.0)
 }
 
+func TestDefaultOpenAIAccountScheduler_LowerTTFTImprovesCandidateScore(t *testing.T) {
+	resetOpenAIAdvancedSchedulerSettingCacheForTest()
+	cfg := &config.Config{}
+	cfg.Gateway.OpenAIWS.SchedulerScoreWeights = config.GatewayOpenAIWSSchedulerScoreWeights{TTFT: 1}
+	service := &OpenAIGatewayService{cfg: cfg}
+	stats := newOpenAIAccountRuntimeStats()
+	fastTTFT, slowTTFT := 120, 8000
+	stats.report(41001, true, &fastTTFT)
+	stats.report(41002, true, &slowTTFT)
+	scheduler := &defaultOpenAIAccountScheduler{service: service, stats: stats}
+	accounts := []*Account{
+		{ID: 41001, Platform: PlatformOpenAI, Type: AccountTypeAPIKey},
+		{ID: 41002, Platform: PlatformOpenAI, Type: AccountTypeAPIKey},
+	}
+	plan := scheduler.buildOpenAIAccountLoadPlan(context.Background(), OpenAIAccountScheduleRequest{}, accounts, map[int64]*AccountLoadInfo{
+		41001: {AccountID: 41001},
+		41002: {AccountID: 41002},
+	})
+	require.Len(t, plan.candidates, 2)
+	require.Greater(t, plan.candidates[0].score, plan.candidates[1].score)
+	require.Equal(t, int64(41001), plan.candidates[0].account.ID)
+}
+
 func TestOpenAIGatewayService_SchedulerWrappersAndDefaults(t *testing.T) {
 	resetOpenAIAdvancedSchedulerSettingCacheForTest()
 
@@ -4160,4 +4183,72 @@ func TestOpenAISelectionFilterStats_SummaryWithoutBreakdownIsUnchanged(t *testin
 	withExtra := stats.summary("selection_order_empty")
 	require.Equal(t, "pool=3, filtered: model_rate_limited=2 runtime_blocked=1, selection_order_empty", withExtra,
 		"the trailing stage marker must stay last when no breakdown exists")
+}
+
+func TestOpenAITailLatencyRouting(t *testing.T) {
+	resetOpenAIAdvancedSchedulerSettingCacheForTest()
+	t.Cleanup(resetOpenAIAdvancedSchedulerSettingCacheForTest)
+	stats := newOpenAIAccountRuntimeStats()
+	s := &defaultOpenAIAccountScheduler{service: &OpenAIGatewayService{}, stats: stats}
+	accounts := []*Account{{ID: 1, Platform: PlatformOpenAI}, {ID: 2, Platform: PlatformOpenAI}}
+	req := OpenAIAccountScheduleRequest{RequestedModel: "gpt-6.1-sol"}
+	plan := func() openAIAccountLoadPlan {
+		return s.buildOpenAIAccountLoadPlan(context.Background(), req, accounts, nil)
+	}
+	diff := func() float64 { p := plan(); return p.candidates[0].score - p.candidates[1].score }
+	for i := 0; i < 100; i++ {
+		stats.recordTail(1, req.RequestedModel, 200, 900, time.Now())
+		ttft, total := 200, 900
+		if i < 2 {
+			ttft, total = 10000, 40000
+		}
+		stats.recordTail(2, req.RequestedModel, ttft, total, time.Now())
+		if i == 18 || i == 98 {
+			require.Zero(t, diff())
+		}
+	}
+	require.Positive(t, diff(), "P99 outliers must affect routing even with equal EWMA and P95")
+	require.Len(t, plan().selectionOrder, 2)
+	req.StickyAccountID = 2
+	require.Zero(t, diff())
+	req.StickyAccountID = 0
+	req.RequestedModel = "other"
+	require.Zero(t, diff())
+	for i := 0; i < 20; i++ {
+		stats.recordTail(1, req.RequestedModel, 250, 900, time.Now())
+		stats.recordTail(2, req.RequestedModel, 250, 22000, time.Now())
+	}
+	require.Positive(t, diff(), "slow overall P95 with identical first tokens")
+	require.Zero(t, stats.tail(2, req.RequestedModel, time.Now().Add(time.Hour)))
+}
+
+func TestOpenAITailLatencyForwardingAndFallback(t *testing.T) {
+	resetOpenAIAdvancedSchedulerSettingCacheForTest()
+	t.Cleanup(resetOpenAIAdvancedSchedulerSettingCacheForTest)
+	cfg := &config.Config{}
+	repo := &openAIAdvancedSchedulerSettingRepoStub{values: map[string]string{
+		openAIAdvancedSchedulerSettingKey:           "true",
+		SettingKeyOpenAIAdvancedSchedulerWeightTTFT: "2",
+		SettingKeyOpenAIAdvancedSchedulerLBTopK:     "1",
+	}}
+	svc := &OpenAIGatewayService{cfg: cfg, rateLimitService: &RateLimitService{settingService: NewSettingService(repo, cfg)}}
+	accounts := []*Account{{ID: 1, Platform: PlatformOpenAI}, {ID: 2, Platform: PlatformOpenAI}}
+	first := 200
+	for _, model := range []string{quickStartModel, "other"} {
+		for i := 0; i < 20; i++ {
+			for idx, a := range accounts {
+				svc.ReportOpenAIForwardLatency(a, model, true, &OpenAIForwardResult{FirstTokenMs: &first, Duration: time.Duration(1+idx*20) * time.Second})
+			}
+		}
+	}
+	scheduler := svc.getOpenAIAccountScheduler(context.Background()).(*defaultOpenAIAccountScheduler)
+	penalty := func(model string) float64 {
+		p := scheduler.buildOpenAIAccountLoadPlan(context.Background(), OpenAIAccountScheduleRequest{RequestedModel: model}, accounts, nil)
+		require.Equal(t, 1, p.topK)
+		require.Len(t, p.selectionOrder, 2)
+		require.Equal(t, int64(1), p.selectionOrder[0].account.ID)
+		return p.candidates[0].score - p.candidates[1].score
+	}
+	require.Greater(t, penalty(quickStartModel), penalty("other"))
+	require.False(t, scheduler.applyTailPenalty(OpenAIAccountScheduleRequest{RequestedModel: quickStartModel}, []openAIAccountCandidateScore{{account: accounts[0]}, {account: accounts[1]}}, 0, time.Now()))
 }

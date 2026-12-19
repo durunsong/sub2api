@@ -133,3 +133,22 @@ func TestDashboardHandler_GetUserUsageTrend_UsesCache(t *testing.T) {
 		require.Equal(t, tc.calls, repo.usersTrendCalls.Load())
 	}
 }
+
+func (r *dashboardUsageRepoCacheProbe) GetDashboardStats(context.Context) (*usagestats.DashboardStats, error) {
+	return &usagestats.DashboardStats{TotalUsers: 12, TodayNewUsers: 3}, nil
+}
+func TestDashboardHandler_NewUsers(t *testing.T) {
+	resetDashboardReadCachesForTest()
+	t.Cleanup(resetDashboardReadCachesForTest)
+	h := NewDashboardHandler(service.NewDashboardService(&dashboardUsageRepoCacheProbe{}, nil, nil, nil), nil)
+	router := gin.New()
+	router.GET("/stats", h.GetStats)
+	router.GET("/snapshot", h.GetSnapshotV2)
+	for _, path := range []string{"/stats", "/snapshot?include_trend=false&include_model_stats=false&timezone=UTC"} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Contains(t, rec.Body.String(), `"today_new_users":3`)
+		require.Contains(t, rec.Body.String(), `"total_users":12`)
+	}
+}

@@ -12,6 +12,12 @@ export default {
     switchToDark: 'Switch to Dark Mode',
     dashboard: 'Dashboard',
     login: 'Login',
+    register: 'Sign Up Free',
+    prices: 'View Subscription Prices',
+    pricesFailed: 'Could not load prices. Please try again later.',
+    noPlans: 'No subscriptions are on sale right now.',
+    choosePlan: 'Choose a subscription',
+    freeBalance: 'Sign up with email for {balance} in free credit',
     getStarted: 'Get Started',
     goToDashboard: 'Go to Dashboard',
     // User-focused value proposition

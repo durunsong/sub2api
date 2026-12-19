@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/stretchr/testify/require"
 )
@@ -153,6 +154,7 @@ func TestDashboardService_CacheHitFresh(t *testing.T) {
 	entry := dashboardStatsCacheEntry{
 		Stats:     stats,
 		UpdatedAt: time.Now().Unix(),
+		LocalDay:  timezone.Today().Format("2006-01-02"),
 	}
 	payload, err := json.Marshal(entry)
 	require.NoError(t, err)
@@ -180,6 +182,30 @@ func TestDashboardService_CacheHitFresh(t *testing.T) {
 	require.Equal(t, int32(0), atomic.LoadInt32(&repo.calls))
 	require.Equal(t, int32(1), atomic.LoadInt32(&cache.getCalls))
 	require.Equal(t, int32(0), atomic.LoadInt32(&cache.setCalls))
+}
+
+func TestDashboardService_CacheHitFromPreviousLocalDay_IsEvicted(t *testing.T) {
+	oldStats := &usagestats.DashboardStats{TotalUsers: 4}
+	payload, err := json.Marshal(dashboardStatsCacheEntry{
+		Stats:     oldStats,
+		UpdatedAt: time.Now().Unix(),
+		LocalDay:  timezone.Today().AddDate(0, 0, -1).Format("2006-01-02"),
+	})
+	require.NoError(t, err)
+
+	cache := &dashboardCacheStub{
+		get: func(ctx context.Context) (string, error) { return string(payload), nil },
+	}
+	repo := &usageRepoStub{stats: &usagestats.DashboardStats{TotalUsers: 5}}
+	aggRepo := &dashboardAggregationRepoStub{watermark: time.Unix(0, 0).UTC()}
+	cfg := &config.Config{Dashboard: config.DashboardCacheConfig{Enabled: true}, DashboardAgg: config.DashboardAggregationConfig{Enabled: true}}
+	svc := NewDashboardService(repo, aggRepo, cache, cfg)
+
+	got, err := svc.GetDashboardStats(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, int64(5), got.TotalUsers)
+	require.Equal(t, int32(1), atomic.LoadInt32(&cache.delCalls))
+	require.Equal(t, int32(1), atomic.LoadInt32(&repo.calls))
 }
 
 func TestDashboardService_CacheMiss_StoresCache(t *testing.T) {
@@ -252,6 +278,7 @@ func TestDashboardService_CacheHitStale_TriggersAsyncRefresh(t *testing.T) {
 	entry := dashboardStatsCacheEntry{
 		Stats:     staleStats,
 		UpdatedAt: time.Now().Add(-defaultDashboardStatsFreshTTL * 2).Unix(),
+		LocalDay:  timezone.Today().Format("2006-01-02"),
 	}
 	payload, err := json.Marshal(entry)
 	require.NoError(t, err)

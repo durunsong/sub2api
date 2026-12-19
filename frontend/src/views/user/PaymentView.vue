@@ -738,7 +738,7 @@ const visibleSubscriptionPlanDurationFilters = computed(() =>
 )
 
 function subscriptionPlanPlatformLabel(platform: string): string {
-  if (platform === ZHIPU_PLAN_FILTER) return '智普-GLM Plan MAX'
+  if (platform === ZHIPU_PLAN_FILTER) return '智谱-GLM Plan MAX'
   return subscriptionPlanFilterLabel(platform)
 }
 

@@ -34,7 +34,7 @@ import { useI18n } from 'vue-i18n'
 import type { SubscriptionType, GroupPlatform } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
-import { userFacingPlatform, userFacingPlatformText } from '@/utils/platformColors'
+import { normalizeDisplayText, userFacingPlatform, userFacingPlatformText } from '@/utils/platformColors'
 import PlatformIcon from './PlatformIcon.vue'
 
 interface Props {
@@ -79,7 +79,7 @@ const visualPlatform = computed(() =>
   props.userFacing && props.platform ? userFacingPlatform(props.platform) : props.platform
 )
 const displayName = computed(() =>
-  props.userFacing ? userFacingPlatformText(props.name) : props.name
+  props.userFacing ? userFacingPlatformText(props.name) : normalizeDisplayText(props.name)
 )
 
 // 是否有专属倍率（且与默认倍率不同）

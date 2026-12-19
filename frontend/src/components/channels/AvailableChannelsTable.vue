@@ -296,6 +296,7 @@ import SupportedModelChip from './SupportedModelChip.vue'
 import type { UserAvailableChannel, UserAvailableGroup, UserChannelPlatformSection } from '@/api/channels'
 import type { GroupPlatform, SubscriptionType } from '@/types'
 import {
+  normalizeDisplayText,
   platformBadgeClass,
   platformLabel,
   userFacingPlatform,
@@ -331,7 +332,7 @@ function displayPlatformLabel(platform: string): string {
 }
 
 function displayText(value: string): string {
-  return props.userFacing ? userFacingPlatformText(value) : value
+  return props.userFacing ? userFacingPlatformText(value) : normalizeDisplayText(value)
 }
 
 function exclusiveGroups(section: UserChannelPlatformSection): UserAvailableGroup[] {

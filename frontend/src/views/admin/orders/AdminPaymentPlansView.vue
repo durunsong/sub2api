@@ -25,7 +25,7 @@
       <!-- Plans Table -->
       <DataTable :columns="planColumns" :data="filteredPlans" :loading="plansLoading">
         <template #cell-name="{ value, row }">
-          <span class="text-sm font-medium" :class="getPlanNameClass(row.group_id)">{{ value }}</span>
+          <span class="text-sm font-medium" :class="getPlanNameClass(row.group_id)">{{ normalizeDisplayText(value) }}</span>
         </template>
         <template #cell-group_id="{ value }">
           <span v-if="isGroupMissing(value)" class="text-sm">
@@ -107,7 +107,7 @@ import Icon from '@/components/icons/Icon.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import PlanEditDialog from './PlanEditDialog.vue'
 import { currencySymbol } from '@/components/payment/currency'
-import { platformTextClass } from '@/utils/platformColors'
+import { normalizeDisplayText, platformTextClass } from '@/utils/platformColors'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -187,6 +187,7 @@ const filteredPlans = computed(() => {
     const haystack = [
       String(plan.id),
       plan.name,
+      normalizeDisplayText(plan.name),
       plan.description,
       plan.currency,
       String(plan.price),

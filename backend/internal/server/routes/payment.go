@@ -70,6 +70,7 @@ func RegisterPaymentRoutes(
 	publicRateLimiter := ratelimit.NewRateLimiter(redisClient)
 	public := v1.Group("/payment/public")
 	{
+		public.GET("/subscription-prices", publicRateLimiter.Limit("payment-public-prices", 30, time.Minute), paymentHandler.GetPublicSubscriptionPrices)
 		public.POST("/orders/verify",
 			publicRateLimiter.Limit("payment-public-order-verify", publicOrderVerifyRateLimit, publicOrderVerifyRateLimitWindow),
 			paymentHandler.VerifyOrderPublic)

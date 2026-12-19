@@ -242,6 +242,7 @@ export interface PublicSettings {
   home_content: string
   compact_home_enabled: boolean
   hide_ccs_import_button: boolean
+  default_balance?: number
   payment_enabled: boolean
   risk_control_enabled: boolean
   table_default_page_size: number

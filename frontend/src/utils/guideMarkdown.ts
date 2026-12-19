@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify'
+import { normalizeDisplayText } from './platformColors'
 import { marked } from 'marked'
 
 export function renderGuideMarkdown(content: string, search = '') {
@@ -50,6 +51,13 @@ export function renderGuideMarkdown(content: string, search = '') {
     used.add(id)
     return { id, text, level: Number(el.tagName.slice(1)) }
   })
+  // Preserve existing heading IDs, hrefs, model examples and clipboard content.
+  const labels = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT)
+  while (labels.nextNode()) {
+    const node = labels.currentNode as Text
+    if (!node.parentElement?.closest('pre,code,kbd')) node.data = normalizeDisplayText(node.data)
+  }
+  elements.forEach((el, index) => { headings[index].text = (el.textContent ?? '').trim() })
   for (const image of fragment.querySelectorAll('img')) {
     image.setAttribute('loading', 'lazy')
     image.setAttribute('referrerpolicy', 'no-referrer')

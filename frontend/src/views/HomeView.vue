@@ -58,6 +58,21 @@
             <Icon v-else name="moon" size="md" />
           </button>
           <router-link
+            v-if="!isAuthenticated && registrationEnabled"
+            to="/register"
+            class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-dark-700 dark:text-dark-200 dark:hover:bg-dark-800"
+          >
+            {{ t('home.register') }}
+          </router-link>
+          <button
+            v-if="subscriptionEnabled"
+            type="button"
+            @click="openPrices"
+            class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:text-dark-300 dark:hover:bg-dark-800"
+          >
+            {{ t('home.prices') }}
+          </button>
+          <router-link
             :to="isAuthenticated ? dashboardPath : '/login'"
             class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
           >
@@ -76,12 +91,31 @@
         />
         <h1 class="[overflow-wrap:anywhere] text-3xl font-bold md:text-4xl">{{ siteName }}</h1>
         <p class="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-base text-gray-600 dark:text-dark-300">{{ siteSubtitle }}</p>
-        <router-link
-          :to="isAuthenticated ? dashboardPath : '/login'"
-          class="mt-8 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
-        >
-          {{ isAuthenticated ? t('home.goToDashboard') : t('home.login') }}
-        </router-link>
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <router-link
+            :to="isAuthenticated ? dashboardPath : (registrationEnabled ? '/register' : '/login')"
+            class="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            {{ isAuthenticated ? t('home.goToDashboard') : (registrationEnabled ? t('home.register') : t('home.login')) }}
+          </router-link>
+          <button
+            v-if="subscriptionEnabled"
+            type="button"
+            @click="openPrices"
+            class="inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-dark-700 dark:text-dark-200 dark:hover:bg-dark-800"
+          >
+            {{ t('home.prices') }}
+          </button>
+        </div>
+        <p v-if="freeTrialBalanceText" class="mt-4 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+          {{ t('home.freeBalance', { balance: freeTrialBalanceText }) }}
+        </p>
+        <details v-if="registrationEnabled || isAuthenticated" class="mt-6 text-left text-sm">
+          <summary class="cursor-pointer text-center font-medium">{{ t('home.showcase.firstRequest.title') }}</summary>
+          <ol class="mt-3 list-decimal space-y-2 pl-5">
+            <li v-for="item in firstRequestSteps" :key="item.title"><strong>{{ item.title }}</strong> · {{ item.desc }}</li>
+          </ol>
+        </details>
       </div>
     </main>
 
@@ -201,7 +235,14 @@
             </svg>
           </router-link>
           <router-link
-            v-else
+            v-else-if="registrationEnabled"
+            to="/register"
+            class="hover-pop hidden items-center rounded-full border border-slate-300 bg-white/80 sm:inline-flex px-4 py-2 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
+          >
+            {{ t('home.register') }}
+          </router-link>
+          <router-link
+            v-if="!isAuthenticated"
             to="/login"
             class="hover-pop inline-flex items-center rounded-full bg-slate-950 px-4 py-2 text-xs font-medium text-white shadow-lg shadow-cyan-950/20 transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-cyan-50"
           >
@@ -247,16 +288,24 @@
             </p>
 
             <!-- CTA Button -->
-            <div v-reveal="{ delay: 280 }" class="flex flex-col items-center gap-4 sm:flex-row lg:justify-start">
+            <div v-reveal="{ delay: 280 }" class="flex flex-wrap items-center justify-center gap-4 lg:justify-start">
               <router-link
-                :to="isAuthenticated ? dashboardPath : '/login'"
+                :to="isAuthenticated ? dashboardPath : (registrationEnabled ? '/register' : '/login')"
                 class="cta-orbit inline-flex items-center rounded-full px-7 py-3 text-base font-semibold text-slate-950 shadow-xl shadow-cyan-950/20"
               >
-                {{ isAuthenticated ? t('home.goToDashboard') : t('home.getStarted') }}
+                {{ isAuthenticated ? t('home.goToDashboard') : (registrationEnabled ? t('home.register') : t('home.login')) }}
                 <Icon name="arrowRight" size="md" class="cta-arrow ml-2" :stroke-width="2" />
               </router-link>
-              <div class="text-xs font-medium uppercase tracking-[0.26em] text-slate-500 dark:text-slate-400">
-                {{ t('home.showcase.ctaMeta') }}
+              <button
+                v-if="subscriptionEnabled"
+                type="button"
+                @click="openPrices"
+                class="inline-flex items-center rounded-full border border-slate-300/80 bg-white/70 px-6 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/15"
+              >
+                {{ t('home.prices') }}
+              </button>
+              <div v-if="freeTrialBalanceText" class="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {{ t('home.freeBalance', { balance: freeTrialBalanceText }) }}
               </div>
             </div>
           </div>
@@ -598,6 +647,40 @@
           </div>
         </section>
 
+        <!-- First Request Tutorial -->
+        <section
+          v-if="registrationEnabled || isAuthenticated"
+          v-reveal="{ delay: 0 }"
+          class="mb-8 rounded-[2rem] border border-cyan-200/70 bg-cyan-50/70 p-7 shadow-sm dark:border-cyan-300/10 dark:bg-cyan-400/[0.06] md:p-9"
+        >
+          <div class="grid gap-6 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
+            <div>
+              <div class="mb-3 text-xs font-bold uppercase tracking-[0.28em] text-cyan-700 dark:text-cyan-300">
+                {{ t('home.showcase.firstRequest.eyebrow') }}
+              </div>
+              <h2 class="mb-3 text-2xl font-black tracking-[-0.03em] text-slate-950 dark:text-white md:text-3xl">
+                {{ t('home.showcase.firstRequest.title') }}
+              </h2>
+              <p class="text-sm leading-7 text-slate-600 dark:text-slate-300">
+                {{ t('home.showcase.firstRequest.description') }}
+              </p>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div
+                v-for="(item, index) in firstRequestSteps"
+                :key="item.title"
+                class="rounded-2xl border border-white/80 bg-white/80 p-4 dark:border-white/10 dark:bg-white/[0.07]"
+              >
+                <div class="mb-3 text-xs font-black uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">
+                  0{{ index + 1 }}
+                </div>
+                <h3 class="mb-2 text-sm font-bold text-slate-950 dark:text-white">{{ item.title }}</h3>
+                <p class="text-xs leading-6 text-slate-600 dark:text-slate-400">{{ item.desc }}</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Workflow Strip -->
         <section class="grid gap-4 md:grid-cols-3">
           <div
@@ -643,9 +726,27 @@
       </div>
     </footer>
   </div>
+  <BaseDialog v-if="pricesOpen && subscriptionEnabled" :show="true" :title="t('home.prices')" @close="pricesOpen = false">
+    <p v-if="pricesLoading" role="status">{{ t('common.loading') }}</p>
+    <p v-else-if="pricesFailed" role="alert">{{ t('home.pricesFailed') }}</p>
+    <p v-else-if="!prices.length">{{ t('home.noPlans') }}</p>
+    <ul v-else class="divide-y divide-gray-200 dark:divide-dark-700">
+      <li v-for="(plan, index) in prices" :key="index" class="flex items-baseline justify-between gap-4 py-3 text-sm">
+        <span class="break-words [overflow-wrap:anywhere]">{{ userFacingPlatformText(plan.name) }}</span>
+        <strong class="shrink-0 tabular-nums">{{ currencySymbol(plan.currency || 'USD') }}{{ plan.price }} {{ plan.currency }}</strong>
+      </li>
+    </ul>
+    <template #footer>
+      <router-link v-if="!pricesFailed && !pricesLoading && prices.length" :to="pricePath" class="btn btn-primary">{{ t('home.choosePlan') }}</router-link>
+    </template>
+  </BaseDialog>
 </template>
 
 <script setup lang="ts">
+import BaseDialog from '@/components/common/BaseDialog.vue'
+import { currencySymbol } from '@/components/payment/currency'
+import { userFacingPlatformText } from '@/utils/platformColors'
+import type { PublicSubscriptionPrice } from '@/api/payment'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore, useAppStore } from '@/stores'
@@ -711,6 +812,37 @@ const docUrl = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.doc_url
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
 const hasHomeContent = computed(() => homeContent.value.trim().length > 0)
 const compactHomeEnabled = computed(() => appStore.cachedPublicSettings?.compact_home_enabled === true)
+const registrationEnabled = computed(() => appStore.cachedPublicSettings?.registration_enabled === true && !appStore.cachedPublicSettings.backend_mode_enabled)
+const subscriptionEnabled = computed(() => appStore.cachedPublicSettings?.payment_enabled === true &&
+  !appStore.cachedPublicSettings.backend_mode_enabled && isFeatureFlagEnabled(FeatureFlags.subscription))
+const freeTrialBalanceText = computed(() => {
+  const balance = appStore.cachedPublicSettings?.default_balance
+  if (isAuthenticated.value || !registrationEnabled.value || typeof balance !== 'number' || !Number.isFinite(balance) || balance <= 0) return ''
+  return `$${balance}`
+})
+const prices = ref<PublicSubscriptionPrice[]>([])
+const pricesOpen = ref(false)
+const pricesLoading = ref(false)
+const pricesFailed = ref(false)
+async function openPrices() {
+  pricesOpen.value = true
+  if (pricesLoading.value) return
+  pricesLoading.value = true
+  pricesFailed.value = false
+  try {
+    const { paymentAPI } = await import('@/api/payment')
+    prices.value = (await paymentAPI.getPublicPrices()).data
+  } catch {
+    pricesFailed.value = true
+  } finally {
+    pricesLoading.value = false
+  }
+}
+const pricePath = computed(() =>
+  isAuthenticated.value
+    ? '/purchase?tab=subscription'
+    : { path: '/login', query: { redirect: '/purchase?tab=subscription' } },
+)
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
 
 const operationCards = computed(() => [
@@ -748,6 +880,21 @@ const workflowItems = computed(() => [
   {
     title: t('home.showcase.workflow.viewUsage.title'),
     desc: t('home.showcase.workflow.viewUsage.description'),
+  },
+])
+
+const firstRequestSteps = computed(() => [
+  {
+    title: isAuthenticated.value ? t('home.dashboard') : t('home.showcase.firstRequest.steps.register.title'),
+    desc: isAuthenticated.value ? t('home.goToDashboard') : t('home.showcase.firstRequest.steps.register.description'),
+  },
+  {
+    title: t('home.showcase.firstRequest.steps.key.title'),
+    desc: t('home.showcase.firstRequest.steps.key.description'),
+  },
+  {
+    title: t('home.showcase.firstRequest.steps.request.title'),
+    desc: t('home.showcase.firstRequest.steps.request.description'),
   },
 ])
 

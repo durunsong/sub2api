@@ -363,6 +363,7 @@ type PublicSettings struct {
 	HomeContent                         string
 	CompactHomeEnabled                  bool
 	HideCcsImportButton                 bool
+	DefaultBalance                      float64
 
 	PurchaseSubscriptionEnabled bool
 	PurchaseSubscriptionURL     string

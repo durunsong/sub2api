@@ -53,3 +53,10 @@ describe('guide article markup shared by the editor and reader', () => {
     expect(html).not.toMatch(/<iframe|href="javascript:/i)
   })
 })
+
+it('normalizes display text without rewriting snippets, links or heading anchors', () => {
+  const { html, headings } = renderGuideMarkdown('## Gork\n\n[智普](https://example.org/Gork) `Gork`')
+  expect(headings[0]).toEqual({ id: 'gork', text: 'Grok', level: 2 })
+  expect(html).toContain('href="https://example.org/Gork">智谱</a>')
+  expect(html).toContain('<code>Gork</code>')
+})

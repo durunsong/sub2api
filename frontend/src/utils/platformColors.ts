@@ -384,8 +384,16 @@ export function userFacingPlatform<T extends string>(p: T): T | 'anthropic' {
   return p === 'kiro' ? 'anthropic' : p
 }
 
+// Display only. Do not rewrite raw model IDs or unrelated tiers such as Pro 5x.
+export function normalizeDisplayText(value: string | null | undefined): string {
+  return (value ?? '')
+    .replace(/\bgork\b/gi, 'Grok')
+    .replace(/智普/g, '智谱')
+    .replace(/\b(?:Chat)?GPT[-_ ]*Pro[ \t]+(?:20|50)[x×](?!\w)/gi, 'ChatGPT-Pro 50x')
+}
+
 export function userFacingPlatformText(value: string | null | undefined): string {
-  return value?.replace(/\bkiro\b/gi, 'Claude') ?? ''
+  return normalizeDisplayText(value).replace(/\bkiro\b/gi, 'Claude')
 }
 
 export function platformSearchText(p: string): string {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeDisplayText } from '@/utils/platformColors'
 import { computed, onMounted, onBeforeUnmount, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -179,7 +180,7 @@ watch([() => route.params.id, listState, retryCount], async ([id], _, onCleanup)
               <h3 class="mb-1 px-2 text-xs font-semibold text-gray-600 dark:text-dark-300">{{ category || t('guideReader.general') }}</h3>
               <ul>
                 <li v-for="item in items" :key="item.id">
-                  <RouterLink :to="guideLink(item.id)" class="block break-words rounded-md px-2 py-2 text-sm hover:bg-gray-100 dark:hover:bg-dark-700" exact-active-class="bg-primary-50 font-semibold text-primary-700 dark:bg-primary-950 dark:text-primary-300" @click="menuOpen = false">{{ item.title }}</RouterLink>
+                  <RouterLink :to="guideLink(item.id)" class="block break-words rounded-md px-2 py-2 text-sm hover:bg-gray-100 dark:hover:bg-dark-700" exact-active-class="bg-primary-50 font-semibold text-primary-700 dark:bg-primary-950 dark:text-primary-300" @click="menuOpen = false">{{ normalizeDisplayText(item.title) }}</RouterLink>
                 </li>
               </ul>
             </div>
@@ -196,10 +197,10 @@ watch([() => route.params.id, listState, retryCount], async ([id], _, onCleanup)
             <GuideReaderArticle :article="article" :scroll-offset="readingOffset" :search="selection?.id === article.id ? selection.term : ''" />
             <footer v-if="previous || next" class="mt-10 grid grid-cols-2 gap-4 border-t border-gray-200 pt-5 dark:border-dark-700">
               <RouterLink v-if="previous" :to="guideLink(previous.id)" rel="prev" class="min-w-0 break-words text-sm hover:underline">
-                <span class="mb-1 flex items-center gap-1 text-xs text-gray-600 dark:text-dark-300"><Icon name="arrowLeft" size="xs" aria-hidden="true" />{{ t('guideReader.previous') }}</span>{{ previous.title }}
+                <span class="mb-1 flex items-center gap-1 text-xs text-gray-600 dark:text-dark-300"><Icon name="arrowLeft" size="xs" aria-hidden="true" />{{ t('guideReader.previous') }}</span>{{ normalizeDisplayText(previous.title) }}
               </RouterLink>
               <RouterLink v-if="next" :to="guideLink(next.id)" rel="next" class="col-start-2 min-w-0 break-words text-right text-sm hover:underline">
-                <span class="mb-1 flex items-center justify-end gap-1 text-xs text-gray-600 dark:text-dark-300">{{ t('guideReader.next') }}<Icon name="arrowRight" size="xs" aria-hidden="true" /></span>{{ next.title }}
+                <span class="mb-1 flex items-center justify-end gap-1 text-xs text-gray-600 dark:text-dark-300">{{ t('guideReader.next') }}<Icon name="arrowRight" size="xs" aria-hidden="true" /></span>{{ normalizeDisplayText(next.title) }}
               </RouterLink>
             </footer>
           </template>

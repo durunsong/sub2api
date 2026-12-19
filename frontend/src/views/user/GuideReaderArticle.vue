@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeDisplayText } from '@/utils/platformColors'
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -124,7 +125,7 @@ watch([body, rendered, () => route.hash], (_, __, onCleanup) => {
   <article class="min-w-0">
     <header class="mb-6 border-b border-gray-200 pb-5 dark:border-dark-700">
       <p v-if="article.category" class="mb-2 text-sm font-medium text-gray-600 dark:text-dark-300">{{ article.category }}</p>
-      <h1 class="break-words text-3xl font-semibold tracking-tight text-gray-950 dark:text-white md:text-4xl">{{ article.title }}</h1>
+      <h1 class="break-words text-3xl font-semibold tracking-tight text-gray-950 dark:text-white md:text-4xl">{{ normalizeDisplayText(article.title) }}</h1>
     </header>
     <div class="reading-area">
       <div class="reading-columns" :class="{ 'with-outline': rendered.headings.length && !rendered.hasImageSteps }">

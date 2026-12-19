@@ -50,6 +50,16 @@ export default {
       defaultSubtitle: 'Reliable AI API and Token services',
       description: 'Skip account upkeep and complicated setup. Sign in to check your balance, usage, and bills in one place. Built for coding, automation, and team workflows, with reliability, transparency, and ease at the core.',
       ctaMeta: 'Pay as you go · Clear balance · Built to last',
+      firstRequest: {
+        eyebrow: 'FIRST REQUEST GUIDE',
+        title: 'Send your first request in three steps',
+        description: 'Use an OpenAI-compatible chat group for this example. Keep your key private.',
+        steps: {
+          register: { title: 'Register directly', description: 'Choose free registration, finish email verification, and open the dashboard.' },
+          key: { title: 'Create an API Key', description: 'Open API Keys, select a chat group and create a key. Copy the base URL and key from Use Key.' },
+          request: { title: 'Send a request', description: 'Enter both in your client, choose an available model, and send “Reply OK”. Check Usage for the request.' },
+        },
+      },
       cockpit: {
         brandNetwork: 'AI ACCESS NETWORK',
         online: 'SERVICE ONLINE',

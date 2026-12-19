@@ -126,7 +126,7 @@
         >
           <template #cell-name="{ value }">
             <span class="font-medium text-gray-900 dark:text-white">{{
-              value
+              normalizeDisplayText(value)
             }}</span>
           </template>
 
@@ -4340,7 +4340,7 @@ import EmptyState from "@/components/common/EmptyState.vue";
 import Select from "@/components/common/Select.vue";
 import KiroCacheRatioField from "@/components/admin/group/KiroCacheRatioField.vue";
 import PlatformIcon from "@/components/common/PlatformIcon.vue";
-import { platformLabel } from "@/utils/platformColors";
+import { normalizeDisplayText, platformLabel } from "@/utils/platformColors";
 import Icon from "@/components/icons/Icon.vue";
 import GroupI18nField from "@/components/admin/group/GroupI18nField.vue";
 import GroupRateMultipliersModal from "@/components/admin/group/GroupRateMultipliersModal.vue";

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeDisplayText } from '@/utils/platformColors'
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -152,10 +153,10 @@ const statusText = computed(() => state.value === 'closed' ? '' : t(`guideSearch
           class="cursor-pointer space-y-1 px-4 py-3 text-gray-900 [overflow-wrap:anywhere] hover:bg-gray-50 aria-selected:bg-primary-50 dark:text-gray-100 dark:hover:bg-gray-800 dark:aria-selected:bg-primary-950 sm:px-5"
           @mousedown.prevent @click="select(row)">
           <div class="flex items-baseline justify-between gap-3"><span class="text-base font-semibold">
-            <template v-for="(part, i) in row.title.split(matcher)" :key="i"><mark v-if="i % 2">{{ part }}</mark><template v-else>{{ part }}</template></template>
+            <template v-for="(part, i) in normalizeDisplayText(row.title).split(matcher)" :key="i"><mark v-if="i % 2">{{ part }}</mark><template v-else>{{ part }}</template></template>
           </span><span v-if="row.category" class="shrink-0 text-xs text-gray-500 dark:text-gray-400">{{ row.category }}</span></div>
           <p v-if="row.snippet" class="line-clamp-2 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-            <template v-for="(part, i) in row.snippet.split(matcher)" :key="i"><mark v-if="i % 2">{{ part }}</mark><template v-else>{{ part }}</template></template>
+            <template v-for="(part, i) in normalizeDisplayText(row.snippet).split(matcher)" :key="i"><mark v-if="i % 2">{{ part }}</mark><template v-else>{{ part }}</template></template>
           </p>
         </li>
       </ul>

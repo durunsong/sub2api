@@ -8986,6 +8986,7 @@
 </template>
 
 <script setup lang="ts">
+import { normalizeDisplayText } from '@/utils/platformColors'
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { listPlatformIds } from "@/constants/platformCatalog";
 import { useI18n } from "vue-i18n";
@@ -10516,7 +10517,7 @@ const defaultSubscriptionGroupOptions = computed<
 >(() =>
   subscriptionGroups.value.map((group) => ({
     value: group.id,
-    label: group.name,
+    label: normalizeDisplayText(group.name),
     description: group.description,
     platform: group.platform,
     subscriptionType: group.subscription_type,

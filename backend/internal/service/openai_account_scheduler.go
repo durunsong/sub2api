@@ -195,6 +195,7 @@ type openAIAccountRuntimeStats struct {
 }
 
 type openAIAccountRuntimeStat struct {
+	latency           accountLatency
 	errorRateEWMABits atomic.Uint64
 	ttftEWMABits      atomic.Uint64
 }
@@ -664,6 +665,7 @@ func (s *defaultOpenAIAccountScheduler) shouldEscapeStickyAccount(accountID int6
 }
 
 type openAIAccountCandidateScore struct {
+	tail      latencyTails
 	account   *Account
 	loadInfo  *AccountLoadInfo
 	loadKnown bool
@@ -1046,6 +1048,9 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 				item.score += weights.SessionSticky
 			}
 		}
+	}
+	if s.applyTailPenalty(req, candidates, weights.TTFT, now) {
+		plan.includeOverflowFallback = true
 	}
 	plan.candidates = candidates
 
@@ -2620,7 +2625,18 @@ func (s *OpenAIGatewayService) isOpenAIAccountTransportCompatible(account *Accou
 	return s.getOpenAIWSProtocolResolver().Resolve(account).Transport == requiredTransport
 }
 
+func (s *OpenAIGatewayService) ReportOpenAIForwardLatency(account *Account, model string, success bool, result *OpenAIForwardResult) {
+	if result == nil {
+		return
+	}
+	s.reportOpenAIScheduleResult(account, model, success, result.FirstTokenMs, result.Duration)
+}
+
 func (s *OpenAIGatewayService) ReportOpenAIAccountScheduleResult(account *Account, model string, success bool, firstTokenMs *int, observedErr ...error) bool {
+	return s.reportOpenAIScheduleResult(account, model, success, firstTokenMs, 0, observedErr...)
+}
+
+func (s *OpenAIGatewayService) reportOpenAIScheduleResult(account *Account, model string, success bool, firstTokenMs *int, duration time.Duration, observedErr ...error) bool {
 	if account == nil {
 		return false
 	}
@@ -2642,6 +2658,13 @@ func (s *OpenAIGatewayService) ReportOpenAIAccountScheduleResult(account *Accoun
 		return healthTripped
 	}
 	scheduler.ReportResult(accountID, success, firstTokenMs)
+	if success && duration > 0 && account.Platform == PlatformOpenAI && s.openaiAccountStats != nil {
+		first := 0
+		if firstTokenMs != nil {
+			first = *firstTokenMs
+		}
+		s.openaiAccountStats.recordTail(accountID, model, first, int(duration.Milliseconds()), time.Now())
+	}
 	return healthTripped
 }
 

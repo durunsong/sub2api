@@ -10,6 +10,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 )
 
@@ -36,6 +37,7 @@ type dashboardStatsRangeFetcher interface {
 type dashboardStatsCacheEntry struct {
 	Stats     *usagestats.DashboardStats `json:"stats"`
 	UpdatedAt int64                      `json:"updated_at"`
+	LocalDay  string                     `json:"local_day"`
 }
 
 // DashboardService 提供管理员仪表盘统计服务。
@@ -236,12 +238,17 @@ func (s *DashboardService) getCachedDashboardStats(ctx context.Context) (*usages
 		s.evictDashboardStatsCache(errors.New("仪表盘缓存缺少统计数据"))
 		return nil, false, ErrDashboardStatsCacheMiss
 	}
+	if entry.LocalDay != timezone.Today().Format(time.DateOnly) {
+		s.evictDashboardStatsCache(errors.New("仪表盘缓存跨本地日"))
+		return nil, false, ErrDashboardStatsCacheMiss
+	}
 
 	age := time.Since(time.Unix(entry.UpdatedAt, 0))
 	return entry.Stats, age <= s.cacheFreshTTL, nil
 }
 
 func (s *DashboardService) refreshDashboardStats(ctx context.Context) (*usagestats.DashboardStats, error) {
+	localDay := timezone.Today().Format(time.DateOnly)
 	stats, err := s.fetchDashboardStats(ctx)
 	if err != nil {
 		return nil, err
@@ -249,7 +256,7 @@ func (s *DashboardService) refreshDashboardStats(ctx context.Context) (*usagesta
 	s.applyAggregationStatus(ctx, stats)
 	cacheCtx, cancel := s.cacheOperationContext()
 	defer cancel()
-	s.saveDashboardStatsCache(cacheCtx, stats)
+	s.saveDashboardStatsCache(cacheCtx, stats, localDay)
 	return stats, nil
 }
 
@@ -267,6 +274,7 @@ func (s *DashboardService) refreshDashboardStatsAsync() {
 		ctx, cancel := context.WithTimeout(context.Background(), s.refreshTimeout)
 		defer cancel()
 
+		localDay := timezone.Today().Format(time.DateOnly)
 		stats, err := s.fetchDashboardStats(ctx)
 		if err != nil {
 			logger.LegacyPrintf("service.dashboard", "[Dashboard] 仪表盘缓存异步刷新失败: %v", err)
@@ -275,7 +283,7 @@ func (s *DashboardService) refreshDashboardStatsAsync() {
 		s.applyAggregationStatus(ctx, stats)
 		cacheCtx, cancel := s.cacheOperationContext()
 		defer cancel()
-		s.saveDashboardStatsCache(cacheCtx, stats)
+		s.saveDashboardStatsCache(cacheCtx, stats, localDay)
 	}()
 }
 
@@ -290,7 +298,7 @@ func (s *DashboardService) fetchDashboardStats(ctx context.Context) (*usagestats
 	return s.usageRepo.GetDashboardStats(ctx)
 }
 
-func (s *DashboardService) saveDashboardStatsCache(ctx context.Context, stats *usagestats.DashboardStats) {
+func (s *DashboardService) saveDashboardStatsCache(ctx context.Context, stats *usagestats.DashboardStats, localDay string) {
 	if s.cache == nil || stats == nil {
 		return
 	}
@@ -298,6 +306,7 @@ func (s *DashboardService) saveDashboardStatsCache(ctx context.Context, stats *u
 	entry := dashboardStatsCacheEntry{
 		Stats:     stats,
 		UpdatedAt: time.Now().Unix(),
+		LocalDay:  localDay,
 	}
 	data, err := json.Marshal(entry)
 	if err != nil {

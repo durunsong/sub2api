@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/config"
 )
 
 const (
@@ -41,6 +43,7 @@ type AccountQuotaReader interface {
 
 // BalanceNotifyService handles balance and quota threshold notifications.
 type BalanceNotifyService struct {
+	frontendURL              string
 	emailService             *EmailService
 	settingRepo              SettingRepository
 	accountRepo              AccountQuotaReader
@@ -163,7 +166,7 @@ func (s *BalanceNotifyService) dispatchBalanceLowEmail(ctx context.Context, user
 	siteName := s.getSiteName(ctx)
 	recipients := s.collectBalanceNotifyRecipients(user)
 	slog.Info("CheckBalanceAfterDeduction: sending notification",
-		"user_id", user.ID, "recipients", recipients, "new_balance", newBalance, "threshold", threshold)
+		"user_id", user.ID, "recipient_count", len(recipients))
 	s.sendBalanceLowEmails(ctx, recipients, user.ID, user.Username, user.Email, newBalance, threshold, siteName, rechargeURL, deductionKey)
 }
 
@@ -272,7 +275,7 @@ func (s *BalanceNotifyService) checkQuotaDimCrossings(ctx context.Context, accou
 
 // getBalanceNotifyConfig reads global balance notification settings.
 func (s *BalanceNotifyService) getBalanceNotifyConfig(ctx context.Context) (enabled bool, threshold float64, rechargeURL string) {
-	keys := []string{SettingKeyBalanceLowNotifyEnabled, SettingKeyBalanceLowNotifyThreshold, SettingKeyBalanceLowNotifyRechargeURL}
+	keys := []string{SettingKeyBalanceLowNotifyEnabled, SettingKeyBalanceLowNotifyThreshold, SettingKeyBalanceLowNotifyRechargeURL, SettingKeyFrontendURL}
 	settings, err := s.settingRepo.GetMultiple(ctx, keys)
 	if err != nil {
 		return false, 0, ""
@@ -283,7 +286,17 @@ func (s *BalanceNotifyService) getBalanceNotifyConfig(ctx context.Context) (enab
 			threshold = f
 		}
 	}
-	rechargeURL = settings[SettingKeyBalanceLowNotifyRechargeURL]
+	rechargeURL = strings.TrimSpace(settings[SettingKeyBalanceLowNotifyRechargeURL])
+	if config.ValidateAbsoluteHTTPURL(rechargeURL) != nil {
+		rechargeURL = ""
+		for _, base := range []string{settings[SettingKeyFrontendURL], s.frontendURL} {
+			base = strings.TrimRight(strings.TrimSpace(base), "/")
+			if config.ValidateAbsoluteHTTPURL(base) == nil && !strings.Contains(base, "?") {
+				rechargeURL = base + "/purchase"
+				break
+			}
+		}
+	}
 	return
 }
 

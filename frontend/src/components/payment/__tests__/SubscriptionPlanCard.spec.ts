@@ -130,6 +130,19 @@ describe("SubscriptionPlanCard", () => {
     expect(text).not.toContain("GLM");
   });
 
+  it('normalizes historical provider and Pro tier names in plan titles', () => {
+    const wrapper = mountPlanCard('openai', {
+      name: '智普 GPT-Pro 20x',
+      description: 'Gork plan',
+    })
+
+    expect(wrapper.text()).toContain('智谱 ChatGPT-Pro 50x')
+    expect(wrapper.text()).toContain('Grok plan')
+    expect(wrapper.text()).not.toContain('20x')
+    expect(wrapper.text()).not.toContain('Gork')
+    wrapper.unmount()
+  })
+
   it("shows GLM for OpenAI-compatible GLM plans while keeping regular OpenAI labels", () => {
     const glmText = mountPlanCard("openai", {
       name: "智普-GLM-月卡-1亿-token",
@@ -142,7 +155,7 @@ describe("SubscriptionPlanCard", () => {
 
     expect(glmText).toContain("GLM");
     expect(glmText).not.toContain("OpenAI");
-    expect(openAIText).toContain("OpenAI(GPT Pro 50x)");
+    expect(openAIText).toContain("OpenAI(ChatGPT-Pro 50x)");
   });
 
   it("does not show Antigravity model scopes for OpenAI plans", () => {
@@ -225,7 +238,7 @@ describe("SubscriptionPlanCard", () => {
       description: "Includes advanced models and priority support.",
     });
     const title = wrapper.get("h3");
-    const badge = wrapper.findAll("span").find((node) => node.text() === "OpenAI(GPT Pro 50x)");
+    const badge = wrapper.findAll("span").find((node) => node.text() === "OpenAI(ChatGPT-Pro 50x)");
     const price = wrapper.findAll("span").find((node) => node.text() === "123.45");
 
     expect(title.classes()).toContain("min-w-0");

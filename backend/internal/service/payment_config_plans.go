@@ -230,3 +230,27 @@ func (s *PaymentConfigService) GetPlan(ctx context.Context, id int64) (*dbent.Su
 	}
 	return plan, nil
 }
+
+// PublicSubscriptionPrice deliberately excludes checkout, group and routing metadata.
+type PublicSubscriptionPrice struct {
+	Name     string  `json:"name"`
+	Price    float64 `json:"price"`
+	Currency string  `json:"currency"`
+}
+
+func (s *PaymentConfigService) PublicSubscriptionPrices(ctx context.Context) ([]PublicSubscriptionPrice, error) {
+	flags, err := s.settingRepo.GetMultiple(ctx, []string{SettingPaymentEnabled, SettingKeySubscriptionEnabled, SettingKeyBackendModeEnabled})
+	if err != nil {
+		return nil, err
+	}
+	prices := []PublicSubscriptionPrice{}
+	if flags[SettingPaymentEnabled] != "true" || isFalseSettingValue(flags[SettingKeySubscriptionEnabled]) || flags[SettingKeyBackendModeEnabled] == "true" {
+		return prices, nil
+	}
+	err = s.entClient.SubscriptionPlan.Query().
+		Where(subscriptionplan.ForSaleEQ(true)).
+		Order(subscriptionplan.BySortOrder(), subscriptionplan.ByID()).
+		Select(subscriptionplan.FieldName, subscriptionplan.FieldPrice, subscriptionplan.FieldCurrency).
+		Scan(ctx, &prices)
+	return prices, err
+}

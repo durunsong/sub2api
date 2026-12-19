@@ -23,7 +23,13 @@ export interface PublicOrderVerifyResult {
   expires_at: string
 }
 
+export type PublicSubscriptionPrice = Pick<SubscriptionPlan, 'name' | 'price' | 'currency'>
+
 export const paymentAPI = {
+  getPublicPrices() {
+    return apiClient.get<PublicSubscriptionPrice[]>('/payment/public/subscription-prices')
+  },
+
   /** Get payment configuration (enabled types, limits, etc.) */
   getConfig() {
     return apiClient.get<PaymentConfig>('/payment/config')
