@@ -98,6 +98,24 @@ function mountPage(page: typeof LoginView | typeof RegisterView) {
   return wrapper
 }
 
+it('shows the decorative arrow only on the closed header contact', async () => {
+  setActivePinia(createPinia())
+  useAppStore().contactInfo = 'support-test'
+  const wrapper = mount(SupportContact)
+  try {
+    const arrow = () => wrapper.find('button .support-arrow')
+    expect(arrow().attributes('aria-hidden')).toBe('true')
+    await wrapper.get('button').trigger('click')
+    expect(arrow().exists()).toBe(false)
+    await wrapper.get('button').trigger('click')
+    expect(arrow().exists()).toBe(true)
+    await wrapper.setProps({ hint: 'auth.loginSupportHint' })
+    expect(arrow().exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it('uses the unboxed green WeChat icon only in the header', async () => {
   setActivePinia(createPinia())
   useAppStore().contactInfo = 'support-test'

@@ -14,7 +14,7 @@
       <button
         type="button"
         class="flex items-center gap-1.5 rounded-lg py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:text-dark-300 dark:hover:bg-dark-800 dark:hover:text-white"
-        :class="hint ? 'min-h-10 px-2.5' : 'h-9 px-2'"
+        :class="hint ? 'min-h-10 px-2.5' : 'relative h-9 px-2'"
         :title="hint ? undefined : t('nav.supportWechat')"
         :aria-label="t('nav.supportWechat')"
         :aria-expanded="visible"
@@ -30,6 +30,19 @@
           <path d="M9.5 4C5.91 4 3 6.46 3 9.5c0 1.73.86 3.28 2.22 4.31L4.5 16.5l2.72-1.36c.72.2 1.48.36 2.28.36.34 0 .67-.02 1-.06A4.7 4.7 0 0 1 10.2 14c0-2.9 2.69-5.25 6-5.25.17 0 .34.01.5.02C16.05 6.16 13.07 4 9.5 4zm-2 3.25a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8zm4 0a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8zM16.2 10c-2.76 0-5 1.9-5 4.25S13.44 18.5 16.2 18.5c.55 0 1.08-.07 1.57-.2l2.23 1.12-.62-2.05A3.9 3.9 0 0 0 21.2 14.25C21.2 11.9 18.96 10 16.2 10zm-1.7 2.85a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5zm3.4 0a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5z" />
         </svg>
         <span :class="{ 'support-label': !hint }">{{ t(hint ? 'nav.supportWechat' : 'nav.support') }}</span>
+        <svg
+          v-if="!hint && !visible"
+          class="support-arrow pointer-events-none absolute -left-[42px] top-7 h-[21px] w-[66px]"
+          aria-hidden="true"
+          viewBox="0 0 66 21"
+          fill="none"
+          stroke="#ee503e"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M2 6.4 C8 14.2 26 18.3 32.3 10.1 C36 4.3 24.8 3.4 24.6 10.4 C24.6 19 45 23.7 61.2 2.8" stroke-width="2.3" />
+          <path d="M50.6 5.1 Q56 2.8 62 2 Q62.2 6.5 60.2 12.4" stroke-width="2.7" />
+        </svg>
       </button>
       <div
         v-if="visible"
@@ -96,3 +109,13 @@ function onFocusOut(event: FocusEvent) {
 onClickOutside(contactRef, close)
 onKeyStroke('Escape', close)
 </script>
+
+<style scoped>
+button:is(:hover, :focus-visible) .support-arrow {
+  display: none;
+}
+
+@container (max-width: 850px) {
+  .support-arrow { display: none; }
+}
+</style>
