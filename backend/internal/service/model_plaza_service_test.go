@@ -165,7 +165,7 @@ func TestListPlazaGroups_CompositeAndOrdinaryGroupsDoNotLeakPlatforms(t *testing
 	}
 	require.Len(t, byName["anthropic-only"].Models, 1)
 	require.Equal(t, []PlazaModel{{
-		Name: "claude-sonnet", Platform: PlatformAnthropic, Pricing: byName["anthropic-only"].Models[0].Pricing,
+		ModelType: "text", BillingUnit: "token", Name: "claude-sonnet", Platform: PlatformAnthropic, Pricing: byName["anthropic-only"].Models[0].Pricing,
 	}}, byName["anthropic-only"].Models)
 	require.Len(t, byName["composite"].Models, 2)
 	require.Equal(t, []string{"claude-sonnet", "gpt-5"}, []string{
@@ -707,4 +707,77 @@ func TestPlazaModeFollowsPricingLookup(t *testing.T) {
 	require.Equal(t, "hidden", mode("openai", "Public-A"))
 	require.Equal(t, "official", mode("openai", "foo:tag"))
 	require.Empty(t, mode("openai", "foo:literal"))
+}
+
+func TestPlazaCatalogMedia(t *testing.T) {
+	ch := plazaPricedChannel(1, "ch", []int64{10}, "openai", "grok-imagine-video")
+	ch.ModelPricing[0].BillingMode = BillingModeVideo
+	ch.ModelPricing[0].PerRequestPrice = testPtrFloat64(0.4)
+	ch.ModelPricing = append(ch.ModelPricing, ChannelModelPricing{Platform: "openai", Models: []string{"art"}, BillingMode: BillingModeImage, PerRequestPrice: testPtrFloat64(0.5)})
+	g := Group{ID: 10, Platform: "openai", RateMultiplier: 1, VideoPrice480P: testPtrFloat64(0.2)}
+	groups, err := newPlazaService([]Channel{ch}, []Group{g}, nil).ListGroups(context.Background())
+	require.NoError(t, err)
+	v := groups[0].Models[1]
+	require.Equal(t, "second", v.BillingUnit)
+	require.Len(t, v.Pricing.Intervals, 2)
+	require.Equal(t, 0.2, *v.Pricing.Intervals[0].PerRequestPrice)
+	require.Equal(t, 0.4, *v.Pricing.Intervals[1].PerRequestPrice)
+	require.Len(t, v.OfficialPricing.Intervals, 2)
+	rt := ModelPlazaRuntime{Pricing: PlazaPricingSettings{Mode: "actual", ExchangeRate: 1, AboveOfficial: "official"}, RechargeMultiplier: 1}
+	visible := rt.ReferenceGroups(groups, nil)[0].Models
+	require.Nil(t, visible[1].Pricing)
+	require.Equal(t, "video", visible[1].ModelType)
+	rt.Pricing.Mode = "official"
+	image := rt.ReferenceGroups(groups, nil)[0].Models[0]
+	require.Equal(t, "image", image.ModelType)
+	require.Equal(t, "image", image.BillingUnit)
+	require.Nil(t, image.Pricing)
+	require.Nil(t, image.OfficialPricing)
+}
+
+func TestPlazaCatalogBillingUnits(t *testing.T) {
+	g := &Group{VideoPrice480P: testPtrFloat64(8), VideoModelPrices: map[string]map[string]float64{"muse-video": {"720p": 0.6}}}
+	svc := &ModelPlazaService{}
+	muse := PlazaModel{Name: "muse-video", Pricing: &ChannelModelPricing{BillingMode: BillingModeVideo, PerRequestPrice: testPtrFloat64(5)}}
+	svc.fillDisplayPricing(context.Background(), &muse, g)
+	require.Nil(t, muse.OfficialPricing)
+	require.Len(t, muse.Pricing.Intervals, 1)
+	require.Equal(t, 0.6, *muse.Pricing.Intervals[0].PerRequestPrice)
+	for _, tc := range []struct {
+		name       string
+		mode       BillingMode
+		kind, unit string
+	}{
+		{"grok-imagine-video", BillingModePerRequest, "video", "request"},
+		{"Midjourney V7", BillingModePerRequest, "image", "request"},
+		{"gpt-image-2", BillingModeToken, "image", "token"},
+		{"custom-video", BillingModeVideo, "video", "second"},
+		{"custom", BillingModePerRequest, "text", "request"},
+	} {
+		m := PlazaModel{Name: tc.name, Pricing: &ChannelModelPricing{BillingMode: tc.mode, PerRequestPrice: testPtrFloat64(0.9)}}
+		svc.fillDisplayPricing(context.Background(), &m, &Group{})
+		require.Equal(t, tc.kind, m.ModelType, tc.name)
+		require.Equal(t, tc.unit, m.BillingUnit, tc.name)
+		require.Nil(t, m.OfficialPricing)
+	}
+}
+
+func TestPlazaMixedVideoUnits(t *testing.T) {
+	ch := plazaPricedChannel(1, "ch", []int64{1}, "openai", "grok-imagine-video")
+	ch.ModelPricing[0].BillingMode = BillingModePerRequest
+	ch.ModelPricing[0].PerRequestPrice = testPtrFloat64(50)
+	g := Group{ID: 1, Platform: "openai", VideoRateIndependent: true, VideoRateMultiplier: 0.5, RateMultiplier: 1, VideoPrice480P: testPtrFloat64(0.01)}
+	groups, err := newPlazaService([]Channel{ch}, []Group{g}, nil).ListGroups(context.Background())
+	require.NoError(t, err)
+	rt := ModelPlazaRuntime{Pricing: PlazaPricingSettings{Mode: "actual", ExchangeRate: 1, AboveOfficial: "official"}, RechargeMultiplier: 1}
+	m := rt.ReferenceGroups(groups, nil)[0].Models[0]
+	require.Equal(t, "second", m.BillingUnit)
+	require.Equal(t, []string{"720p"}, m.RequestTiers)
+	require.Len(t, m.Pricing.Intervals, 2)
+	require.Equal(t, 25.0, *m.Pricing.Intervals[1].PerRequestPrice)
+	rt.Pricing.Mode = "official"
+	restricted := rt.ReferenceGroups(groups, nil)[0].Models[0]
+	require.Empty(t, restricted.RequestTiers)
+	require.Nil(t, restricted.Pricing)
+	require.Len(t, restricted.OfficialPricing.Intervals, 2)
 }

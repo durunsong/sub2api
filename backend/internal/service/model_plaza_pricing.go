@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -157,18 +158,18 @@ func (rt ModelPlazaRuntime) ReferenceGroups(groups []PlazaGroup, userRates map[i
 				m.Pricing = nil
 			} else if m.Pricing != nil {
 				localRate := rate
-				switch m.Pricing.BillingMode {
-				case BillingModeImage:
-					if g.ImageRateIndependent {
-						localRate = math.Max(0, g.ImageRateMultiplier)
-					}
-				case BillingModeVideo:
+				switch {
+				case m.BillingUnit == "second" || (m.ModelType == "video" && m.BillingUnit == "request") || m.Pricing.BillingMode == BillingModeVideo:
 					if g.VideoRateIndependent {
 						localRate = math.Max(0, g.VideoRateMultiplier)
 					}
+				case m.Pricing.BillingMode == BillingModeImage || (m.ModelType == "image" && m.BillingUnit != "token"):
+					if g.ImageRateIndependent {
+						localRate = math.Max(0, g.ImageRateMultiplier)
+					}
 				}
 				token := m.Pricing.BillingMode == BillingModeToken || m.Pricing.BillingMode == ""
-				if token && m.DisplayMode == "" && rt.Pricing.AboveOfficial == "official" && rt.aboveOfficial(m, localRate) {
+				if m.DisplayMode == "" && rt.Pricing.AboveOfficial == "official" && rt.aboveOfficial(m, localRate) {
 					m.Pricing = nil
 				} else {
 					m.Pricing = plazaScaledPricing(m.Pricing, localRate/rt.RechargeMultiplier/rt.Pricing.ExchangeRate)
@@ -176,6 +177,7 @@ func (rt ModelPlazaRuntime) ReferenceGroups(groups []PlazaGroup, userRates map[i
 				}
 			}
 			if m.Pricing == nil {
+				m.RequestTiers = nil
 				m.TimePricing = nil
 				m.LongContextBasis = ""
 			}
@@ -233,6 +235,19 @@ func (rt ModelPlazaRuntime) aboveOfficial(m PlazaModel, rate float64) bool {
 	d := decimal.NewFromFloat
 	factor := d(rate).Mul(d(period)).Mul(d(effort))
 	officialFactor := d(rt.RechargeMultiplier).Mul(d(rt.Pricing.ExchangeRate))
+	if p.BillingMode != BillingModeToken && p.BillingMode != "" {
+		// Only compare like-for-like media tiers. A flat card applies to every tier.
+		for _, tier := range o.Intervals {
+			if slices.Contains(m.RequestTiers, tier.TierLabel) {
+				continue
+			}
+			price := plazaTierPrice(p, tier.TierLabel)
+			if price != nil && tier.PerRequestPrice != nil && d(*price).Mul(factor).GreaterThan(d(*tier.PerRequestPrice).Mul(officialFactor)) {
+				return true
+			}
+		}
+		return false
+	}
 	local := p.Intervals
 	if len(local) == 0 {
 		local = []PricingInterval{{}}

@@ -34,7 +34,7 @@ func NewModelPlazaHandler(
 	}
 }
 
-// modelPlazaOfficialPricing 官方参考价（USD per token，与计费目录同源）。
+// modelPlazaOfficialPricing 官方参考价（USD per token 或媒体单位，与计费目录同源）。
 type modelPlazaOfficialPricing struct {
 	InputPrice         *float64 `json:"input_price"`
 	OutputPrice        *float64 `json:"output_price"`
@@ -63,6 +63,9 @@ type modelPlazaTimePricing struct {
 
 // modelPlazaModel 广场模型条目：实收口径展示定价（白名单形态）+ 官方参考价。
 type modelPlazaModel struct {
+	RequestTiers    []string                   `json:"request_tiers,omitempty"`
+	ModelType       string                     `json:"model_type"`
+	BillingUnit     string                     `json:"billing_unit"`
 	Name            string                     `json:"name"`
 	Platform        string                     `json:"platform"`
 	Pricing         *userSupportedModelPricing `json:"pricing"`
@@ -205,6 +208,9 @@ func toModelPlazaGroupDTO(g *service.PlazaGroup) modelPlazaGroup {
 		m := &g.Models[i]
 		models = append(models, modelPlazaModel{
 			Name:             m.Name,
+			ModelType:        m.ModelType,
+			BillingUnit:      m.BillingUnit,
+			RequestTiers:     m.RequestTiers,
 			Platform:         m.Platform,
 			Pricing:          toUserPricing(m.Pricing),
 			OfficialPricing:  toModelPlazaOfficialPricing(m.OfficialPricing),

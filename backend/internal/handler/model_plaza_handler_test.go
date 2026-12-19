@@ -302,6 +302,7 @@ func TestModelPlazaHandler_VaryKeepsCORSOrigin(t *testing.T) {
 func TestModelPlazaOfficialOnlyResponse(t *testing.T) {
 	g := service.PlazaGroup{RateMultiplier: 3.467, DisplayMultiplier: 0.21, PeakRateEnabled: true, PeakRateMultiplier: 4.89, Models: []service.PlazaModel{
 		{Name: "removed-model", DisplayMode: "hidden"},
+		{Name: "video", ModelType: "video", BillingUnit: "second", DisplayMode: "official", Pricing: &service.ChannelModelPricing{PerRequestPrice: testPtr(123.456)}, OfficialPricing: &service.PlazaOfficialPricing{Intervals: []service.PricingInterval{{TierLabel: "720p", PerRequestPrice: testPtr(0.03)}}}},
 		{Name: "catalog-model", DisplayMode: "official", Pricing: &service.ChannelModelPricing{InputPrice: testPtr(123.456), Intervals: []service.PricingInterval{{TierLabel: "private-tier"}}}, OfficialPricing: &service.PlazaOfficialPricing{InputPrice: testPtr(1.20)}, TimePricing: &service.TimePricingSchedule{Periods: []service.TimePricingPeriod{{Multiplier: 6}}}, LongContextBasis: service.ContextPricingBasisWholeRequest},
 	}}
 	rt := service.ModelPlazaRuntime{Pricing: service.PlazaPricingSettings{Mode: "actual", ExchangeRate: 7}, RechargeMultiplier: 5}
@@ -311,6 +312,9 @@ func TestModelPlazaOfficialOnlyResponse(t *testing.T) {
 	for _, private := range []string{"removed-model", "3.467", "4.89", "123.456", "private-tier", "time_pricing", "long_context_basis", "user_rate_multiplier"} {
 		require.NotContains(t, string(raw), private)
 	}
+	require.Contains(t, string(raw), `"model_type":"video"`)
+	require.Contains(t, string(raw), `"billing_unit":"second"`)
+	require.Contains(t, string(raw), `"per_request_price":0.03`)
 	require.Contains(t, string(raw), `"pricing":null`)
 	require.Contains(t, string(raw), `"input_price":1.2`)
 	require.Contains(t, string(raw), `"display_multiplier":0.21`)

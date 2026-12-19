@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// PlazaOfficialPricing 模型广场展示用的官方参考价（USD per token），与计费同源：
+// PlazaOfficialPricing 模型广场展示用的官方参考价（USD per token 或媒体单位），与计费同源：
 // LiteLLM → 内置兜底价卡 → 模型策略。字段为 nil 表示该项缺失（0 视为未配置）。
 type PlazaOfficialPricing struct {
 	InputPrice         *float64
@@ -16,12 +16,15 @@ type PlazaOfficialPricing struct {
 	CacheWrite1hPrice  *float64 // 1h 缓存写入，仅计费会区分 5m/1h 时给出
 	CacheWrite12hPrice *float64 // OpenAI 12h cache-write price
 	CacheReadPrice     *float64
-	// Intervals 官方长上下文阶梯（多档时给出），不受分组开关影响。
+	// Intervals 官方长上下文阶梯或同单位媒体规格，不受分组开关影响。
 	Intervals []PricingInterval
 }
 
 // PlazaModel 模型广场中单个模型条目：按实收口径合成的展示定价 + 官方参考价。
 type PlazaModel struct {
+	RequestTiers    []string // 仅混合视频报价：本站按次而非按秒的规格。
+	ModelType       string   // text / image / video，价格裁剪前确定
+	BillingUnit     string   // token / image / request / second
 	DisplayMode     string
 	Name            string
 	Platform        string
@@ -195,12 +198,14 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 					// 先见者胜；仅当已存条目无定价而新条目有定价时升级。
 					if pg.Models[at].Pricing == nil && m.Pricing != nil {
 						pg.Models[at].Pricing = m.Pricing
+						pg.Models[at].ModelType = plazaModelType(ch.ModelMapping[m.Platform][m.Name])
 					}
 					continue
 				}
 				idx[key] = len(pg.Models)
 				pg.Models = append(pg.Models, PlazaModel{
 					DisplayMode: mode,
+					ModelType:   plazaModelType(ch.ModelMapping[m.Platform][m.Name]),
 					Name:        m.Name,
 					Platform:    m.Platform,
 					Pricing:     m.Pricing,
@@ -225,7 +230,9 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		g := groupEnt[gid]
 		for j := range pg.Models {
 			s.fillDisplayPricing(ctx, &pg.Models[j], g)
-			pg.Models[j].OfficialPricing = s.lookupOfficialPricing(ctx, pg.Models[j].Name, officialMemo)
+			if pg.Models[j].BillingUnit == "token" {
+				pg.Models[j].OfficialPricing = s.lookupOfficialPricing(ctx, pg.Models[j].Name, officialMemo)
+			}
 		}
 		out = append(out, *pg)
 	}
@@ -243,13 +250,12 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 // token 模型取计费阶梯表（单价与档位均由真实计费函数得出），
 // 图片/按次模型（或阶梯表不可用时）沿用渠道定价与分组图片档位价。
 func (s *ModelPlazaService) fillDisplayPricing(ctx context.Context, m *PlazaModel, g *Group) {
-	if groupPricing := matchGroupModelPricing(g, m.Name); groupPricing != nil {
+	groupPricing := matchGroupModelPricing(g, m.Name)
+	if groupPricing != nil {
 		m.Pricing = groupPricing
-		// 分组模型级固定价就是实收价，不能再被分组图片兜底档位覆盖。
-		// 否则模型广场会显示 image_price_1k/2k/4k，而实际按 model_pricing 扣费。
-		if groupPricing.BillingMode == BillingModeImage || groupPricing.BillingMode == BillingModePerRequest {
-			return
-		}
+	}
+	if s.fillPlazaMedia(m, g, groupPricing != nil) {
+		return
 	}
 	if s.billingService != nil && s.resolver != nil {
 		sched, err := s.billingService.ResolveContextPricingSchedule(ctx, s.resolver, ContextPricingScheduleInput{
@@ -266,7 +272,6 @@ func (s *ModelPlazaService) fillDisplayPricing(ctx context.Context, m *PlazaMode
 			return
 		}
 	}
-	m.Pricing = plazaImageDisplayPricing(m.Pricing, g)
 }
 
 // plazaPricingFromSchedule 把阶梯表压成展示用的 ChannelModelPricing：
@@ -322,14 +327,6 @@ func plazaImageDisplayPricing(p *ChannelModelPricing, g *Group) *ChannelModelPri
 	if g.ImagePrice1K == nil && g.ImagePrice2K == nil && g.ImagePrice4K == nil {
 		return p
 	}
-	channelTierPrice := func(label string) *float64 {
-		for i := range p.Intervals {
-			if p.Intervals[i].TierLabel == label && p.Intervals[i].PerRequestPrice != nil {
-				return p.Intervals[i].PerRequestPrice
-			}
-		}
-		return p.PerRequestPrice
-	}
 	tiers := []struct {
 		label      string
 		groupPrice *float64
@@ -343,7 +340,7 @@ func plazaImageDisplayPricing(p *ChannelModelPricing, g *Group) *ChannelModelPri
 	for i, t := range tiers {
 		price := t.groupPrice
 		if price == nil {
-			price = channelTierPrice(t.label)
+			price = plazaTierPrice(p, t.label)
 		}
 		if price == nil {
 			continue

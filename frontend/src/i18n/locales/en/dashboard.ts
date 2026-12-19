@@ -677,7 +677,26 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: 'Model Plaza',
-    description: 'Browse available models and pricing by group',
+    description: 'Explore model capabilities, specifications and prices',
+    catalog: {
+      all: 'All', text: 'Text (coding)', image: 'Images', video: 'Video', type: 'Model type',
+      deposit: 'Pay', receive: 'for', credits: 'credits', fx: 'Exchange rate',
+      search: 'Search model name, ID or group',
+      note: 'Site estimates include the recharge ratio, not the display multiplier. Official prices are not site charges.',
+      explain: 'Pricing notes', view: 'View quote', only: 'Official price only', tiers: 'Tiered pricing', timed: 'Time-based rates',
+      specs: '{n} options', spec: 'Option', standard: 'Default', first: 'Base tier',
+      unit: { token: '1M tokens', image: 'image', second: 'second', request: 'request' },
+      mixed: 'By option',
+      billing: { token: 'Per token', image: 'Per image', second: 'Per second', request: 'Per request' },
+      metric: { input_price: 'Input', output_price: 'Output', cache_read_price: 'Cache read' },
+      estimate: 'Cost estimate', details: 'Unit prices', full: 'Full pricing rules and details', item: 'Item',
+      input: 'Input tokens', output: 'Output tokens', seconds: 'Duration (seconds)', count: 'Requests', images: 'Images', videos: 'Videos',
+      tokenUsage: '{input} input + {output} output tokens', videoUsage: '{seconds} s × {count} videos',
+      rounding: 'Calculated before rounding',
+      localTotal: 'Estimated site cost', officialTotal: 'Official estimate', invalid: 'Enter whole numbers within the allowed range.',
+      missing: 'No quote for this usage', officialNote: 'Only official prices are shown. These are not site charges.',
+      disclaimer: 'Standard rates exclude caching, additional reasoning multipliers, bonuses and fees. Actual charges may differ.'
+    },
     loading: 'Loading...',
     empty: 'No groups to display',
     loadFailed: 'Failed to load model plaza',

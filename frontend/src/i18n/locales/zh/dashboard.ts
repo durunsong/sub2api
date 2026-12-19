@@ -682,7 +682,26 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: '模型广场',
-    description: '按分组浏览可用模型与价格',
+    description: '按模型查看支持的能力、规格与价格',
+    catalog: {
+      all: '全部', text: '文本(coding)', image: '图片', video: '视频', type: '模型类型',
+      deposit: '充值', receive: '到账', credits: '额度', fx: '参考汇率',
+      search: '搜索模型名称、ID 或分组',
+      note: '本站参考价已按充值比例折算，展示倍率不参与计算。官方参考价不是本站扣费价。',
+      explain: '计价说明', view: '查看报价', only: '仅官方参考价', tiers: '阶梯计价', timed: '分时计价',
+      specs: '{n} 种规格', spec: '规格', standard: '默认', first: '基础档',
+      unit: { token: '1M Token', image: '张', second: '秒', request: '次' },
+      mixed: '按规格计费',
+      billing: { token: '按 Token 计费', image: '按张计费', second: '按秒计费', request: '按次计费' },
+      metric: { input_price: '输入', output_price: '输出', cache_read_price: '缓存读取' },
+      estimate: '费用试算', details: '单价明细', full: '完整计价规则与明细', item: '计费项',
+      input: '输入 Token', output: '输出 Token', seconds: '时长（秒）', count: '生成次数', images: '生成张数', videos: '视频条数',
+      tokenUsage: '{input} 输入 + {output} 输出 Token', videoUsage: '{seconds} 秒 × {count} 条',
+      rounding: '按未舍入单价汇总',
+      localTotal: '本站预估费用', officialTotal: '官方参考总价', invalid: '请输入范围内的正整数。',
+      missing: '该用量暂无可用报价', officialNote: '该模型仅展示官方参考价，不代表本站实际扣费。',
+      disclaimer: '按标准时段估算，不含缓存、额外思考倍率、赠送和手续费。实际费用以账单为准。'
+    },
     loading: '加载中...',
     empty: '暂无可展示的分组',
     loadFailed: '加载模型广场失败',

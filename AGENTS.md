@@ -348,3 +348,5 @@ Token 配置支持从候选列表选择或直接输入准确模型 ID，解决�
 ## 模型广场参考价
 
 `model_plaza_pricing` 和渠道 `features_config.model_plaza_modes` 只控制广场。保留后端按权限、模型策略及实际计费倍率折算后再下发的边界，前端不可对美元等值重复乘倍率。展示倍率只做标签、排序、筛选。订阅或未设参考汇率不显示余额折算价。发布与回退见 [模型广场设计](openspec/changes/model-plaza-reference-prices/design.md)。
+
+模型广场采用 B 版模型卡片目录。`model_type` 不等于 `billing_unit`；先分类再裁剪，不能用缺失的本站价格推断模型类型。混合视频的 `request_tiers` 仅在本站价可见时返回，按次不乘时长。详见[目录与试算设计](openspec/changes/model-plaza-card-catalog/design.md)。

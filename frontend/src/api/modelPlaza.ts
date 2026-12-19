@@ -17,7 +17,7 @@ export interface PlazaOfficialPricing {
   cache_write_1h_price?: number | null
   cache_write_12h_price?: number | null
   cache_read_price: number | null
-  /** 官方长上下文阶梯（多档模型才有），不受分组开关影响。 */
+  /** 官方上下文阶梯，或按 billing_unit 计价的媒体规格（tier_label + per_request_price）。 */
   intervals?: UserPricingInterval[]
 }
 
@@ -44,7 +44,15 @@ export interface PlazaTimePricing {
   periods: PlazaTimePricingPeriod[]
 }
 
+export type PlazaType = 'text' | 'image' | 'video'
+export type PlazaUnit = 'token' | 'image' | 'request' | 'second'
+
 export interface PlazaModel {
+  /** 独立于本站报价；旧接口未返回时只根据已公开的计费模式降级。 */
+  model_type?: PlazaType
+  billing_unit?: PlazaUnit
+  /** 视频按秒报价中的按次例外，仅本站报价可见时提供。 */
+  request_tiers?: string[]
   name: string
   platform: string
   /** 标准时段美元等值，null 时不得用官方报价代替本站价：档位可提供绝对单价或相对基础价倍率；均为标准时段价。 */
