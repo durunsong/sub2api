@@ -318,10 +318,11 @@
                   v-for="option in visibleSubscriptionPlanDurationFilters"
                   :key="option.key"
                   type="button"
-                  class="rounded-full border px-3 py-1.5 text-sm font-medium transition-colors"
+                  class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors"
                   :class="catalogFilter === option.key ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400 dark:hover:text-gray-200'"
                   :aria-pressed="catalogFilter === option.key" @click="navigateCatalog('subscription', option.key)"
                 >
+                  <Icon :name="subscriptionPlanDurationIcon(option.key)" size="sm" aria-hidden="true" />
                   {{ t(option.labelKey) }}
                 </button>
               </div>
@@ -713,6 +714,10 @@ const subscriptionPlanDurationFilters: Array<{ key: SubscriptionPlanDurationFilt
   { key: 'oneMonth', labelKey: 'payment.durationFilter.oneMonth' },
   { key: 'threeMonths', labelKey: 'payment.durationFilter.threeMonths' },
 ]
+
+function subscriptionPlanDurationIcon(key: SubscriptionPlanDurationFilterKey): 'infinity' | 'calendar' {
+  return key === 'permanent' ? 'infinity' : 'calendar'
+}
 const balanceRechargeMultiplier = computed(() => {
   const multiplier = checkout.value.balance_recharge_multiplier
   return Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1
