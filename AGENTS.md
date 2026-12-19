@@ -79,6 +79,7 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 - **Ops**：`DELETE /ops/errors` 批量删错误日志
 - **VersionBadge**：隐藏「立即更新」，保留版本提示与 changelog 链接
 - **支付 UX**：用户端分组倍率只显示独立配置的正数 `display_multiplier`（迁移 260），默认 0 隐藏，不参与计费。二维码 payAmount / creditedAmount 分离
+- **充值页 A1**：`/purchase?tab=recharge` 采用通栏双按钮、快捷金额与自定义金额同网格、右侧结算及窄屏单列。保持初始不预选金额、活动与渠道限制、支付币种实付和 USD 到账分离；`PaymentMethodSelector` 仅充值启用紧凑模式。见 `docs/FORK_VS_UPSTREAM.md` §4.3。
 - **支付商品标题**：订阅优先使用套餐 `product_name`，为空或仅空白时回退套餐名称，再应用全局商品名前后缀；不得额外硬编码 `Sub2API Subscription`。余额充值标题保持既有金额/币种规则，各支付渠道共用服务端标题生成逻辑。
 - **余额消费不透支**：普通余额消费最多扣可用余额，已放行请求超额由平台承担；单笔/批量/兼容扣费通过 `usage_balance_settlements` 原子记录实扣与承担金额。迁移 `254_usage_balance_settlements.sql` 不清理历史负余额；真实用量和配额保持完整，缓存与余额提醒使用实扣金额。
 - **购买页智谱筛选**：OpenAI 协议下名称、分组名或描述含 `GLM` 的套餐显示为 `智谱-GLM Plan MAX`，普通 OpenAI 分类必须排除这些套餐

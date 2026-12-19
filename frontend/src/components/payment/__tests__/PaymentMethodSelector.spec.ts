@@ -35,6 +35,26 @@ describe('PaymentMethodSelector', () => {
     expect(wrapper.findAll('[data-testid="payment-method-label"]').every(label => label.classes().includes('truncate'))).toBe(true)
   })
 
+  it('keeps selected and unavailable channels distinct in the compact recharge layout', async () => {
+    const wrapper = mount(PaymentMethodSelector, {
+      props: {
+        compact: true,
+        selected: 'xorpay',
+        methods: [
+          { type: 'xorpay', display_name: 'XorPay（支付宝）', fee_rate: 2, available: true },
+          { type: 'wxpay', fee_rate: 0, available: false },
+        ],
+      },
+    })
+    const selected = wrapper.get('button[aria-pressed="true"]')
+    expect(selected.text()).toContain('XorPay（支付宝）')
+    expect(selected.text()).toContain('2%')
+    await wrapper.get('button:disabled').trigger('click')
+    expect(wrapper.emitted('select')).toBeUndefined()
+    await selected.trigger('click')
+    expect(wrapper.emitted('select')).toEqual([['xorpay']])
+  })
+
   it('shows the configured display name for custom EasyPay methods', () => {
     const wrapper = mount(PaymentMethodSelector, {
       props: {

@@ -28,6 +28,24 @@ describe('AmountInput', () => {
     expect(wrapper.text()).not.toContain('5000')
   })
 
+  it('switches between the preset and custom tiles without leaving a stale amount selected', async () => {
+    const wrapper = mountAmountInput({ max: 1000 })
+    const preset = wrapper.get('[data-testid="quick-amount-100"]')
+    const input = wrapper.get('input')
+    expect(input.attributes('aria-label')).toBe('payment.customAmount')
+    await preset.trigger('click')
+    await wrapper.setProps({ modelValue: 100 })
+    expect(preset.attributes('aria-pressed')).toBe('true')
+    expect(input.element.value).toBe('')
+    await input.setValue('12.50')
+    await wrapper.setProps({ modelValue: 12.5 })
+    expect(preset.attributes('aria-pressed')).toBe('false')
+    expect(input.element.value).toBe('12.50')
+    await preset.trigger('click')
+    expect(input.element.value).toBe('')
+    expect(wrapper.emitted('update:modelValue')).toEqual([[100], [12.5], [100]])
+  })
+
   it('ignores custom amount above max', async () => {
     const wrapper = mountAmountInput({ max: 1000 })
     const input = wrapper.get('input')

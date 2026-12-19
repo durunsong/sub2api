@@ -1,78 +1,61 @@
 <template>
-  <div class="space-y-4">
-    <!-- Quick Amount Buttons -->
-    <div>
-      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-        {{ t('payment.quickAmounts') }}
-      </label>
-      <div class="grid grid-cols-3 gap-x-4 gap-y-4 pt-2">
-        <button
-          v-for="amt in filteredAmounts"
-          :key="amt"
-          type="button"
-          :class="[
-            'relative rounded-lg border-2 px-3 py-3 text-center font-medium transition-colors',
-            modelValue === amt
-              ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/40 dark:text-primary-300'
-              : quoteFor(amt).percent > 0
-                ? 'border-red-200 bg-white text-gray-700 hover:border-red-300 dark:border-red-500/40 dark:bg-dark-800 dark:text-gray-200 dark:hover:border-red-400/60'
-                : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-200 dark:hover:border-dark-500',
-          ]"
-          :data-testid="`quick-amount-${amt}`"
-          @click="selectAmount(amt)"
-        >
-          <!-- 促销价签（单行）：仅命中档位的金额显示；红底白字、内圈点线、右侧圆孔、整体旋转 -->
-          <span
-            v-if="quoteFor(amt).percent > 0"
-            class="pointer-events-none absolute -right-2 -top-3 z-10 rotate-12"
-            data-testid="quick-amount-bonus-badge"
-          >
-            <span
-              class="relative flex items-center gap-1 whitespace-nowrap rounded bg-red-600 py-0.5 pl-1.5 pr-1 text-[11px] font-extrabold leading-tight tracking-tight text-white shadow-md ring-2 ring-white before:pointer-events-none before:absolute before:inset-[2px] before:rounded-sm before:border before:border-dotted before:border-white/70 dark:bg-red-500 dark:ring-dark-800"
-            >
-              <span>{{ badgeText(amt) }}</span>
-              <span class="h-1 w-1 shrink-0 rounded-full bg-white"></span>
-            </span>
-          </span>
-          <span class="block">{{ currencySymbol }}{{ amt }}</span>
-          <!-- 配置了优惠阶梯时，所有按钮都显示第二行，保持高度一致：赠金显示到账 USD，折扣显示折后实付 -->
-          <span
-            v-if="showSecondLine"
-            :class="[
-              'mt-0.5 block text-[11px] font-normal leading-tight',
-              quoteFor(amt).percent > 0 ? 'text-red-600 dark:text-red-300' : 'text-gray-400 dark:text-gray-500',
-            ]"
-            data-testid="quick-amount-credited"
-          >{{ secondLine(amt) }}</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Custom Amount Input -->
-    <div>
-      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-        {{ t('payment.customAmount') }}
-      </label>
-      <div class="relative">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-dark-500">
-          {{ currencySymbol }}
+  <fieldset class="min-w-0">
+    <legend class="sr-only">{{ t('payment.quickAmounts') }}</legend>
+    <div class="grid grid-cols-2 gap-x-2.5 gap-y-4 min-[380px]:grid-cols-4">
+      <button
+        v-for="amt in filteredAmounts"
+        :key="amt"
+        type="button"
+        class="relative min-h-[74px] min-w-0 rounded-xl border px-1 py-2 text-center transition-colors focus-visible:ring-2 focus-visible:ring-primary-500"
+        :class="selectedPreset === amt
+          ? 'border-primary-600 bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-600 dark:bg-primary-900/40 dark:text-primary-300'
+          : 'border-gray-200 bg-white text-gray-800 hover:border-primary-400 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-100'"
+        :aria-pressed="selectedPreset === amt"
+        :data-testid="`quick-amount-${amt}`"
+        @click="selectAmount(amt)"
+      >
+        <span
+          v-if="quoteFor(amt).percent > 0"
+          class="pointer-events-none absolute -top-2 right-0.5 whitespace-nowrap rounded px-1 text-[10px] font-semibold leading-4 sm:right-1.5"
+          :class="selectedPreset === amt ? 'bg-primary-700 text-white' : 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200'"
+          data-testid="quick-amount-bonus-badge"
+        >{{ badgeText(amt) }}</span>
+        <span class="block text-base font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-lg"><span class="mr-0.5 text-sm">{{ currencySymbol }}</span>{{ amt }}</span>
+        <span
+          v-if="showSecondLine"
+          class="mt-0.5 block text-[10px] leading-tight [overflow-wrap:anywhere] sm:text-[11px]"
+          :class="selectedPreset === amt ? 'text-primary-700 dark:text-primary-300' : 'text-gray-500 dark:text-gray-400'"
+          data-testid="quick-amount-credited"
+        >{{ secondLine(amt) }}</span>
+      </button>
+      <label
+        class="flex min-h-[74px] min-w-0 cursor-text flex-col items-center justify-center gap-1 rounded-xl border px-1 text-gray-500 focus-within:border-primary-600 focus-within:ring-2 focus-within:ring-primary-500/30 dark:text-gray-400 sm:px-2"
+        :class="customText ? 'border-primary-600 bg-primary-50 dark:bg-primary-900/40' : 'border-dashed border-gray-300 hover:border-primary-400 dark:border-dark-500'"
+      >
+        <span class="flex w-full min-w-0 items-center justify-center gap-1 text-sm">
+          <span aria-hidden="true">{{ currencySymbol }}</span>
+          <input
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            :value="customText"
+            :aria-label="t('payment.customAmount')"
+            :placeholder="t('payment.customShort')"
+            class="w-full min-w-0 max-w-20 bg-transparent font-semibold text-gray-900 outline-none placeholder:font-medium placeholder:text-gray-500 dark:text-white dark:placeholder:text-gray-400"
+            @input="handleInput"
+          />
+          <Icon v-if="!customText" name="edit" size="sm" class="hidden shrink-0 xl:block" aria-hidden="true" />
         </span>
-        <input
-          type="text"
-          inputmode="decimal"
-          :value="customText"
-          :placeholder="placeholderText"
-          class="input w-full py-3 pl-8 pr-4"
-          @input="handleInput"
-        />
-      </div>
+        <span class="text-center text-[10px] [overflow-wrap:anywhere] sm:text-[11px]">{{ placeholderText }}</span>
+      </label>
     </div>
-  </div>
+  </fieldset>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Icon from '@/components/icons/Icon.vue'
 import type { RechargeBonusTier } from '@/types/payment'
 import { formatRechargeBonusNumber, quoteRechargeBonus, type RechargeBonusMode } from '@/utils/rechargeBonus'
 import { formatPaymentAmount } from './currency'
@@ -108,7 +91,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const customText = ref('')
+const customText = ref(props.modelValue?.toString() ?? '')
+const selectedPreset = computed(() => customText.value === '' ? props.modelValue : null)
 
 // 0 = no limit
 const filteredAmounts = computed(() =>
@@ -160,7 +144,7 @@ const currencySymbol = computed(() => props.currencySymbol)
 const AMOUNT_PATTERN = /^\d*(\.\d{0,2})?$/
 
 function selectAmount(amt: number) {
-  customText.value = String(amt)
+  customText.value = ''
   emit('update:modelValue', amt)
 }
 
@@ -191,8 +175,9 @@ function handleInput(e: Event) {
 }
 
 watch(() => props.modelValue, (v) => {
-  if (v !== null && String(v) !== customText.value) {
-    customText.value = String(v)
+  // Preserve decimal editing (e.g. 12.50); a preset occupies its own tile.
+  if (v !== null && parseFloat(customText.value) !== v) {
+    customText.value = filteredAmounts.value.includes(v) ? '' : String(v)
   }
-}, { immediate: true })
+})
 </script>

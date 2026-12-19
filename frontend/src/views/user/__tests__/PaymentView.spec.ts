@@ -1347,6 +1347,8 @@ describe('PaymentView subscription feature flag', () => {
     expect(tabLabels(wrapper)).toEqual([])
     expect(wrapper.findAllComponents(SubscriptionPlanCard)).toHaveLength(0)
     expect(wrapper.text()).toContain('payment.rechargeAccount')
+    expect(wrapper.text()).not.toContain('payment.allPlans')
+    expect(wrapper.text()).not.toContain('payment.mySubscriptions')
   })
 
   it('shows an unavailable notice instead of a doomed top-up form when balance recharge is disabled too', async () => {
@@ -1391,6 +1393,27 @@ describe('PaymentView subscription feature flag', () => {
 
 
 describe('PaymentView Fork recharge promotions', () => {
+  it('keeps checkout disabled until a valid selection and clears the receipt with the input', async () => {
+    routeState.query = { tab: 'recharge' }
+    window.localStorage.clear()
+    getCheckoutInfo.mockReset().mockResolvedValue(checkoutInfoFixture({ balance_recharge_multiplier: 0.14 }))
+    const wrapper = shallowMount(PaymentView, {
+      global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, AmountInput: false, Teleport: true } },
+    })
+    await flushPromises()
+    const receipt = wrapper.get('[role="status"]')
+    const submit = wrapper.get('button:disabled')
+    expect(submit.text()).toContain('payment.rechargeNow')
+    expect(receipt.text()).not.toContain('$0.00')
+    await wrapper.get('input').setValue('10')
+    expect(receipt.text()).toContain('$1.40')
+    expect(submit.attributes('disabled')).toBeUndefined()
+    await wrapper.get('input').setValue('')
+    expect(receipt.text()).not.toContain('$1.40')
+    expect(submit.attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
   it.each([
     { mode: 'bonus', credited: '$16.80', pay: '¥102.00', bonus: true },
     { mode: 'discount', credited: '$14.00', pay: '¥81.60', bonus: false },
@@ -1425,6 +1448,8 @@ describe('PaymentView Fork recharge promotions', () => {
       expect(wrapper.get('[data-testid="quick-amount-100"]').text()).toContain('¥100')
       expect(wrapper.find('[data-testid="quick-amount-2000"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="recharge-credited-row"]').text()).toContain(credited)
+      expect(wrapper.get('[role="status"]').text()).toContain(pay)
+      expect(wrapper.get('[role="status"]').text().includes('payment.baseCredit')).toBe(bonus)
       expect(wrapper.find('[data-testid="recharge-bonus-row"]').exists()).toBe(bonus)
       expect(wrapper.find('[data-testid="recharge-discount-row"]').exists()).toBe(!bonus)
       expect(wrapper.get('[data-testid="recharge-bonus-notice"]').html()).toContain('<strong>Sale</strong>')
