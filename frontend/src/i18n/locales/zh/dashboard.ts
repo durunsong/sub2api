@@ -682,12 +682,14 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: '模型广场',
-    description: '按模型查看支持的能力、规格与价格',
+    description: '按模型查看支持的能力与规格',
     catalog: {
       all: '全部', text: '文本(coding)', image: '图片', video: '视频', type: '模型类型',
       deposit: '充值', receive: '到账', credits: '额度', fx: '参考汇率',
       search: '搜索模型名称、ID 或分组',
       note: '本站参考价已按充值比例折算，展示倍率不参与计算。官方参考价不是本站扣费价。',
+      directoryNote: '模型广场仅展示可用分组和模型目录，不展示任何模型价格。',
+      directoryOnly: '模型目录条目',
       explain: '计价说明', view: '查看报价', only: '仅官方参考价', tiers: '阶梯计价', timed: '分时计价',
       specs: '{n} 种规格', spec: '规格', standard: '默认', first: '基础档',
       unit: { token: '1M Token', image: '张', second: '秒', request: '次' },
@@ -706,7 +708,7 @@ export default {
     empty: '暂无可展示的分组',
     loadFailed: '加载模型广场失败',
     noSearchResult: '没有匹配的模型',
-    anonymousHint: '登录后可查看专属分组和个性化参考价',
+    anonymousHint: '登录后可查看专属分组',
     recharge: '充值 ¥1 = ${credits} 额度',
     exchange: '参考汇率 $1 ≈ ¥{fx}',
     cny: '¥ 人民币',

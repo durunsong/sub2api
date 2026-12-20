@@ -754,27 +754,22 @@ describe("admin SettingsView payment visible method controls", () => {
     wrapper.unmount();
   });
 
-  it("loads and saves plaza pricing independently of the recharge multiplier", async () => {
+  it("does not expose obsolete plaza pricing controls", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
       payment_balance_recharge_multiplier: 5,
       model_plaza_pricing: { mode: "actual", above_official: "official", exchange_rate: 7, precision: "decimal" },
+      model_plaza_description: "old pricing text",
     });
     const wrapper = mountView();
     await flushPromises();
-    const field = (name: string) => wrapper.findAll("label").find(label =>
-      label.text().includes(`admin.settings.features.modelPlaza.${name}`),
-    )!;
-    expect((field("fx").get("input").element as HTMLInputElement).value).toBe("7");
-    await field("fx").get("input").setValue("6.85");
-    await field("precision").get("select").setValue("significant");
-    await field("mode").get("select").setValue("official");
+    expect(wrapper.text()).not.toContain("admin.settings.features.modelPlaza.fx");
+    expect(wrapper.text()).not.toContain("admin.settings.features.modelPlaza.priceDescription");
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
-    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
-      payment_balance_recharge_multiplier: 5,
-      model_plaza_pricing: { mode: "official", above_official: "official", exchange_rate: 6.85, precision: "significant" },
-    }));
+    const payload = updateSettings.mock.calls.at(-1)?.[0];
+    expect(payload).not.toHaveProperty("model_plaza_pricing");
+    expect(payload).not.toHaveProperty("model_plaza_description");
     wrapper.unmount();
   });
 

@@ -23,13 +23,10 @@ func TestToLocalizedModelPlazaGroups(t *testing.T) {
 
 	english := toLocalizedModelPlazaGroups(visible, "en")
 	require.Equal(t, "Standard", english[0].Name)
-	require.Equal(t, "Pro + Max pool", english[0].Description)
 	require.Equal(t, "无译文", english[1].Name)
-	require.Equal(t, "原描述", english[1].Description)
 
 	chinese := toLocalizedModelPlazaGroups(visible, "zh")
 	require.Equal(t, "标准", chinese[0].Name)
-	require.Equal(t, "号池", chinese[0].Description)
 
 	// service 层对象不被改写，同一批分组可继续按别的语言输出
 	require.Equal(t, "标准", visible[0].Name)
@@ -64,7 +61,7 @@ func TestLocalizeUserAvailableGroups(t *testing.T) {
 	require.NotContains(t, decoded, "i18n")
 }
 
-// 用户侧 handler 输出带分组的 DTO 时必须经过 Localized，否则分组名称与描述会
+// 用户侧 handler 输出带分组的 DTO 时必须经过 Localized，否则分组名称会
 // 停留在原字段，并把译文表原样带给用户。管理端（handler/admin）不在此列。
 func TestUserFacingGroupDTOsAreLocalized(t *testing.T) {
 	mapperCall := regexp.MustCompile(`dto\.(APIKey|UserSubscription|RedeemCode|UsageLog|Group)FromService[A-Za-z]*\(`)

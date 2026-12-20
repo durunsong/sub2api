@@ -60,14 +60,14 @@ export function quoteMoney(amount: number | null, format: QuoteFormat) {
 export function metrics(model: PlazaModel): Metric[] {
   const { pricing: local, official_pricing: official } = model
   if (billingUnit(model) === 'token') {
-    const first = (p: PlazaOfficialPricing | null) => p?.intervals?.length ? resolveIntervalPrices(p.intervals[0], p) : p
+    const first = (p: PlazaOfficialPricing | null | undefined) => p?.intervals?.length ? resolveIntervalPrices(p.intervals[0], p) : p
     const a = first(local), b = first(official)
     const perMillion = (value?: number | null) => value == null ? null : value * 1e6
     return (['input_price', 'output_price', 'cache_read_price'] as const).map(label => ({
       label, local: perMillion(a?.[label]), official: perMillion(b?.[label])
     }))
   }
-  const prices = (p: PlazaOfficialPricing | null) => {
+  const prices = (p: PlazaOfficialPricing | null | undefined) => {
     const tiers = new Map<string, number>()
     for (const iv of p?.intervals ?? []) {
       if (iv.per_request_price == null) continue
@@ -86,7 +86,7 @@ export function metrics(model: PlazaModel): Metric[] {
   })).filter(row => row.label || !['1K', '2K', '4K'].every(key => a.has(key)))
 }
 
-function tokenCost(p: PlazaOfficialPricing | null, usage: Usage, marginal = false) {
+function tokenCost(p: PlazaOfficialPricing | null | undefined, usage: Usage, marginal = false) {
   if (!p) return null
   const { input, output } = usage
   const tiers = p.intervals ?? []

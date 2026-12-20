@@ -677,12 +677,14 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: 'Model Plaza',
-    description: 'Explore model capabilities, specifications and prices',
+    description: 'Explore supported model capabilities and specifications',
     catalog: {
       all: 'All', text: 'Text (coding)', image: 'Images', video: 'Video', type: 'Model type',
       deposit: 'Pay', receive: 'for', credits: 'credits', fx: 'Exchange rate',
       search: 'Search model name, ID or group',
       note: 'Site estimates include the recharge ratio, not the display multiplier. Official prices are not site charges.',
+      directoryNote: 'Model Plaza shows available groups and model names only. Model prices are not displayed.',
+      directoryOnly: 'Model directory entry',
       explain: 'Pricing notes', view: 'View quote', only: 'Official price only', tiers: 'Tiered pricing', timed: 'Time-based rates',
       specs: '{n} options', spec: 'Option', standard: 'Default', first: 'Base tier',
       unit: { token: '1M tokens', image: 'image', second: 'second', request: 'request' },
@@ -701,7 +703,7 @@ export default {
     empty: 'No groups to display',
     loadFailed: 'Failed to load model plaza',
     noSearchResult: 'No matching models',
-    anonymousHint: 'Sign in for exclusive groups and personalized estimates',
+    anonymousHint: 'Sign in for exclusive groups',
     recharge: '¥1 buys ${credits} in credits',
     exchange: 'Reference rate $1 ≈ ¥{fx}',
     cny: '¥ CNY',
