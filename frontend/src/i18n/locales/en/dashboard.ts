@@ -691,6 +691,7 @@ export default {
       mixed: 'By option',
       billing: { token: 'Per token', image: 'Per image', second: 'Per second', request: 'Per request' },
       metric: { input_price: 'Input', output_price: 'Output', cache_read_price: 'Cache read' },
+      imageTokenReference: 'Official image-token reference', imageInput: 'Input', imageOutput: 'Output', imageTokensUnit: '1M image tokens', imageTokenNote: 'Official billing is based on image tokens; actual per-image cost varies with token usage.',
       estimate: 'Cost estimate', details: 'Unit prices', full: 'Full pricing rules and details', item: 'Item',
       input: 'Input tokens', output: 'Output tokens', seconds: 'Duration (seconds)', count: 'Requests', images: 'Images', videos: 'Videos',
       tokenUsage: '{input} input + {output} output tokens', videoUsage: '{seconds} s × {count} videos',

@@ -696,6 +696,7 @@ export default {
       mixed: '按规格计费',
       billing: { token: '按 Token 计费', image: '按张计费', second: '按秒计费', request: '按次计费' },
       metric: { input_price: '输入', output_price: '输出', cache_read_price: '缓存读取' },
+      imageTokenReference: '官方图像 Token 参考价', imageInput: '输入', imageOutput: '输出', imageTokensUnit: '1M 图像 Token', imageTokenNote: '官方按图像 Token 计价，实际每张费用随图像 Token 用量变化。',
       estimate: '费用试算', details: '单价明细', full: '完整计价规则与明细', item: '计费项',
       input: '输入 Token', output: '输出 Token', seconds: '时长（秒）', count: '生成次数', images: '生成张数', videos: '视频条数',
       tokenUsage: '{input} 输入 + {output} 输出 Token', videoUsage: '{seconds} 秒 × {count} 条',

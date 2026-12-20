@@ -144,7 +144,6 @@ const filtered = computed(() => {
     (selectedRate.value === 'all' || (kind === 'text' && selectedRate.value === effectiveFilterRate(group))) &&
     (!q || [model.name, title, group.name].some(value => value.toLowerCase().includes(q)))
   )
-  if (selectedRate.value === 'all') return matches
   const seenModelIds = new Set<string>()
   return matches.filter(({ model }) => {
     const modelId = model.name.toLowerCase()

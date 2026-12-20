@@ -16,6 +16,8 @@ type PlazaOfficialPricing struct {
 	CacheWrite1hPrice  *float64 // 1h 缓存写入，仅计费会区分 5m/1h 时给出
 	CacheWrite12hPrice *float64 // OpenAI 12h cache-write price
 	CacheReadPrice     *float64
+	ImageInputPrice    *float64 // USD per input image token, not per generated image.
+	ImageOutputPrice   *float64 // USD per output image token, not per generated image.
 	// Intervals 官方长上下文阶梯或同单位媒体规格，不受分组开关影响。
 	Intervals []PricingInterval
 }
@@ -234,7 +236,7 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		g := groupEnt[gid]
 		for j := range pg.Models {
 			s.fillDisplayPricing(ctx, &pg.Models[j], g)
-			if pg.Models[j].BillingUnit == "token" {
+			if pg.Models[j].BillingUnit == "token" || pg.Models[j].ModelType == "image" {
 				pg.Models[j].OfficialPricing = s.lookupOfficialPricing(ctx, pg.Models[j].Name, officialMemo)
 			}
 		}
@@ -372,10 +374,12 @@ func (s *ModelPlazaService) lookupOfficialPricing(ctx context.Context, modelName
 	var result *PlazaOfficialPricing
 	if mp, err := s.billingService.GetModelPricing(modelName); err == nil && mp != nil {
 		result = &PlazaOfficialPricing{
-			InputPrice:      nonZeroPtr(mp.InputPricePerToken),
-			OutputPrice:     nonZeroPtr(mp.OutputPricePerToken),
-			CacheWritePrice: nonZeroPtr(mp.CacheCreationPricePerToken),
-			CacheReadPrice:  nonZeroPtr(mp.CacheReadPricePerToken),
+			InputPrice:       nonZeroPtr(mp.InputPricePerToken),
+			OutputPrice:      nonZeroPtr(mp.OutputPricePerToken),
+			CacheWritePrice:  nonZeroPtr(mp.CacheCreationPricePerToken),
+			CacheReadPrice:   nonZeroPtr(mp.CacheReadPricePerToken),
+			ImageInputPrice:  nonZeroPtr(mp.ImageInputPricePerToken),
+			ImageOutputPrice: nonZeroPtr(mp.ImageOutputPricePerToken),
 		}
 		// 计费只在支持 5m/1h 分档时使用 1h 价，其余情况 1h 价对用户无意义。
 		if mp.SupportsCacheBreakdown {
@@ -389,7 +393,7 @@ func (s *ModelPlazaService) lookupOfficialPricing(ctx context.Context, modelName
 			}
 		}
 		if result.InputPrice == nil && result.OutputPrice == nil && result.CacheWritePrice == nil &&
-			result.CacheWrite1hPrice == nil && result.CacheWrite12hPrice == nil && result.CacheReadPrice == nil && len(result.Intervals) == 0 {
+			result.CacheWrite1hPrice == nil && result.CacheWrite12hPrice == nil && result.CacheReadPrice == nil && result.ImageInputPrice == nil && result.ImageOutputPrice == nil && len(result.Intervals) == 0 {
 			result = nil
 		}
 	}

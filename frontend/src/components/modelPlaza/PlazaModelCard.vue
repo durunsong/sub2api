@@ -25,7 +25,23 @@
           <dd class="mt-0.5 font-mono text-base leading-7" :class="local && 'font-semibold text-teal-700 dark:text-teal-300'">{{ quoteMoney(local ? row.local : row.official, format) }}</dd>
         </div>
       </dl>
-      <p v-else class="mt-2 py-3">{{ t('modelPlaza.table.noOfficial') }}</p>
+      <div v-if="item.kind === 'image' && (item.model.official_pricing?.image_input_price != null || item.model.official_pricing?.image_output_price != null)" class="mt-2 border-t border-gray-100 pt-2 dark:border-dark-700">
+        <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('modelPlaza.catalog.imageTokenReference') }}</span>
+        <dl class="mt-1 grid grid-cols-2 gap-1.5">
+          <div v-if="item.model.official_pricing.image_input_price != null"><dt>{{ t('modelPlaza.catalog.imageInput') }}</dt><dd class="mt-0.5 font-mono text-sm">{{ quoteMoney(item.model.official_pricing.image_input_price * 1000000, format) }}</dd></div>
+          <div v-if="item.model.official_pricing.image_output_price != null"><dt>{{ t('modelPlaza.catalog.imageOutput') }}</dt><dd class="mt-0.5 font-mono text-sm">{{ quoteMoney(item.model.official_pricing.image_output_price * 1000000, format) }}</dd></div>
+        </dl>
+      </div>
+      <div v-if="local && officialRows.some(row => row.official != null)" class="mt-2 border-t border-gray-100 pt-2 dark:border-dark-700">
+        <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('modelPlaza.table.officialPrice') }}</span>
+        <dl class="mt-1 grid auto-cols-fr grid-flow-col gap-1.5">
+          <div v-for="row in officialRows" :key="row.label" class="min-w-0 break-words">
+            <dt>{{ t(`modelPlaza.catalog.metric.${row.label}`) }}</dt>
+            <dd class="mt-0.5 font-mono text-sm leading-6">{{ quoteMoney(row.official, format) }}</dd>
+          </div>
+        </dl>
+      </div>
+      <p v-else-if="!rows.length" class="mt-2 py-3">{{ t('modelPlaza.table.noOfficial') }}</p>
     </div>
     <footer class="flex items-center justify-between gap-2 border-t border-gray-100 pt-2.5 dark:border-dark-700">
       <div class="flex min-w-0 flex-wrap items-center gap-1.5 break-all">
@@ -59,6 +75,7 @@ const mixed = computed(() => !!props.item.model.request_tiers?.length)
 const unit = computed(() => billingUnit(props.item.model))
 const prices = computed(() => metrics(props.item.model))
 const local = computed(() => prices.value.some(row => row.local != null))
+const officialRows = computed(() => prices.value.filter(row => row.official != null))
 const rows = computed(() => {
   const available = prices.value.filter(row => (local.value ? row.local : row.official) != null)
   return available.length && unit.value === 'token' ? prices.value : available.slice(0, 3)

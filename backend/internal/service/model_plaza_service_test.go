@@ -250,6 +250,7 @@ func TestListPlazaGroups_OfficialPricingFill(t *testing.T) {
 			CacheReadInputTokenCost:             3e-7,
 		},
 		"token-absent": {Mode: "image_generation", TokenPricingAbsent: true, OutputCostPerImage: 0.04},
+		"gpt-image-2":  {Mode: "image_generation", InputCostPerImageToken: 8e-6, OutputCostPerImageToken: 30e-6},
 	})
 	channels := []Channel{
 		plazaPricedChannel(1, "ch", []int64{10}, "anthropic", "claude-sonnet", "unknown-model", "token-absent"),
@@ -278,6 +279,18 @@ func TestListPlazaGroups_OfficialPricingFill(t *testing.T) {
 	require.Nil(t, byName["unknown-model"].OfficialPricing)
 	// TokenPricingAbsent 条目不作为官方 token 价展示
 	require.Nil(t, byName["token-absent"].OfficialPricing)
+}
+
+func TestLookupOfficialPricingIncludesImageTokenRates(t *testing.T) {
+	pricing := newStubPricingServiceFromMap(map[string]*LiteLLMModelPricing{
+		"gpt-image-2": {Mode: "image_generation", InputCostPerImageToken: 8e-6, OutputCostPerImageToken: 30e-6},
+	})
+	svc := newPlazaService(nil, nil, pricing)
+	svc.billingService = NewBillingService(&config.Config{}, pricing)
+	got := svc.lookupOfficialPricing(context.Background(), "gpt-image-2", map[string]*PlazaOfficialPricing{})
+	require.NotNil(t, got)
+	require.InDelta(t, 8e-6, *got.ImageInputPrice, 1e-15)
+	require.InDelta(t, 30e-6, *got.ImageOutputPrice, 1e-15)
 }
 
 func TestListPlazaGroups_GroupImagePriceOverridesChannelPricing(t *testing.T) {

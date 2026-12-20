@@ -74,15 +74,15 @@ describe('model catalog', () => {
     }
   })
 
-  it('deduplicates model IDs only after selecting a multiplier', async () => {
+  it('deduplicates model IDs across platforms and every filter state', async () => {
     const duplicateGroups: ModelPlazaGroup[] = [
       { ...group, id: 10, name: 'Low A', display_multiplier: 0.2, models: [textModel] },
       { ...group, id: 11, name: 'Low B', display_multiplier: 0.2, models: [{ ...textModel, name: 'GPT-CODING' }] },
       { ...group, id: 12, name: 'Other platform', platform: 'anthropic', display_multiplier: 0.2, models: [{ ...textModel, platform: 'anthropic' }] },
-      { ...group, id: 13, name: 'Standard', display_multiplier: 0.3, models: [textModel] }
+      { ...group, id: 13, name: 'Standard', display_multiplier: 0.3, models: [textModel, { ...textModel, name: 'unique-model' }] }
     ]
     const wrapper = page(duplicateGroups)
-    expect(wrapper.findAll('article')).toHaveLength(4)
+    expect(wrapper.findAll('article')).toHaveLength(2)
 
     const rateButtons = wrapper.get('[role="group"][aria-label="倍率"]').findAll('button')
     await rateButtons.find(button => button.text().includes('0.2'))!.trigger('click')
@@ -97,6 +97,18 @@ describe('model catalog', () => {
       image_input_price: null, image_output_price: null, per_request_price: null, intervals: [] },
     official_pricing: { input_price: 0.000003, output_price: 0.000004, cache_write_price: null, cache_read_price: null, intervals: [] }
   }
+
+  it('shows official image-token reference rates without presenting them as a per-image quote', () => {
+    const image: PlazaModel = { ...imageModel, name: 'gpt-image-2', platform: 'openai',
+      official_pricing: { input_price: null, output_price: null, cache_write_price: null, cache_read_price: null,
+        image_input_price: 0.000008, image_output_price: 0.00003 } }
+    const wrapper = page([{ ...group, models: [image] }])
+    expect(wrapper.text()).toContain('官方图像 Token 参考价')
+    expect(wrapper.text()).toContain('$8.00')
+    expect(wrapper.text()).toContain('$30.00')
+    expect(wrapper.text()).not.toContain('官方参考总价')
+    wrapper.unmount()
+  })
 
   it('updates the quote when changing currencies and groups without applying the display rate', async () => {
     const second = { ...pricedText, pricing: { ...pricedText.pricing!, input_price: 0.000002 } }
@@ -137,6 +149,9 @@ describe('model catalog', () => {
     expect(dialog.textContent).toContain('费用试算')
     expect(dialog.textContent).toContain('官方参考价')
     expect(wrapper.get('article').text()).toContain('$1.00')
+    expect(wrapper.get('article').text()).toContain('$3.00')
+    expect(wrapper.get('article').text()).toContain('$4.00')
+    expect(dialog.querySelector('details')?.hasAttribute('open')).toBe(true)
     expect(dialog.querySelector('details table')?.textContent).toContain('$1.00')
     expect(dialog.querySelector('details table')?.textContent).not.toContain('$6.00')
     wrapper.unmount()

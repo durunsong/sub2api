@@ -17,6 +17,9 @@ export interface PlazaOfficialPricing {
   cache_write_1h_price?: number | null
   cache_write_12h_price?: number | null
   cache_read_price: number | null
+  /** Official USD rates per image token; these cannot be treated as a fixed per-image price. */
+  image_input_price?: number | null
+  image_output_price?: number | null
   /** 官方上下文阶梯，或按 billing_unit 计价的媒体规格（tier_label + per_request_price）。 */
   intervals?: UserPricingInterval[]
 }

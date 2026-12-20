@@ -64,7 +64,14 @@
         </section>
       </template>
       <p v-else class="py-5 text-center">{{ t('modelPlaza.table.noOfficial') }}</p>
-      <details v-if="unit === 'token' && (model.pricing || model.official_pricing)" :open="tiered">
+      <p v-if="unit === 'image' && (model.official_pricing?.image_input_price != null || model.official_pricing?.image_output_price != null)" class="rounded-lg bg-gray-50 p-3 text-xs dark:bg-dark-800">
+        {{ t('modelPlaza.catalog.imageTokenReference') }}：
+        <span v-if="model.official_pricing.image_input_price != null">{{ t('modelPlaza.catalog.imageInput') }} {{ quoteMoney(model.official_pricing.image_input_price * 1000000, format) }}</span>
+        <span v-if="model.official_pricing.image_input_price != null && model.official_pricing.image_output_price != null"> · </span>
+        <span v-if="model.official_pricing.image_output_price != null">{{ t('modelPlaza.catalog.imageOutput') }} {{ quoteMoney(model.official_pricing.image_output_price * 1000000, format) }}</span>
+        <span> / {{ t('modelPlaza.catalog.imageTokensUnit') }}。{{ t('modelPlaza.catalog.imageTokenNote') }}</span>
+      </p>
+      <details v-if="unit === 'token' && (model.pricing || model.official_pricing)" :open="true">
         <summary class="mb-2 cursor-pointer text-teal-700 dark:text-teal-300">{{ t('modelPlaza.catalog.full') }}</summary>
         <PlazaGroupSection :group="detailGroup" v-bind="format" />
       </details>
