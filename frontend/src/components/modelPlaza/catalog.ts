@@ -10,7 +10,7 @@ export interface CatalogEntry {
 }
 export function effectiveFilterRate(group: ModelPlazaGroup): number {
   const displayMultiplier = group.display_multiplier ?? 0
-  return displayMultiplier > 0 ? displayMultiplier : (group.rate_multiplier ?? 0)
+  return displayMultiplier > 0 ? displayMultiplier : 0
 }
 
 export interface QuoteFormat {

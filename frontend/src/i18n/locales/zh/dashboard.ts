@@ -687,7 +687,7 @@ export default {
       all: '全部', text: '文本(coding)', image: '图片', video: '视频', type: '模型类型',
       deposit: '充值', receive: '到账', credits: '额度', fx: '参考汇率',
       search: '搜索模型名称、ID 或分组',
-      note: '本站参考价已按充值比例折算，展示倍率不参与计算。官方参考价不是本站扣费价。',
+      note: '本站参考价按展示倍率折算；未设置时沿用费率口径。参考价仅供比较，实际扣费仍按分组费率规则计算。官方参考价不是本站扣费价。',
       directoryNote: '模型广场仅展示可用分组和模型目录，不展示任何模型价格。',
       directoryOnly: '模型目录条目',
       explain: '计价说明', view: '查看报价', only: '仅官方参考价', tiers: '阶梯计价', timed: '分时计价',

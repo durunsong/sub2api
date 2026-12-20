@@ -682,7 +682,7 @@ export default {
       all: 'All', text: 'Text (coding)', image: 'Images', video: 'Video', type: 'Model type',
       deposit: 'Pay', receive: 'for', credits: 'credits', fx: 'Exchange rate',
       search: 'Search model name, ID or group',
-      note: 'Site estimates include the recharge ratio, not the display multiplier. Official prices are not site charges.',
+      note: 'Site reference prices use the display multiplier; groups without one use their effective fee rate. These are estimates only and do not change actual billing. Official prices are not site charges.',
       directoryNote: 'Model Plaza shows available groups and model names only. Model prices are not displayed.',
       directoryOnly: 'Model directory entry',
       explain: 'Pricing notes', view: 'View quote', only: 'Official price only', tiers: 'Tiered pricing', timed: 'Time-based rates',

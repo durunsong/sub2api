@@ -92,11 +92,13 @@ function mountSection(g: ModelPlazaGroup) {
 const NOTE = 'modelPlaza.detail.longContextDisabledNote'
 
 describe('PlazaGroupSection 长上下文说明', () => {
-  it('passes video-specific rates to the pricing table', () => {
+  it('uses backend-resolved reference prices without applying fee rates twice', () => {
     const wrapper = mountSection(group({ video_rate_independent: true, video_rate_multiplier: 0 }))
     expect(wrapper.findComponent(PlazaModelPricingTable).props()).toMatchObject({
-      videoRateIndependent: true,
-      videoRateMultiplier: 0
+      rateMultiplier: 1,
+      userRateMultiplier: 1,
+      imageRateIndependent: false,
+      videoRateIndependent: false
     })
     wrapper.unmount()
   })

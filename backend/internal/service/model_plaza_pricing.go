@@ -199,21 +199,27 @@ func (rt ModelPlazaRuntime) ReferenceGroups(groups []PlazaGroup, userRates map[i
 }
 
 // SystemReferencePricing derives the public USD equivalent from the official
-// catalog only. Never use the channel's model price as a fallback.
+// catalog only. DisplayMultiplier controls plaza prices when configured; otherwise
+// the effective fee rate (including independent media rates) is used. Never use the
+// channel's model price as a fallback.
 func (rt ModelPlazaRuntime) SystemReferencePricing(m *PlazaModel, g *PlazaGroup, userRates map[int64]float64) *ChannelModelPricing {
 	o := m.OfficialPricing
 	if o == nil || g.SubscriptionType == SubscriptionTypeSubscription || rt.Pricing.ExchangeRate <= 0 || rt.RechargeMultiplier <= 0 {
 		return nil
 	}
-	rate, ok := userRates[g.ID]
-	if !ok {
-		rate = g.RateMultiplier
-	}
-	switch {
-	case m.ModelType == "image" && g.ImageRateIndependent:
-		rate = g.ImageRateMultiplier
-	case m.ModelType == "video" && g.VideoRateIndependent:
-		rate = g.VideoRateMultiplier
+	rate := g.DisplayMultiplier
+	if rate <= 0 {
+		var ok bool
+		rate, ok = userRates[g.ID]
+		if !ok {
+			rate = g.RateMultiplier
+		}
+		switch {
+		case m.ModelType == "image" && g.ImageRateIndependent:
+			rate = g.ImageRateMultiplier
+		case m.ModelType == "video" && g.VideoRateIndependent:
+			rate = g.VideoRateMultiplier
+		}
 	}
 	if rate < 0 {
 		return nil

@@ -55,6 +55,14 @@ describe('model catalog', () => {
     wrapper.unmount()
   })
 
+  it('does not expose fee-rate fallbacks as display-rate filters', () => {
+    const configured: ModelPlazaGroup = { ...group, display_multiplier: 0.15 }
+    const unset: ModelPlazaGroup = { ...group, id: 30, name: 'Unset', display_multiplier: 0, rate_multiplier: 3 }
+    const wrapper = page([configured, unset])
+    expect(wrapper.get('[role="group"][aria-label="倍率"]').findAll('button').map(b => b.text())).toEqual(['全部', '0.15×'])
+    wrapper.unmount()
+  })
+
   it.each(['image', 'video'] as const)('hides text multipliers on the %s tab and in token-priced media details', async kind => {
     const media: PlazaModel = {
       ...imageModel, model_type: kind, billing_unit: 'token',

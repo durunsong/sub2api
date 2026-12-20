@@ -106,10 +106,40 @@ func TestToModelPlazaGroupDTO_UsesOfficialAndSystemReferencePricing(t *testing.T
 	require.Equal(t, 1.25, decoded["rate_multiplier"])
 	model := decoded["models"].([]any)[0].(map[string]any)
 	require.Equal(t, 0.003, model["official_pricing"].(map[string]any)["input_price"])
-	// System reference is official price × effective rate ÷ recharge ratio ÷ FX.
-	require.InDelta(t, 0.003*1.25/5/6.8, model["pricing"].(map[string]any)["input_price"], 1e-12)
+	// System reference is official price × display multiplier ÷ recharge ratio ÷ FX.
+	require.InDelta(t, 0.003*0.2/5/6.8, model["pricing"].(map[string]any)["input_price"], 1e-12)
 	// The channel override must never appear in the public model-plaza DTO.
 	require.NotEqual(t, 123.45, model["pricing"].(map[string]any)["input_price"])
+}
+
+func TestToModelPlazaGroupDTO_ReferencePricingFallsBackToEffectiveRateWhenDisplayUnset(t *testing.T) {
+	g := service.PlazaGroup{
+		ID: 7, Platform: "openai", RateMultiplier: 3,
+		Models: []service.PlazaModel{{
+			Name: "gpt-test", ModelType: "text", BillingUnit: "token", Platform: "openai",
+			OfficialPricing: &service.PlazaOfficialPricing{InputPrice: testPtr(0.003)},
+		}},
+	}
+	rt := service.ModelPlazaRuntime{RechargeMultiplier: 5, Pricing: service.PlazaPricingSettings{ExchangeRate: 1}}
+	userRate := map[int64]float64{7: 2}
+	got := toModelPlazaGroupDTO(&g, rt, userRate)
+	require.InDelta(t, 0.003*2/5, *got.Models[0].Pricing.InputPrice, 1e-12)
+}
+
+func TestToModelPlazaGroupDTO_DisplayRateOverridesUserAndIndependentMediaRates(t *testing.T) {
+	g := service.PlazaGroup{
+		ID: 8, RateMultiplier: 3, DisplayMultiplier: 0.25,
+		ImageRateIndependent: true, ImageRateMultiplier: 4,
+		VideoRateIndependent: true, VideoRateMultiplier: 5,
+		Models: []service.PlazaModel{
+			{Name: "image", ModelType: "image", BillingUnit: "image", OfficialPricing: &service.PlazaOfficialPricing{InputPrice: testPtr(0.1)}},
+			{Name: "video", ModelType: "video", BillingUnit: "second", OfficialPricing: &service.PlazaOfficialPricing{Intervals: []service.PricingInterval{{TierLabel: "720p", PerRequestPrice: testPtr(0.2)}}}},
+		},
+	}
+	rt := service.ModelPlazaRuntime{RechargeMultiplier: 1, Pricing: service.PlazaPricingSettings{ExchangeRate: 1}}
+	got := toModelPlazaGroupDTO(&g, rt, map[int64]float64{8: 2})
+	require.InDelta(t, 0.1*0.25, *got.Models[0].Pricing.InputPrice, 1e-12)
+	require.InDelta(t, 0.2*0.25, *got.Models[1].Pricing.Intervals[0].PerRequestPrice, 1e-12)
 }
 
 func TestModelPlazaReferenceUnitsAndMissingPrices(t *testing.T) {
