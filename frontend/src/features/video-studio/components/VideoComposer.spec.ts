@@ -56,3 +56,14 @@ it('keeps the 21:9 label and updates video framing with the selected resolution'
   expect(wrapper.get('.video-settings').text()).toContain('480×853')
   wrapper.unmount()
 })
+
+it('shows the existing video group without a multiplier suffix', () => {
+  const model = { id: 'video', model: 'video-model', label: 'Video model', group_id: 1, group_name: 'Video group', display_multiplier: 0.2, protocol: 'grok' as const }
+  const parameters = { resolution: '720', size: 'auto', seconds: 6, mode: 'frames' as const }
+  const wrapper = mount(VideoComposer, {
+    props: { prompt: '', modelID: model.id, models: [model], options: videoOptions(model, parameters, 1), parameters, references: [], canGenerate: false, running: false, inline: true },
+    global: { stubs: { Select: { props: ['options'], template: '<div data-model-options>{{ options.map(option => option.label).join("|") }}</div>' }, Icon: true, VideoMedia: true, Teleport: true } }
+  })
+  expect(wrapper.get('[data-model-options]').text()).toBe('Video model · Video group')
+  wrapper.unmount()
+})

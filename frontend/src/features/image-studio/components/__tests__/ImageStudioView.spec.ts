@@ -39,15 +39,21 @@ beforeEach(() => {
   }
 })
 
-function render(component: Component = ImageStudioView, plugins: Plugin[] = []) {
+function render(component: Component = ImageStudioView, plugins: Plugin[] = [], selectStub: Component = true) {
   return mount(component, { attachTo: document.body, global: { plugins, stubs: {
     AppLayout: { name: 'AppLayout', props: ['fullscreen'], template: '<div><slot /></div>' },
     BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
-    GenerationPending: true, ConfirmDialog: true, BlobImage: true, Select: true, Icon: true, MaskEditor: true, WorkflowLibrary: true, VideoStudio: true
+    GenerationPending: true, ConfirmDialog: true, BlobImage: true, Select: selectStub, Icon: true, MaskEditor: true, WorkflowLibrary: true, VideoStudio: true
   } } })
 }
 
 describe('ImageStudioView', () => {
+  it('shows the existing image group without a multiplier suffix', () => {
+    fixture.state.models = [{ id: 'image', model: 'image-model', label: 'Image model', group_name: 'Image group', display_multiplier: 0.2 }]
+    const wrapper = render(ImageStudioView, [], { props: ['options'], template: '<div data-model-options>{{ options.map(option => option.label).join("|") }}</div>' })
+    expect(wrapper.get('[data-model-options]').text()).toBe('Image model · Image group')
+  })
+
   it('previews the selected crop and keeps the original dimensions for generation', async () => {
     fixture.state.selectedModel = { sizes: ['auto', '1024x1024', '1024x1536'], qualities: [], pricing: { mode: 'token' } }
     const wrapper = render()

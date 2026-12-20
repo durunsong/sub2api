@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { groupDisplayLabel } from '@/utils/groupDisplay'
 import { vTooltip } from '@/components/common/tooltip'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -152,7 +151,7 @@ const now = ref(Date.now())
 const timer = window.setInterval(() => { now.value = Date.now() }, 1000)
 onBeforeUnmount(() => window.clearInterval(timer))
 
-const options = computed(() => studio.models.map(model => ({ value: model.id, label: `${model.label || model.model} · ${groupDisplayLabel(model.group_name, model.display_multiplier)}` })))
+const options = computed(() => studio.models.map(model => ({ value: model.id, label: `${model.label || model.model} · ${model.group_name}` })))
 const pricingTiers = computed(() => selectablePriceTiers(studio.selectedModel?.sizes || [], !!studio.selectedModel?.supports_custom_size))
 const sizes = computed(() => [...(studio.selectedModel?.sizes || []).map(value => ({ value, label: value === 'auto' ? t('imageStudio.auto') : value.replace('x', '×') })), ...(studio.selectedModel?.supports_custom_size ? [{ value: '__custom', label: t('imageStudio.customSize') }] : [])])
 const aspectRatios = GEMINI_IMAGE_ASPECT_RATIOS.map(value => ({ value, label: value }))
