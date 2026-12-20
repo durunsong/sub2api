@@ -45,6 +45,23 @@ describe('model catalog', () => {
     wrapper.unmount()
   })
 
+  it('deduplicates model IDs only after selecting a multiplier', async () => {
+    const duplicateGroups: ModelPlazaGroup[] = [
+      { ...group, id: 10, name: 'Low A', display_multiplier: 0.2, models: [textModel] },
+      { ...group, id: 11, name: 'Low B', display_multiplier: 0.2, models: [{ ...textModel, name: 'GPT-CODING' }] },
+      { ...group, id: 12, name: 'Other platform', platform: 'anthropic', display_multiplier: 0.2, models: [{ ...textModel, platform: 'anthropic' }] },
+      { ...group, id: 13, name: 'Standard', display_multiplier: 0.3, models: [textModel] }
+    ]
+    const wrapper = page(duplicateGroups)
+    expect(wrapper.findAll('article')).toHaveLength(4)
+
+    const rateButtons = wrapper.get('[role="group"][aria-label="倍率"]').findAll('button')
+    await rateButtons.find(button => button.text().includes('0.2'))!.trigger('click')
+    expect(wrapper.findAll('article')).toHaveLength(1)
+    expect(wrapper.get('article').text()).toContain('gpt-coding')
+    wrapper.unmount()
+  })
+
   it('does not render any official, system, channel, currency, or quote pricing UI', () => {
     const wrapper = page()
     const text = wrapper.text()

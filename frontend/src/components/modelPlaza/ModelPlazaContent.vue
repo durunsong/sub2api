@@ -88,12 +88,22 @@ const selectedType = ref<typeof kinds[number]>('all')
 const entries = computed(() => (props.response?.groups ?? []).flatMap(group => group.models.map(model => entry(group, model))))
 const filtered = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  return entries.value.filter(({ group, model, title }) =>
+  const matches = entries.value.filter(({ group, model, title }) =>
     (selectedPlatform.value === 'all' || selectedPlatform.value === model.platform) &&
     (selectedGroupId.value === 'all' || selectedGroupId.value === group.id) &&
     (selectedRate.value === 'all' || selectedRate.value === group.display_multiplier) &&
     (!q || [model.name, title, group.name].some(value => value.toLowerCase().includes(q)))
   )
+  if (selectedRate.value === 'all') return matches
+
+  // A rate selection combines entries from multiple groups; show each model ID once.
+  const seenModelIds = new Set<string>()
+  return matches.filter(({ model }) => {
+    const modelId = model.name.toLowerCase()
+    if (seenModelIds.has(modelId)) return false
+    seenModelIds.add(modelId)
+    return true
+  })
 })
 const counts = computed(() => {
   const result = { all: filtered.value.length, text: 0, image: 0, video: 0 }

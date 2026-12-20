@@ -188,6 +188,36 @@ func TestListPlazaGroups_InactiveChannelSkipped(t *testing.T) {
 	require.Empty(t, out)
 }
 
+func TestListPlazaGroups_GlobalPricingDoesNotAddChannelUnsupportedModels(t *testing.T) {
+	channel := plazaPricedChannel(1, "active", []int64{10}, PlatformAnthropic, "claude-sonnet")
+	pricing := newStubPricingServiceFromMap(map[string]*LiteLLMModelPricing{
+		"claude-sonnet":             {Mode: "chat", InputCostPerToken: 3e-6, OutputCostPerToken: 1.5e-5},
+		"not-configured-on-channel": {Mode: "chat", InputCostPerToken: 1e-6, OutputCostPerToken: 2e-6},
+	})
+	svc := newPlazaService([]Channel{channel}, []Group{{ID: 10, Name: "g", Platform: PlatformAnthropic}}, pricing)
+
+	out, err := svc.ListGroups(context.Background())
+	require.NoError(t, err)
+	require.Len(t, out, 1)
+	require.Len(t, out[0].Models, 1)
+	require.Equal(t, []string{"claude-sonnet"}, []string{out[0].Models[0].Name})
+}
+
+func TestListPlazaGroups_OnlyConfiguredModelsAllowedByGroupAreListed(t *testing.T) {
+	channel := plazaPricedChannel(1, "active", []int64{10}, PlatformAnthropic, "claude-sonnet", "claude-opus")
+	group := Group{
+		ID: 10, Name: "g", Platform: PlatformAnthropic,
+		ModelAllowlist: GroupModelAllowlist{Enabled: true, Models: []string{"claude-sonnet"}},
+	}
+	svc := newPlazaService([]Channel{channel}, []Group{group}, nil)
+
+	out, err := svc.ListGroups(context.Background())
+	require.NoError(t, err)
+	require.Len(t, out, 1)
+	require.Len(t, out[0].Models, 1)
+	require.Equal(t, []string{"claude-sonnet"}, []string{out[0].Models[0].Name})
+}
+
 func TestListPlazaGroups_SortedByDisplayMultiplierAsc(t *testing.T) {
 	channels := []Channel{
 		plazaPricedChannel(1, "ch", []int64{10, 20, 30}, "anthropic", "claude-sonnet"),
