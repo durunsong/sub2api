@@ -144,6 +144,76 @@ describe('ChannelsView Ultra Fast pricing', () => {
     wrapper.unmount()
   })
 
+  it('applies plaza modes to selected models only and persists the result through the channel form', async () => {
+    const wrapper = await createPricingForm()
+    const input = wrapper.getComponent(PricingEntryCard).get('input[placeholder=""]')
+    for (const name of ['Second', 'Third']) {
+      await input.setValue(name)
+      await input.trigger('keydown', { key: 'Enter' })
+    }
+    await flushPromises()
+    const all = wrapper.get<HTMLInputElement>('[aria-label="admin.channels.form.plazaSelectAll"]')
+    const batch = wrapper.get<HTMLSelectElement>('[aria-label="admin.channels.form.plazaBatch"]')
+    const mode = (name: string) => wrapper.get<HTMLSelectElement>(`[data-plaza-model="${name}"]`)
+    expect(batch.element.disabled).toBe(true)
+    await mode('Third').setValue('actual')
+    await wrapper.get('[data-plaza-select="Second"]').setValue(true)
+    await wrapper.get('[data-plaza-select="gpt-6-astra"]').setValue(true)
+    expect(all.element.indeterminate).toBe(true)
+    await batch.setValue('hidden')
+    expect(mode('Second').element.value).toBe('hidden')
+    expect(mode('gpt-6-astra').element.value).toBe('hidden')
+    expect(mode('Third').element.value).toBe('actual')
+    expect(create).not.toHaveBeenCalled()
+    await wrapper.get('#channel-form').trigger('submit')
+    await flushPromises()
+    expect(create.mock.lastCall![0].features_config.model_plaza_modes).toEqual({
+      openai: { 'gpt-6-astra': 'hidden', second: 'hidden', third: 'actual' }
+    })
+    await clickButton(wrapper, 'common.edit')
+    await clickButton(wrapper, 'admin.groups.platforms.openai')
+    expect(mode('Second').element.value).toBe('hidden')
+    expect(wrapper.get<HTMLSelectElement>('[aria-label="admin.channels.form.plazaBatch"]').element.disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('selects only the current card, drops removed selections and can restore global display', async () => {
+    const wrapper = await createPricingForm()
+    const first = wrapper.getComponent(PricingEntryCard)
+    const input = first.get('input[placeholder=""]')
+    await input.setValue('Second')
+    await input.trigger('keydown', { key: 'Enter' })
+    await wrapper.findAll('button').filter(button => button.text() === '+ common.add').at(-1)!.trigger('click')
+    const other = wrapper.findAllComponents(PricingEntryCard)[1]
+    const otherInput = other.get('input[placeholder="admin.channels.form.modelsPlaceholder"]')
+    await otherInput.setValue('Other')
+    await otherInput.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const all = first.get<HTMLInputElement>('[aria-label="admin.channels.form.plazaSelectAll"]')
+    const batch = first.get<HTMLSelectElement>('[aria-label="admin.channels.form.plazaBatch"]')
+    await all.setValue(true)
+    expect(other.get<HTMLSelectElement>('[aria-label="admin.channels.form.plazaBatch"]').element.disabled).toBe(true)
+    for (const mode of ['official', 'actual', '']) {
+      await batch.setValue(mode)
+      expect(first.get<HTMLSelectElement>('[data-plaza-model="Second"]').element.value).toBe(mode)
+      expect(first.get<HTMLSelectElement>('[data-plaza-model="gpt-6-astra"]').element.value).toBe(mode)
+      expect(other.get<HTMLSelectElement>('[data-plaza-model="Other"]').element.value).toBe('')
+    }
+    await input.trigger('keydown', { key: 'Backspace' })
+    await input.setValue('Third')
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(all.element.indeterminate).toBe(true)
+    expect(first.get<HTMLInputElement>('[data-plaza-select="Third"]').element.checked).toBe(false)
+    await batch.setValue('hidden')
+    await clickButton(wrapper, 'admin.channels.form.plazaClear')
+    expect(batch.element.disabled).toBe(true)
+    expect(all.element.indeterminate).toBe(false)
+    await wrapper.get('#channel-form').trigger('submit')
+    await flushPromises()
+    expect(create.mock.lastCall![0].features_config.model_plaza_modes).toEqual({ openai: { 'gpt-6-astra': 'hidden' } })
+    wrapper.unmount()
+  })
+
   async function setMultiplier(wrapper: View, value: string) {
     multiplierInput(wrapper).value = value
     multiplierInput(wrapper).dispatchEvent(new Event('input', { bubbles: true }))

@@ -491,24 +491,12 @@
                   @remove="removePricingEntry(sIdx, idx)"
                 >
                   <template #plaza>
-                    <div v-if="entry.models.length" class="mt-3 space-y-1.5 text-xs">
-                      <div class="font-medium text-gray-600 dark:text-gray-300">{{ t('admin.channels.form.plaza') }}</div>
-                      <label v-for="model in entry.models" :key="model" class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="break-all font-mono">{{ model }}</span>
-                        <select
-                          class="input w-auto max-w-full py-1 text-xs"
-                          :data-plaza-model="model"
-                          :value="plazaModes.get(plazaKey(section.platform, model)) || ''"
-                          @change="plazaModes.set(plazaKey(section.platform, model), ($event.target as HTMLSelectElement).value)"
-                        >
-                          <option value="">{{ t('admin.channels.form.plazaInherit') }}</option>
-                          <option value="actual">{{ t('admin.channels.form.plazaActual') }}</option>
-                          <option value="official">{{ t('admin.channels.form.plazaOfficial') }}</option>
-                          <option value="hidden">{{ t('admin.channels.form.plazaHidden') }}</option>
-                        </select>
-                      </label>
-                      <p class="text-gray-500 dark:text-gray-400">{{ t('admin.channels.form.plazaHint') }}</p>
-                    </div>
+                    <PlazaModelModes
+                      v-if="entry.models.length"
+                      :models="entry.models"
+                      :mode-for="model => plazaModes.get(plazaKey(section.platform, model))"
+                      @change="(model, mode) => plazaModes.set(plazaKey(section.platform, model), mode)"
+                    />
                   </template>
                 </PricingEntryCard>
               </div>
@@ -709,6 +697,7 @@ import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import Toggle from '@/components/common/Toggle.vue'
+import PlazaModelModes from '@/components/admin/channel/PlazaModelModes.vue'
 import PricingEntryCard from '@/components/admin/channel/PricingEntryCard.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useKeyedDebouncedSearch } from '@/composables/useKeyedDebouncedSearch'
