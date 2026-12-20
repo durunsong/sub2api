@@ -32,23 +32,20 @@
         <span :class="{ 'support-label': !hint }">{{ t(hint ? 'nav.supportWechat' : 'nav.support') }}</span>
         <span
           v-if="!hint && !visible"
-          class="support-guide pointer-events-none absolute -left-[42px] top-7"
+          class="support-guide pointer-events-none absolute flex items-center justify-center whitespace-nowrap px-2 text-xs font-semibold leading-none text-[#c03d2b]"
           aria-hidden="true"
         >
-          <span class="absolute right-full top-[5px] mr-1 flex h-[23px] -rotate-[4deg] items-center whitespace-nowrap rounded-full border border-[#ffb6a7] bg-[#fff1ec] px-2 text-xs font-semibold tracking-[0.35px] text-[#c03d2b] shadow-[0_2px_3px_#b7472b12]">
-            {{ t('nav.supportHint') }}
-          </span>
           <svg
-            class="support-arrow h-[21px] w-[66px]"
-            viewBox="0 0 66 21"
-            fill="none"
-            stroke="#ee503e"
-            stroke-linecap="round"
+            class="absolute inset-0 -z-10 h-full w-full"
+            viewBox="0 0 74 32"
+            preserveAspectRatio="none"
+            fill="#fff1ec"
+            stroke="#ffb6a7"
             stroke-linejoin="round"
           >
-            <path d="M2 6.4 C8 14.2 26 18.3 32.3 10.1 C36 4.3 24.8 3.4 24.6 10.4 C24.6 19 45 23.7 61.2 2.8" stroke-width="2.3" />
-            <path d="M50.6 5.1 Q56 2.8 62 2 Q62.2 6.5 60.2 12.4" stroke-width="2.7" />
+            <path d="M12.5 7.5H46Q48 7.5 49.5 6.5L57.6 1Q59 .1 58.6 1.8L57.4 7.5H68Q73.5 7.5 73.5 13V19.5A12 12 0 0 1 61.5 31.5H12.5A12 12 0 0 1 12.5 7.5Z" />
           </svg>
+          {{ t('nav.supportHint') }}
         </span>
       </button>
       <div
@@ -118,6 +115,23 @@ onKeyStroke('Escape', close)
 </script>
 
 <style scoped>
+.support-guide {
+  /* 微信图标中心距按钮左边缘 19px，气泡尖角位于自身宽度的 58/74 处。 */
+  top: 31px;
+  left: 19px;
+  width: max-content;
+  min-width: 74px;
+  height: 32px;
+  padding-top: 7px;
+  letter-spacing: 0.35px;
+  transform-origin: 78.38% 1px;
+  transform: translateX(-78.38%) rotate(-4deg);
+}
+
+.support-guide svg {
+  filter: drop-shadow(0 2px 2px #b7472b18);
+}
+
 button:is(:hover, :focus-visible) .support-guide {
   display: none;
 }
