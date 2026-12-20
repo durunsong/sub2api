@@ -26,7 +26,7 @@ type imageStudioWorkflowModel struct {
 	ID                 string  `json:"id"`
 	GroupID            int64   `json:"group_id"`
 	GroupName          string  `json:"group_name"`
-	DisplayMultiplier  float64 `json:"display_multiplier"`
+	DisplayMultiplier  float64 `json:"display_multiplier,omitempty"`
 	Model              string  `json:"model"`
 	Label              string  `json:"label"`
 	SupportsReferences bool    `json:"supports_references"`
@@ -95,7 +95,7 @@ func (h *ImageStudioHandler) workflowCatalog(ctx context.Context, userID int64, 
 			if configured && !override.Enabled && !admin {
 				continue
 			}
-			m := imageStudioWorkflowModel{ID: id, GroupID: g.ID, GroupName: g.Name, DisplayMultiplier: g.DisplayMultiplier, Model: name, Label: name, SupportsReferences: refs}
+			m := imageStudioWorkflowModel{ID: id, GroupID: g.ID, GroupName: g.Name, Model: name, Label: name, SupportsReferences: refs}
 			if configured && override.Label != "" {
 				m.Label = override.Label
 			}

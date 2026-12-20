@@ -128,7 +128,7 @@ func newStudioForTest(t *testing.T, configJSON string, relay http.Handler) (*Ima
 	t.Helper()
 	users := &studioUserRepo{user: &service.User{ID: 7, Status: service.StatusActive, RestrictPublicGroups: true, AllowedGroups: []int64{1}}}
 	groups := &studioGroupRepo{groups: []service.Group{
-		{ID: 1, Name: "allowed", Status: service.StatusActive, Platform: service.PlatformOpenAI, AllowImageGeneration: true, RateMultiplier: 2},
+		{ID: 1, Name: "allowed", Status: service.StatusActive, Platform: service.PlatformOpenAI, AllowImageGeneration: true, RateMultiplier: 2, DisplayMultiplier: 0.6},
 		{ID: 2, Name: "private", Status: service.StatusActive, Platform: service.PlatformOpenAI, AllowImageGeneration: true, IsExclusive: true},
 		{ID: 3, Name: "subscription", Status: service.StatusActive, Platform: service.PlatformGemini, AllowImageGeneration: true, SubscriptionType: service.SubscriptionTypeSubscription},
 	}}
@@ -148,6 +148,8 @@ func TestImageStudioCatalogEnforcesGroupsModelsAndAdminHiding(t *testing.T) {
 	require.Len(t, catalog.Models, 1)
 	require.Equal(t, int64(1), catalog.Models[0].GroupID)
 	require.Equal(t, "gpt-image-2", catalog.Models[0].Model)
+	// Media catalog entries must not inherit the group's text display multiplier.
+	require.Zero(t, catalog.Models[0].DisplayMultiplier)
 	require.NoError(t, h.settings.SetImageStudioConfig(context.Background(), service.ImageStudioConfig{Enabled: true, Models: []service.ImageStudioModelConfig{{GroupID: 1, Model: "gpt-image-2", Enabled: false}}}))
 	catalog, err = h.catalog(context.Background(), 7, false)
 	require.NoError(t, err)

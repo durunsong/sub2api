@@ -38,10 +38,19 @@ describe('model catalog', () => {
     await wrapper.get('[data-kind="image"]').trigger('click')
     expect(wrapper.findAll('article')).toHaveLength(1)
     expect(wrapper.get('article').text()).toContain('art-model')
+    expect(wrapper.get('article').text()).not.toContain('0.20×')
 
     await wrapper.get('[data-reset]').trigger('click')
     await wrapper.get('input[type="search"]').setValue('Alpha')
     expect(wrapper.findAll('article')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('does not use media group display multipliers in rate filtering', async () => {
+    const mediaOnlyGroup: ModelPlazaGroup = { ...group, id: 20, name: 'Media only', display_multiplier: 0.4, models: [imageModel] }
+    const wrapper = page([mediaOnlyGroup])
+    expect(wrapper.find('[role="group"][aria-label="倍率"]').exists()).toBe(false)
+    expect(wrapper.get('article').text()).not.toContain('0.40×')
     wrapper.unmount()
   })
 

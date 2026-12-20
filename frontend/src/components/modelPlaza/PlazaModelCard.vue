@@ -27,7 +27,7 @@
     <footer class="flex items-center justify-between gap-2 border-t border-gray-100 pt-2.5 dark:border-dark-700">
       <div class="flex min-w-0 flex-wrap items-center gap-1.5 break-all">
         {{ item.group.name }}
-        <span v-if="item.group.display_multiplier" :title="t('modelPlaza.table.rate')" class="rounded-md bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200">{{ formatPlazaRate(item.group.display_multiplier) }}×</span>
+        <span v-if="item.kind === 'text' && item.group.display_multiplier" :title="t('modelPlaza.table.rate')" class="rounded-md bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200">{{ formatPlazaRate(item.group.display_multiplier) }}×</span>
       </div>
     </footer>
   </article>

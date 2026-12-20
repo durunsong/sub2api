@@ -28,6 +28,11 @@ func TestVideoStudioCatalogHonorsMediaPermissionAndVisibility(t *testing.T) {
 	catalog, err := h.videoCatalog(context.Background(), 7, false)
 	require.NoError(t, err)
 	require.Len(t, catalog.Models, 1)
+	groups.groups[0].DisplayMultiplier = 0.2
+	catalog, err = h.videoCatalog(context.Background(), 7, false)
+	require.NoError(t, err)
+	// Video catalog entries must not inherit the group's text display multiplier.
+	require.Zero(t, catalog.Models[0].DisplayMultiplier)
 	groups.groups[0].AllowImageGeneration = false
 	catalog, err = h.videoCatalog(context.Background(), 7, false)
 	require.NoError(t, err)

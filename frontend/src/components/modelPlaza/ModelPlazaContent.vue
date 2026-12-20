@@ -88,10 +88,10 @@ const selectedType = ref<typeof kinds[number]>('all')
 const entries = computed(() => (props.response?.groups ?? []).flatMap(group => group.models.map(model => entry(group, model))))
 const filtered = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  const matches = entries.value.filter(({ group, model, title }) =>
+  const matches = entries.value.filter(({ group, model, title, kind }) =>
     (selectedPlatform.value === 'all' || selectedPlatform.value === model.platform) &&
     (selectedGroupId.value === 'all' || selectedGroupId.value === group.id) &&
-    (selectedRate.value === 'all' || selectedRate.value === group.display_multiplier) &&
+    (selectedRate.value === 'all' || (kind === 'text' && selectedRate.value === group.display_multiplier)) &&
     (!q || [model.name, title, group.name].some(value => value.toLowerCase().includes(q)))
   )
   if (selectedRate.value === 'all') return matches
