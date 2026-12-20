@@ -153,6 +153,9 @@ var auditActionOverrides = map[string]string{
 var auditBodyOmittedRoutes = map[string]struct{}{
 	"PUT /api/v1/user/invoice":                                  {},
 	"PUT /api/v1/admin/users/:id/invoice":                       {},
+	"POST /api/v1/image-studio/videos/plan":                     {},
+	"POST /api/v1/image-studio/videos/frame":                    {},
+	"POST /api/v1/image-studio/videos/speech":                   {},
 	"POST /api/v1/image-studio/videos/generate":                 {},
 	"POST /api/v1/image-studio/generate":                        {},
 	"POST /api/v1/image-studio/workflow":                        {},
@@ -300,7 +303,7 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 			}
 			extra["params"] = params
 		}
-		if q := service.RedactAuditQuery(c.Request.URL.RawQuery); q != "" && routeKey != "POST /api/v1/image-studio/generate" && routeKey != "POST /api/v1/image-studio/workflow" && routeKey != "POST /api/v1/image-studio/videos/generate" && !ctxkey.NoContentPersistence(c.Request.Context()) {
+		if q := service.RedactAuditQuery(c.Request.URL.RawQuery); q != "" && routeKey != "POST /api/v1/image-studio/generate" && routeKey != "POST /api/v1/image-studio/workflow" && !strings.HasPrefix(routeKey, "POST /api/v1/image-studio/videos/") && !ctxkey.NoContentPersistence(c.Request.Context()) {
 			extra["query"] = q
 		}
 		if len(extra) > 0 {

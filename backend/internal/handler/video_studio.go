@@ -44,6 +44,7 @@ type videoStudioCatalog struct {
 	Models  []videoStudioModel `json:"models"`
 }
 type videoStudioRequest struct {
+	Production bool     `json:"production,omitempty"`
 	ModelID    string   `json:"model_id"`
 	Prompt     string   `json:"prompt"`
 	Seconds    int      `json:"seconds"`
@@ -133,6 +134,9 @@ func buildVideoStudioPayload(model, protocol string, caps videoStudioCaps, v vid
 		return nil, errors.New("video prompt must contain 1 to 32000 UTF-16 units")
 	}
 	refsCount := len(v.References)
+	if v.Production && refsCount == 0 {
+		return nil, errors.New("production video requires a storyboard or reference image")
+	}
 	limits := caps.Standard
 	switch v.Mode {
 	case "frames":

@@ -2,6 +2,7 @@ import { apiClient } from '@/api/client';
 import type { AxiosRequestConfig } from 'axios';
 import type { VideoConfig, VideoModel, VideoTaskStatus } from './types';
 export interface VideoRequest {
+    production?: boolean;
     model_id: string;
     prompt: string;
     seconds: number;
@@ -27,16 +28,16 @@ export const videoStudioAPI = {
     }> => (await apiClient.get('/admin/image-studio/videos/catalog')).data,
     config: async (): Promise<VideoConfig> => (await apiClient.get('/admin/image-studio/videos/config')).data,
     saveConfig: async (value: VideoConfig): Promise<VideoConfig> => (await apiClient.put('/admin/image-studio/videos/config', value)).data,
-    generate: async (value: VideoRequest, signal: AbortSignal): Promise<VideoTaskStatus> => {
+    generate: async (value: VideoRequest, signal: AbortSignal, adapter?: AxiosRequestConfig['adapter']): Promise<VideoTaskStatus> => {
         const options: AxiosRequestConfig & {
             _retry: boolean;
-        } = { signal, timeout: 180000, _retry: true };
+        } = { signal, ...(adapter ? { adapter } : {}), timeout: 180000, _retry: true };
         return task((await apiClient.post('/image-studio/videos/generate', value, options)).data);
     },
-    status: async (group: number, id: string, signal: AbortSignal): Promise<VideoTaskStatus> => task((await apiClient.get('/image-studio/videos/status', { signal, timeout: 60000, params: { group_id: group, task_id: id } })).data),
-    content: async (group: number, id: string, signal: AbortSignal): Promise<Blob> => {
+    status: async (group: number, id: string, signal: AbortSignal, adapter?: AxiosRequestConfig['adapter']): Promise<VideoTaskStatus> => task((await apiClient.get('/image-studio/videos/status', { signal, ...(adapter ? { adapter } : {}), timeout: 60000, params: { group_id: group, task_id: id } })).data),
+    content: async (group: number, id: string, signal: AbortSignal, adapter?: AxiosRequestConfig['adapter']): Promise<Blob> => {
         // Keep JSON error Blobs available; the shared interceptor otherwise loses their body.
-        const response = await apiClient.get('/image-studio/videos/content', { signal, timeout: 180000, responseType: 'blob', validateStatus: status => status !== 401, params: { group_id: group, task_id: id } });
+        const response = await apiClient.get('/image-studio/videos/content', { signal, ...(adapter ? { adapter } : {}), timeout: 180000, responseType: 'blob', validateStatus: status => status !== 401, params: { group_id: group, task_id: id } });
         const blob = response.data;
         if (response.status >= 400) {
             let message = '';

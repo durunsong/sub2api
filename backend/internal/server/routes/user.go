@@ -30,6 +30,10 @@ func RegisterUserRoutes(
 	authenticated.GET("/guides/:id", h.Guides.Get)
 	if h.ImageStudio != nil {
 		authenticated.GET("/image-studio/videos/catalog", mcpAccessBan, h.ImageStudio.VideoCatalog)
+		authenticated.GET("/image-studio/videos/voices", mcpAccessBan, h.ImageStudio.VideoVoices)
+		authenticated.POST("/image-studio/videos/plan", mcpAccessBan, h.ImageStudio.RequestBodyLimit(), h.ImageStudio.VideoPlan)
+		authenticated.POST("/image-studio/videos/frame", mcpAccessBan, h.ImageStudio.RequestBodyLimit(), h.ImageStudio.VideoFrame)
+		authenticated.POST("/image-studio/videos/speech", mcpAccessBan, h.ImageStudio.RequestBodyLimit(), h.ImageStudio.VideoSpeech)
 		authenticated.POST("/image-studio/videos/generate", mcpAccessBan, h.ImageStudio.RequestBodyLimit(), h.ImageStudio.GenerateVideo)
 		authenticated.GET("/image-studio/videos/status", mcpAccessBan, h.ImageStudio.VideoStatus)
 		authenticated.GET("/image-studio/videos/content", mcpAccessBan, h.ImageStudio.VideoContent)

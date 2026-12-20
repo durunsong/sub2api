@@ -5,6 +5,11 @@ import { useI18n } from 'vue-i18n';
 import ImageStudioView from './ImageStudioView.vue';
 import StudioTabs from '@/features/video-studio/components/StudioTabs.vue';
 import Icon from '@/components/icons/Icon.vue';
+import { useAuthStore } from '@/stores/auth';
+const auth = useAuthStore();
+const Production = defineAsyncComponent(() => import('@/features/video-studio/production/Production.vue'));
+const professional = ref(false), visitedProduction = ref(false);
+watch(professional, on => { if (on) visitedProduction.value = true; });
 const VideoStudio = defineAsyncComponent(() => import('@/features/video-studio/components/VideoStudio.vue'));
 const route = useRoute(), router = useRouter(), { t } = useI18n();
 const tab = ref<'image' | 'video'>(route.query.tab === 'video' ? 'video' : 'image'), visitedVideo = ref(tab.value === 'video'), fullscreen = ref(false);
@@ -22,13 +27,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', escape));
 <StudioTabs v-model="tab" compact />
 </template>
 <template #workspace-actions>
+<div v-if="tab==='video'" class="flex gap-1 rounded-lg bg-gray-100 p-1 dark:bg-dark-800">
+<button v-for="mode in (['quick','pro'] as const)" :key="mode" type="button" class="rounded-md px-3 py-1.5 text-sm" :class="professional===(mode==='pro') && 'bg-white shadow-sm dark:bg-dark-600'" :aria-pressed="professional===(mode==='pro')" @click="professional=mode==='pro'">{{ t(`production.${mode}`) }}</button>
+</div>
 <button v-if="tab==='video'" type="button" class="inline-flex min-h-11 items-center gap-2 px-3 text-sm text-primary-700 dark:text-primary-400" :aria-pressed="fullscreen" @click="fullscreen=!fullscreen">
 <Icon :name="fullscreen?'minimize':'maximize'" size="md" />{{t(fullscreen?'videoStudio.exitFullscreen':'videoStudio.fullscreen')}}</button>
 
 </template>
 <template #video-workspace>
 <div v-if="visitedVideo" v-show="tab==='video'" id="studio-panel-video" role="tabpanel" aria-labelledby="studio-tab-video" :class="{'video-fullscreen':fullscreen}">
-<VideoStudio :active="tab==='video'" />
+<VideoStudio v-show="!professional" :active="tab==='video' && !professional" />
+<Production v-if="visitedProduction && auth.user?.id" v-show="professional" :key="auth.user.id" :user="auth.user.id" :active="tab==='video' && professional" />
 </div>
 </template>
 </ImageStudioView>

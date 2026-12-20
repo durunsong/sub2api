@@ -35,7 +35,7 @@ async function downloadVideo(deps: TaskDependencies): Promise<Blob> {
         }
     }
 }
-export async function followVideo(record: VideoRecord, deps: TaskDependencies): Promise<VideoMetadata & {
+export async function followVideo(record: Pick<VideoRecord, 'createdAt'>, deps: TaskDependencies): Promise<VideoMetadata & {
     video: Blob;
     durationMs: number;
     unsaved: boolean;

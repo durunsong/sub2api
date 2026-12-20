@@ -61,6 +61,7 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 
 - **AI图片/视频工作台**：`/image-studio` 与 `/admin/image-studio` 保持原路由并用 Tab 切换；图片预览关闭按钮位于弹窗标题栏右上角并使用大尺寸点击区域，直接访问 `/image-studio` 会规范化为 `/image-studio?tab=image`。视频移植 basketikun/infinite-canvas 新版统一创作页，代码在独立 `features/video-studio`，数据按用户保存在独立 IndexedDB；管理员使用独立 `video_studio_config`。只接通已有 Grok/聚合视频网关，分组媒体开关、审核（含尾帧）、任务归属及结算不可绕过；刷新只查原任务，不自动重发付费生成。单条记录可经确认从当前用户的本地历史删除，保留素材库副本与草稿，不取消远端任务或退费。不得为视频更新改动图片生成/存储/遮罩/工作流逻辑。视频目录和生成校验须共用模型与模式的能力限制；自动比例、分辨率和成功结算的请求档位须保持一致。上游基线与维护映射见 `docs/VIDEO_STUDIO_UPSTREAM.md`。
 
+- **视频专业创作**：`/image-studio?tab=video` 默认快速创作，专业模式在 `frontend/src/features/video-studio/production/`。项目按用户独立存入 IndexedDB，禁止在服务端保存剧本或媒体。`/image-studio/videos/{plan,frame,speech}` 必须保持私有转发、授权复核、审计正文/查询排除和付费不自动重发。专业视频创建必须传 `production: true`，前后端都拒绝无图；全批预检后才确认，暂停只停止查询和后续派发。快速创作仍可纯文本生成。项目用量仅按本人分组与真实调用标识匹配。剪映草稿为实验功能，未经桌面端实测不得宣称兼容。详见 [验收记录](openspec/changes/add-video-production/verification.md)。
 - **视频错误透传**：Muse 的 `error/message/msg/detail/last_error` 经网址和凭据过滤后返回请求方，以纯文本保存在浏览器 IndexedDB。直接 API 与工作台均遵守 `NoContentPersistence`，不得把创作错误正文写入 Ops。状态 GET 最多连续重试三次；已完成任务的内容 GET 对网络/超时/临时 HTTP 错误最多重试两次，取消立即停止。查询、下载、解析失败及解析超时分别提示，保留原任务与安全上游原因；不自动重发创建或确认。Muse2API 当前视频协议无会话接续确认接口，不得伪造二次确认能力。
   部署中的 Muse 使用 `in_progress` 表示生成中，适配器必须归一为 `processing` 并继续查询；不能按未知状态返回 502 或提前结束任务。
 
