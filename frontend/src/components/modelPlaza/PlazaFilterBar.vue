@@ -56,7 +56,7 @@
     </div>
 
     <!-- 三级:倍率(当前组合下不存在的置灰) -->
-    <div v-if="rates.length" role="group" :aria-label="t('modelPlaza.filters.rateLabel')" class="flex items-start gap-2">
+    <div v-if="!hideRates && enabledRates.size" role="group" :aria-label="t('modelPlaza.filters.rateLabel')" class="flex items-start gap-2">
       <span class="filter-label">
         {{ t('modelPlaza.filters.rateLabel') }}
       </span>
@@ -108,7 +108,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { formatPlazaRate } from './prices'
 import { effectiveFilterRate, type CatalogEntry } from './catalog'
 
-const props = defineProps<{ entries: CatalogEntry[]; dialogOpen: boolean }>()
+const props = defineProps<{ entries: CatalogEntry[]; dialogOpen: boolean; hideRates?: boolean }>()
 defineEmits<{ reset: [] }>()
 const platform = defineModel<string>('platform', { required: true })
 const groupId = defineModel<number | 'all'>('groupId', { required: true })

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import type { ModelPlazaGroup, PlazaModel } from '@/api/modelPlaza'
@@ -9,8 +10,8 @@ vi.mock('@/stores/app', () => ({ useAppStore: () => ({ cachedPublicSettings: nul
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAuthenticated: true }) }))
 vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn() }) }))
 
-const textModel: PlazaModel = { name: 'gpt-coding', platform: 'openai', model_type: 'text', billing_unit: 'token' }
-const imageModel: PlazaModel = { name: 'art-model', platform: 'gemini', model_type: 'image', billing_unit: 'image' }
+const textModel: PlazaModel = { name: 'gpt-coding', platform: 'openai', model_type: 'text', billing_unit: 'token', pricing: null, official_pricing: null }
+const imageModel: PlazaModel = { name: 'art-model', platform: 'gemini', model_type: 'image', billing_unit: 'image', pricing: null, official_pricing: null }
 const group: ModelPlazaGroup = {
   id: 1, name: 'Alpha', platform: 'composite', display_multiplier: 0.2,
   peak_rate_enabled: false, peak_start: '', peak_end: '', peak_rate_multiplier: 1,
@@ -54,6 +55,25 @@ describe('model catalog', () => {
     wrapper.unmount()
   })
 
+  it.each(['image', 'video'] as const)('hides text multipliers on the %s tab and in token-priced media details', async kind => {
+    const media: PlazaModel = {
+      ...imageModel, model_type: kind, billing_unit: 'token',
+      official_pricing: { input_price: 0.000003, output_price: 0.000004, cache_write_price: null, cache_read_price: null }
+    }
+    const wrapper = page([{ ...group, models: [textModel, media] }])
+    try {
+      await wrapper.get('[role="group"][aria-label="倍率"]').findAll('button')[1].trigger('click')
+      await wrapper.get(`[data-kind="${kind}"]`).trigger('click')
+      expect(wrapper.find('[role="group"][aria-label="倍率"]').exists()).toBe(false)
+      await wrapper.get('[data-quote]').trigger('click')
+      const dialog = document.body.querySelector('[role="dialog"]')!
+      expect(dialog.textContent).toContain('art-model')
+      expect(dialog.textContent).not.toMatch(/0\.20[×x]|展示倍率/)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('deduplicates model IDs only after selecting a multiplier', async () => {
     const duplicateGroups: ModelPlazaGroup[] = [
       { ...group, id: 10, name: 'Low A', display_multiplier: 0.2, models: [textModel] },
@@ -71,17 +91,54 @@ describe('model catalog', () => {
     wrapper.unmount()
   })
 
-  it('does not render any official, system, channel, currency, or quote pricing UI', () => {
+  const pricedText: PlazaModel = {
+    ...textModel,
+    pricing: { billing_mode: 'token', input_price: 0.000001, output_price: 0.000002, cache_write_price: null, cache_read_price: null,
+      image_input_price: null, image_output_price: null, per_request_price: null, intervals: [] },
+    official_pricing: { input_price: 0.000003, output_price: 0.000004, cache_write_price: null, cache_read_price: null, intervals: [] }
+  }
+
+  it('updates the quote when changing currencies and groups without applying the display rate', async () => {
+    const second = { ...pricedText, pricing: { ...pricedText.pricing!, input_price: 0.000002 } }
     const wrapper = page()
-    const text = wrapper.text()
-    expect(text).toContain('模型广场仅展示可用分组和模型目录，不展示任何模型价格。')
-    expect(text).not.toContain('官方参考价')
-    expect(text).not.toContain('本站参考价')
-    expect(text).not.toContain('费用试算')
-    expect(text).not.toContain('充值')
-    expect(wrapper.find('[data-currency]').exists()).toBe(false)
-    expect(wrapper.find('[data-quote]').exists()).toBe(false)
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    try {
+      await wrapper.setProps({ response: {
+        description: '', exchange_rate: 6.8, recharge_multiplier: 5, precision: 'significant',
+        groups: [{ ...group, models: [pricedText] }, { ...group, id: 2, name: 'Beta', models: [second] }]
+      } })
+      expect(wrapper.text()).toContain('(1:5)')
+      expect(wrapper.get('article dd').text()).toBe('¥6.8')
+      await wrapper.get('[data-currency="USD"]').trigger('click')
+      expect(wrapper.get('article dd').text()).toBe('$1.0')
+      await wrapper.get('article button').trigger('click')
+      const dialog = document.body.querySelector('[role="dialog"]')!
+      const estimate = () => dialog.querySelector('[aria-live="polite"] strong')?.textContent
+      expect(estimate()).toBe('$0.014')
+      dialog.querySelectorAll<HTMLButtonElement>('[aria-label="分组"] button')[1].click()
+      await nextTick()
+      expect(estimate()).toBe('$0.024')
+      const input = dialog.querySelector<HTMLInputElement>('input[type="number"]')!
+      input.value = '20000'
+      input.dispatchEvent(new Event('input'))
+      await nextTick()
+      expect(estimate()).toBe('$0.044')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('shows reference prices and opens the detail quote dialog', async () => {
+    const wrapper = page([{ ...group, rate_multiplier: 3, models: [pricedText] }])
+    expect(wrapper.text()).toContain('本站参考价')
+    expect(wrapper.text()).toContain('官方参考价')
+    expect(wrapper.find('[data-quote]').exists()).toBe(true)
+    await wrapper.get('[data-quote]').trigger('click')
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('费用试算')
+    expect(dialog.textContent).toContain('官方参考价')
+    expect(wrapper.get('article').text()).toContain('$1.00')
+    expect(dialog.querySelector('details table')?.textContent).toContain('$1.00')
+    expect(dialog.querySelector('details table')?.textContent).not.toContain('$6.00')
     wrapper.unmount()
   })
 })

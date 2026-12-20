@@ -16,7 +16,7 @@
           </button>
         </template>
         <b v-else class="break-all">{{ item.group.name }}</b>
-        <span v-if="item.group.display_multiplier" :title="t('modelPlaza.table.rate')" class="rounded-md bg-teal-50 px-2 py-1 text-xs text-teal-800 dark:bg-teal-900 dark:text-teal-200">{{ formatPlazaRate(item.group.display_multiplier) }}×</span>
+        <span v-if="item.kind === 'text' && item.group.display_multiplier" :title="t('modelPlaza.table.rate')" class="rounded-md bg-teal-50 px-2 py-1 text-xs text-teal-800 dark:bg-teal-900 dark:text-teal-200">{{ formatPlazaRate(item.group.display_multiplier) }}×</span>
       </div>
       <p v-if="item.group.description" class="break-words text-xs">{{ item.group.description }}</p>
       <template v-if="hasPrices">
@@ -66,7 +66,7 @@
       <p v-else class="py-5 text-center">{{ t('modelPlaza.table.noOfficial') }}</p>
       <details v-if="unit === 'token' && (model.pricing || model.official_pricing)" :open="tiered">
         <summary class="mb-2 cursor-pointer text-teal-700 dark:text-teal-300">{{ t('modelPlaza.catalog.full') }}</summary>
-        <PlazaGroupSection :group="{ ...item.group, models: [model] }" v-bind="format" />
+        <PlazaGroupSection :group="detailGroup" v-bind="format" />
       </details>
       <p class="text-xs leading-5 text-gray-600 dark:text-dark-300">{{ t(hasLocal ? 'modelPlaza.catalog.disclaimer' : 'modelPlaza.catalog.officialNote') }}</p>
     </div>
@@ -91,6 +91,14 @@ const { copyToClipboard } = useClipboard()
 const groupId = ref(props.initial.group.id)
 const item = computed(() => props.options.find(e => e.group.id === groupId.value) ?? props.initial)
 const model = computed(() => item.value.model)
+// 广场 API 已按生效倍率折算为美元等值，旧明细表只需换币，不能再次乘倍率。
+const detailGroup = computed(() => ({
+  ...item.value.group,
+  models: [model.value],
+  display_multiplier: item.value.kind === 'text' ? item.value.group.display_multiplier : undefined,
+  rate_multiplier: 1,
+  user_rate_multiplier: undefined
+}))
 const usage = reactive<Usage>({ input: 10000, output: 2000, seconds: 5, count: billingUnit(model.value) === 'image' ? 4 : 1, spec: '' })
 const mixed = computed(() => !!model.value.request_tiers?.length)
 const unit = computed(() => billingUnit(model.value, usage.spec))

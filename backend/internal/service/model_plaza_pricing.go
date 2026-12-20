@@ -198,6 +198,50 @@ func (rt ModelPlazaRuntime) ReferenceGroups(groups []PlazaGroup, userRates map[i
 	return out
 }
 
+// SystemReferencePricing derives the public USD equivalent from the official
+// catalog only. Never use the channel's model price as a fallback.
+func (rt ModelPlazaRuntime) SystemReferencePricing(m *PlazaModel, g *PlazaGroup, userRates map[int64]float64) *ChannelModelPricing {
+	o := m.OfficialPricing
+	if o == nil || g.SubscriptionType == SubscriptionTypeSubscription || rt.Pricing.ExchangeRate <= 0 || rt.RechargeMultiplier <= 0 {
+		return nil
+	}
+	rate, ok := userRates[g.ID]
+	if !ok {
+		rate = g.RateMultiplier
+	}
+	switch {
+	case m.ModelType == "image" && g.ImageRateIndependent:
+		rate = g.ImageRateMultiplier
+	case m.ModelType == "video" && g.VideoRateIndependent:
+		rate = g.VideoRateMultiplier
+	}
+	if rate < 0 {
+		return nil
+	}
+	mode := BillingModeToken
+	switch m.BillingUnit {
+	case "image":
+		mode = BillingModeImage
+	case "second":
+		mode = BillingModeVideo
+	case "request":
+		mode = BillingModePerRequest
+	}
+	pricing := plazaScaledPricing(&ChannelModelPricing{
+		BillingMode: mode, InputPrice: o.InputPrice, OutputPrice: o.OutputPrice,
+		CacheWritePrice: o.CacheWritePrice, CacheWrite1hPrice: o.CacheWrite1hPrice,
+		CacheWrite12hPrice: o.CacheWrite12hPrice, CacheReadPrice: o.CacheReadPrice,
+		Intervals: o.Intervals,
+	}, rate/rt.RechargeMultiplier/rt.Pricing.ExchangeRate)
+	// Mixed video tiers can be charged per request while the catalog is per second.
+	for i := range pricing.Intervals {
+		if slices.Contains(m.RequestTiers, pricing.Intervals[i].TierLabel) {
+			pricing.Intervals[i].PerRequestPrice = nil
+		}
+	}
+	return pricing
+}
+
 func plazaScaledPricing(p *ChannelModelPricing, factor float64) *ChannelModelPricing {
 	q := p.Clone()
 	scale := func(fields ...**float64) {

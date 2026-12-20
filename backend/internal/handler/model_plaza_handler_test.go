@@ -87,32 +87,57 @@ func TestModelPlazaHandler_NilSettingServiceFailsClosed404(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, w.Code)
 }
 
-func TestToModelPlazaGroupDTO_CatalogOnly(t *testing.T) {
+func TestToModelPlazaGroupDTO_UsesOfficialAndSystemReferencePricing(t *testing.T) {
 	g := service.PlazaGroup{
 		ID: 2, Name: "vip", Description: "d", Platform: "anthropic",
-		SubscriptionType: "standard", DisplayMultiplier: 0.2, IsExclusive: true,
+		SubscriptionType: "standard", RateMultiplier: 1.25, DisplayMultiplier: 0.2, IsExclusive: true,
 		Models: []service.PlazaModel{{
 			Name: "claude-sonnet", ModelType: "text", BillingUnit: "token", Platform: "anthropic",
 			Pricing:         &service.ChannelModelPricing{BillingMode: service.BillingModeToken, InputPrice: testPtr(123.45)},
 			OfficialPricing: &service.PlazaOfficialPricing{InputPrice: testPtr(0.003)},
 		}},
 	}
-
-	raw, err := json.Marshal(toModelPlazaGroupDTO(&g))
+	rt := service.ModelPlazaRuntime{RechargeMultiplier: 5, Pricing: service.PlazaPricingSettings{ExchangeRate: 6.8, Precision: "decimal"}}
+	raw, err := json.Marshal(toModelPlazaGroupDTO(&g, rt, nil))
 	require.NoError(t, err)
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(raw, &decoded))
 	require.Equal(t, 0.2, decoded["display_multiplier"])
-	for _, key := range []string{"description", "subscription_type", "peak_rate_enabled", "peak_start", "peak_end", "peak_rate_multiplier", "long_context_pricing_enabled"} {
-		require.NotContains(t, decoded, key, "model plaza must not expose pricing or pricing-adjacent group fields")
-	}
+	require.Equal(t, 1.25, decoded["rate_multiplier"])
 	model := decoded["models"].([]any)[0].(map[string]any)
-	require.Equal(t, "claude-sonnet", model["name"])
-	require.Equal(t, "text", model["model_type"])
-	require.Equal(t, "token", model["billing_unit"])
-	for _, key := range []string{"pricing", "official_pricing", "request_tiers", "long_context_basis", "time_pricing"} {
-		require.NotContains(t, model, key, "model plaza must not expose any price source")
-	}
+	require.Equal(t, 0.003, model["official_pricing"].(map[string]any)["input_price"])
+	// System reference is official price × effective rate ÷ recharge ratio ÷ FX.
+	require.InDelta(t, 0.003*1.25/5/6.8, model["pricing"].(map[string]any)["input_price"], 1e-12)
+	// The channel override must never appear in the public model-plaza DTO.
+	require.NotEqual(t, 123.45, model["pricing"].(map[string]any)["input_price"])
+}
+
+func TestModelPlazaReferenceUnitsAndMissingPrices(t *testing.T) {
+	rt := service.ModelPlazaRuntime{RechargeMultiplier: 5, Pricing: service.PlazaPricingSettings{ExchangeRate: 6.8}}
+	catalog := &service.PlazaOfficialPricing{Intervals: []service.PricingInterval{
+		{TierLabel: "480p", PerRequestPrice: testPtr(0.34)},
+		{TierLabel: "720p", PerRequestPrice: testPtr(0.68)},
+	}}
+	groups := []service.PlazaGroup{{ID: 7, RateMultiplier: 3, VideoRateIndependent: true, VideoRateMultiplier: 0.5,
+		Models: []service.PlazaModel{
+			{ModelType: "video", BillingUnit: "second", OfficialPricing: catalog, RequestTiers: []string{"720p"}},
+			{ModelType: "text", BillingUnit: "token", OfficialPricing: &service.PlazaOfficialPricing{InputPrice: testPtr(0.34)}},
+			{ModelType: "image", BillingUnit: "image", Pricing: &service.ChannelModelPricing{PerRequestPrice: testPtr(123)}, RequestTiers: []string{"1K"}},
+		},
+	}}
+	models := toLocalizedModelPlazaGroups(groups, "zh", rt, map[int64]float64{7: 2})[0].Models
+	require.InDelta(t, 0.005, *models[0].Pricing.Intervals[0].PerRequestPrice, 1e-12)
+	// A per-second official price is not a per-request quote for the same resolution.
+	require.Nil(t, models[0].Pricing.Intervals[1].PerRequestPrice)
+	require.Equal(t, 0.68, *catalog.Intervals[1].PerRequestPrice)
+	require.InDelta(t, 0.02, *models[1].Pricing.InputPrice, 1e-12)
+	require.Nil(t, models[2].Pricing)
+	require.Empty(t, models[2].RequestTiers)
+	rt.Pricing.ExchangeRate = 0
+	withoutFX := toLocalizedModelPlazaGroups(groups, "zh", rt, nil)[0].Models[0]
+	require.Nil(t, withoutFX.Pricing)
+	require.Empty(t, withoutFX.RequestTiers)
+	require.NotNil(t, withoutFX.OfficialPricing)
 }
 
 func TestFilterPlazaCatalogGroups_RemovesHiddenModelsWithoutPricingResolution(t *testing.T) {

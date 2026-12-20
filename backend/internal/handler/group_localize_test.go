@@ -21,11 +21,11 @@ func TestToLocalizedModelPlazaGroups(t *testing.T) {
 		{ID: 2, Name: "无译文", Description: "原描述", Platform: "openai"},
 	}
 
-	english := toLocalizedModelPlazaGroups(visible, "en")
+	english := toLocalizedModelPlazaGroups(visible, "en", service.ModelPlazaRuntime{}, nil)
 	require.Equal(t, "Standard", english[0].Name)
 	require.Equal(t, "无译文", english[1].Name)
 
-	chinese := toLocalizedModelPlazaGroups(visible, "zh")
+	chinese := toLocalizedModelPlazaGroups(visible, "zh", service.ModelPlazaRuntime{}, nil)
 	require.Equal(t, "标准", chinese[0].Name)
 
 	// service 层对象不被改写，同一批分组可继续按别的语言输出
