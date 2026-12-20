@@ -5,12 +5,13 @@ import type { UserSubscription } from '@/types'
 
 const push = vi.hoisted(() => vi.fn())
 const getMySubscriptions = vi.hoisted(() => vi.fn())
+const setAutoReset = vi.hoisted(() => vi.fn())
 const consumeResetCard = vi.hoisted(() => vi.fn())
 const getResetHistory = vi.hoisted(() => vi.fn().mockResolvedValue({ items: [], total: 0 }))
 const showError = vi.hoisted(() => vi.fn())
 const showSuccess = vi.hoisted(() => vi.fn())
 
-vi.mock('@/api/subscriptions', () => ({ default: { getMySubscriptions, consumeResetCard, getResetHistory } }))
+vi.mock('@/api/subscriptions', () => ({ default: { getMySubscriptions, setAutoReset, consumeResetCard, getResetHistory } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess }) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('vue-i18n', async () => {
@@ -39,7 +40,7 @@ function subscription(overrides: Partial<UserSubscription> = {}): UserSubscripti
 
 async function mountView(items: UserSubscription[]) {
   getMySubscriptions.mockResolvedValueOnce(items)
-  const wrapper = mount(SubscriptionsView, { global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true } } })
+  const wrapper = mount(SubscriptionsView, { global: { stubs: { Teleport: true, AppLayout: { template: '<div><slot /></div>' }, Icon: true } } })
   await flushPromises()
   return wrapper
 }
@@ -64,6 +65,7 @@ describe('SubscriptionsView reset cards', () => {
     expect(details.element.open).toBe(false)
     expect(details.text()).toContain('flash')
     expect(wrapper.text()).not.toContain('$')
+    expect(wrapper.find('[role=switch]').exists()).toBe(false)
     expect(wrapper.find('[data-test=reset-history]').exists()).toBe(false)
     expect(wrapper.find('[data-test=reset-cards]').exists()).toBe(false)
     expect(wrapper.find('[data-test=reset-card-notice]').exists()).toBe(false)
@@ -87,7 +89,68 @@ describe('SubscriptionsView reset cards', () => {
     vi.clearAllMocks()
     getMySubscriptions.mockReset()
     consumeResetCard.mockReset()
+    setAutoReset.mockReset()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
+  })
+
+  it('explains automatic reset and leaves the switch off when cancelled', async () => {
+    const wrapper = await mountView([subscription()])
+    const toggle = wrapper.get('[role=switch]')
+    await toggle.trigger('click')
+    expect(setAutoReset).not.toHaveBeenCalled()
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    const dialog = wrapper.get('[role=dialog]')
+    expect(dialog.text()).toContain('userSubscriptions.autoReset.confirmMessage:Plan')
+    expect(dialog.text()).toContain('userSubscriptions.autoReset.confirmImpact')
+    await dialog.findAll('button').find(button => button.text() === 'common.cancel')!.trigger('click')
+    expect(wrapper.find('[role=dialog]').exists()).toBe(false)
+    expect(setAutoReset).not.toHaveBeenCalled()
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('enables only the confirmed subscription after saving, then disables directly without losing cards', async () => {
+    const wrapper = await mountView([subscription(), subscription({ id: 2 })])
+    const [first, toggle] = wrapper.findAll('[role=switch]')
+    let resolveSave!: (value: UserSubscription) => void
+    setAutoReset.mockReturnValueOnce(new Promise<UserSubscription>(resolve => { resolveSave = resolve }))
+    await toggle.trigger('click')
+    const confirm = wrapper.get('[role=dialog]').findAll('button').find(button => button.text() === 'userSubscriptions.autoReset.confirmAction')!
+    await confirm.trigger('click')
+    await toggle.trigger('click')
+    expect(setAutoReset).toHaveBeenCalledTimes(1)
+    expect(setAutoReset).toHaveBeenCalledWith(2, true)
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(toggle.attributes('aria-checked')).toBe('false')
+
+    const saved = subscription({ id: 2, auto_reset_enabled: true, reset_cards: { total: 0, groups: [] } })
+    resolveSave(saved)
+    await flushPromises()
+    expect(first.attributes('aria-checked')).toBe('false')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    expect(wrapper.findAll('[data-test=reset-cards]')).toHaveLength(2)
+
+    setAutoReset.mockResolvedValueOnce({ ...saved, auto_reset_enabled: false })
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role=dialog]').exists()).toBe(false)
+    expect(setAutoReset).toHaveBeenLastCalledWith(2, false)
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(wrapper.get('[data-test=reset-card-notice]').text()).toContain('userSubscriptions.resetCards.notice:6')
+    expect(consumeResetCard).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('keeps the previous automatic reset setting and permits retry after a save error', async () => {
+    const wrapper = await mountView([subscription({ auto_reset_enabled: true })])
+    setAutoReset.mockRejectedValueOnce({ message: 'Save rejected' })
+    const toggle = wrapper.get('[role=switch]')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(showError).toHaveBeenCalledWith('Save rejected')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    expect(toggle.attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
   })
 
   it('renders the full 90-day quota countdown after consuming a card', async () => {

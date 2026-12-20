@@ -49,7 +49,7 @@
               <div class="min-w-0">
                 <div class="flex min-w-0 flex-wrap items-center gap-2">
                   <h3 class="truncate font-semibold text-gray-900 dark:text-white">
-                    {{ subscription.group?.name ? userFacingPlatformText(subscription.group.name) : `Group #${subscription.group_id}` }}
+                    {{ subscriptionName(subscription) }}
                   </h3>
                   <DisplayMultiplier :value="subscription.group?.display_multiplier" />
                   <span :class="['shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-medium', platformBadgeClass(userFacingPlatform(subscription.group?.platform || ''))]">
@@ -99,9 +99,14 @@
               <p class="text-sm font-medium text-gray-800 dark:text-dark-100">{{ t('userSubscriptions.autoReset.title') }}</p>
               <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('userSubscriptions.autoReset.description') }}</p>
             </div>
-            <button type="button" role="switch" :aria-checked="subscription.auto_reset_enabled === true" :disabled="autoResetSavingId === subscription.id" class="relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50" :class="subscription.auto_reset_enabled ? 'bg-emerald-600' : 'bg-gray-300 dark:bg-dark-600'" @click="handleAutoResetToggle(subscription)">
-              <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform" :class="subscription.auto_reset_enabled ? 'translate-x-5' : 'translate-x-0.5'"></span>
-            </button>
+            <Toggle
+              :model-value="subscription.auto_reset_enabled === true"
+              :aria-label="t('userSubscriptions.autoReset.label', { name: subscriptionName(subscription) })"
+              :aria-busy="autoResetSavingId === subscription.id"
+              :disabled="autoResetSavingId !== null || resettingId !== null"
+              class="disabled:cursor-not-allowed disabled:opacity-50"
+              @update:model-value="handleAutoResetToggle(subscription, $event)"
+            />
           </div>
 
           <!-- Reset card benefits -->
@@ -124,7 +129,7 @@
                 :key="card.validity_days"
                 type="button"
                 class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-500 dark:hover:bg-emerald-400"
-                :disabled="!canConsumeResetCard(subscription) || resettingId !== null"
+                :disabled="!canConsumeResetCard(subscription) || resettingId !== null || autoResetSavingId !== null"
                 @click="handleConsumeResetCard(subscription, card.validity_days)"
               >
                 {{
@@ -331,6 +336,16 @@
         </div>
       </div>
     </div>
+    <ConfirmDialog
+      :show="pendingAutoReset !== null"
+      :title="t('userSubscriptions.autoReset.confirmTitle')"
+      :message="pendingAutoReset ? t('userSubscriptions.autoReset.confirmMessage', { name: subscriptionName(pendingAutoReset) }) : ''"
+      :confirm-text="t('userSubscriptions.autoReset.confirmAction')"
+      @cancel="pendingAutoReset = null"
+      @confirm="saveAutoReset(pendingAutoReset, true)"
+    >
+      <p class="text-sm text-gray-600 dark:text-gray-400">{{ t('userSubscriptions.autoReset.confirmImpact') }}</p>
+    </ConfirmDialog>
     <SubscriptionResetHistoryDialog
       :subscription-id="historySubscription?.id ?? null"
       :subscription-name="historySubscription?.group?.name ? userFacingPlatformText(historySubscription.group.name) : ''"
@@ -340,6 +355,8 @@
 </template>
 
 <script setup lang="ts">
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import Toggle from '@/components/common/Toggle.vue'
 import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
 import { subscriptionPurchaseLocation, isTokenSubscription } from '@/utils/tokenQuota'
@@ -390,6 +407,7 @@ const historySubscription = ref<UserSubscription | null>(null)
 const resetCardTotal = computed(() => subscriptions.value.reduce((total, subscription) => total + (isTokenSubscription(subscription) ? 0 : subscription.reset_cards?.total ?? 0), 0))
 const loading = ref(true)
 const resettingId = ref<number | null>(null)
+const pendingAutoReset = ref<UserSubscription | null>(null)
 const autoResetSavingId = ref<number | null>(null)
 const resettingValidityDays = ref<number | null>(null)
 
@@ -420,13 +438,23 @@ function createIdempotencyKey(): string {
   return `reset-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-async function handleAutoResetToggle(subscription: UserSubscription) {
-  if (autoResetSavingId.value !== null) return
+function subscriptionName(subscription: UserSubscription): string {
+  return subscription.group?.name ? userFacingPlatformText(subscription.group.name) : `Group #${subscription.group_id}`
+}
+
+function handleAutoResetToggle(subscription: UserSubscription, enabled: boolean) {
+  if (enabled) pendingAutoReset.value = subscription
+  else void saveAutoReset(subscription, false)
+}
+
+async function saveAutoReset(subscription: UserSubscription | null, enabled: boolean) {
+  if (!subscription || autoResetSavingId.value !== null) return
+  pendingAutoReset.value = null
   autoResetSavingId.value = subscription.id
   try {
-    const updated = await subscriptionsAPI.setAutoReset(subscription.id, subscription.auto_reset_enabled !== true)
-    const index = subscriptions.value.findIndex((item) => item.id === subscription.id)
-    if (index >= 0) subscriptions.value[index] = updated
+    const updated = await subscriptionsAPI.setAutoReset(subscription.id, enabled)
+    // The preference endpoint does not load reset card details.
+    subscription.auto_reset_enabled = updated.auto_reset_enabled
   } catch (error) {
     appStore.showError(extractApiErrorMessage(error, t('userSubscriptions.autoReset.failed')))
   } finally {

@@ -159,7 +159,12 @@ export default {
     },
     autoReset: {
       title: '自动重置',
-      description: '额度耗尽或订阅到期时，自动使用一张重置卡续用。',
+      description: '额度耗尽或订阅到期后，自动使用一张重置卡。',
+      label: '{name} 的自动重置',
+      confirmTitle: '开启自动重置？',
+      confirmMessage: '「{name}」到期或日、周、周期额度耗尽后，下次请求会自动使用一张期限最短的可用重置卡，不再询问。开启时不扣卡。',
+      confirmImpact: '使用重置卡会清零各项用量，按卡片天数重新计算有效期，剩余时长不保留。',
+      confirmAction: '确认开启',
       failed: '自动重置设置保存失败'
     },
     resetCards: {

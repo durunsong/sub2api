@@ -653,6 +653,17 @@ describe('PaymentView help text', () => {
     return wrapper
   }
 
+  it('opens recharge help by default and lets the user collapse and reopen it', async () => {
+    routeState.query = { tab: 'recharge' }
+    const wrapper = await mountHelp('Recharge instructions')
+    const help = wrapper.get('details')
+    expect(help.element.open).toBe(true)
+    await help.get('summary').trigger('click')
+    expect(help.element.open).toBe(false)
+    await help.get('summary').trigger('click')
+    expect(help.element.open).toBe(true)
+  })
+
   it('renders headings, emphasis, links, and lists in payment help without starting checkout', async () => {
     const wrapper = await mountHelp('## Recharge help\n\n**Read first**\n\n- [Contact support](https://example.com/help)')
     const help = wrapper.get('.markdown-body')

@@ -163,6 +163,11 @@ export default {
     autoReset: {
       title: 'Automatic reset',
       description: 'Automatically use one reset card when your quota is exhausted or subscription expires.',
+      label: 'Automatic reset for {name}',
+      confirmTitle: 'Enable automatic reset?',
+      confirmMessage: 'When {name} expires or reaches its daily, weekly, or full-term quota, the next request automatically uses the shortest available reset card without asking again. Enabling this setting does not use a card.',
+      confirmImpact: 'Using a card clears all usage counters and starts a new term for the number of days on the card. Any remaining time is lost.',
+      confirmAction: 'Enable automatic reset',
       failed: 'Failed to save automatic reset setting'
     },
     resetCards: {

@@ -364,6 +364,7 @@
         </template>
         <component
           :is="activeTab === 'recharge' ? 'details' : 'div'"
+          :open="activeTab === 'recharge' ? true : undefined"
           v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan"
           class="card space-y-3 p-4"
         >
