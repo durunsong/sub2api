@@ -69,7 +69,7 @@ export default {
           precision: 'Price precision',
           decimal: 'Two decimals, two significant digits below 0.01',
           significant: 'Two significant digits',
-          pricingHint: 'Payment settings: ¥1 buys {credits} credits. Local CNY estimate = credits used ÷ recharge multiplier. Enter a manual rate or 0 for official USD prices only. Subscriptions show only official prices. Any higher comparable tier, period or reasoning level triggers the rule for the entire model. Unmatched units are not compared. Override per model in channel pricing without changing billing.',
+          pricingHint: 'The local estimate is official catalog price × group rate ÷ recharge multiplier, converted to CNY with the reference exchange rate. Channel model prices, channel overrides, and time-based multipliers do not feed plaza quotes. Subscription groups are hidden. A rate of 0 disables local CNY estimates. This only changes plaza display, never billing.',
           title: 'Model Plaza',
           description: 'A public page showcasing available models and pricing by group. Disabled by default.',
           enabled: 'Enable Model Plaza',
