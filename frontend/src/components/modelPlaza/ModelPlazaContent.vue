@@ -62,7 +62,7 @@ import Icon from '@/components/icons/Icon.vue'
 import PlazaFilterBar from './PlazaFilterBar.vue'
 import PlazaKindIcon from './PlazaKindIcon.vue'
 import PlazaModelCard from './PlazaModelCard.vue'
-import { entry } from './catalog'
+import { effectiveFilterRate, entry } from './catalog'
 import type { ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAuthStore } from '@/stores/auth'
 
@@ -91,7 +91,7 @@ const filtered = computed(() => {
   const matches = entries.value.filter(({ group, model, title, kind }) =>
     (selectedPlatform.value === 'all' || selectedPlatform.value === model.platform) &&
     (selectedGroupId.value === 'all' || selectedGroupId.value === group.id) &&
-    (selectedRate.value === 'all' || (kind === 'text' && selectedRate.value === group.display_multiplier)) &&
+    (selectedRate.value === 'all' || (kind === 'text' && selectedRate.value === effectiveFilterRate(group))) &&
     (!q || [model.name, title, group.name].some(value => value.toLowerCase().includes(q)))
   )
   if (selectedRate.value === 'all') return matches

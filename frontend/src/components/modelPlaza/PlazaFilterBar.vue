@@ -106,7 +106,7 @@ import type { GroupPlatform } from '@/types'
 import { platformAccentColor, platformLabel } from '@/utils/platformColors'
 import Icon from '@/components/icons/Icon.vue'
 import { formatPlazaRate } from './prices'
-import type { CatalogEntry } from './catalog'
+import { effectiveFilterRate, type CatalogEntry } from './catalog'
 
 const props = defineProps<{ entries: CatalogEntry[]; dialogOpen: boolean }>()
 defineEmits<{ reset: [] }>()
@@ -118,13 +118,13 @@ const { t } = useI18n()
 const field = ref<HTMLInputElement>()
 const platforms = computed(() => [...new Set(props.entries.map(e => e.model.platform))].sort())
 const groups = computed(() => [...new Map(props.entries.map(e => [e.group.id, e.group])).values()])
-const rates = computed(() => [...new Set(props.entries.filter(e => e.kind === 'text').map(e => e.group.display_multiplier ?? 0).filter(r => r > 0))].sort((a, b) => a - b))
+const rates = computed(() => [...new Set(props.entries.filter(e => e.kind === 'text').map(e => effectiveFilterRate(e.group)).filter(r => r > 0))].sort((a, b) => a - b))
 const matchPlatform = (e: CatalogEntry) => platform.value === 'all' || platform.value === e.model.platform
 const matchGroup = (e: CatalogEntry) => groupId.value === 'all' || groupId.value === e.group.id
-const matchRate = (e: CatalogEntry) => rate.value === 'all' || (e.kind === 'text' && rate.value === e.group.display_multiplier)
+const matchRate = (e: CatalogEntry) => rate.value === 'all' || (e.kind === 'text' && rate.value === effectiveFilterRate(e.group))
 const enabledPlatforms = computed(() => new Set(props.entries.filter(e => matchGroup(e) && matchRate(e)).map(e => e.model.platform)))
 const enabledGroups = computed(() => new Set(props.entries.filter(e => matchPlatform(e) && matchRate(e)).map(e => e.group.id)))
-const enabledRates = computed(() => new Set(props.entries.filter(e => e.kind === 'text' && matchPlatform(e) && matchGroup(e)).map(e => e.group.display_multiplier)))
+const enabledRates = computed(() => new Set(props.entries.filter(e => e.kind === 'text' && matchPlatform(e) && matchGroup(e)).map(e => effectiveFilterRate(e.group))))
 
 function focusSearch(event: KeyboardEvent) {
   if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || props.dialogOpen) return

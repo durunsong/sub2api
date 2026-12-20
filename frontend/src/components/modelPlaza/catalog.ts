@@ -8,6 +8,11 @@ export interface CatalogEntry {
   kind: PlazaType
   title: string
 }
+export function effectiveFilterRate(group: ModelPlazaGroup): number {
+  const displayMultiplier = group.display_multiplier ?? 0
+  return displayMultiplier > 0 ? displayMultiplier : (group.rate_multiplier ?? 0)
+}
+
 export interface QuoteFormat {
   currency: 'CNY' | 'USD'
   exchangeRate: number

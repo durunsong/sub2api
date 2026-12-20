@@ -49,6 +49,7 @@ type modelPlazaGroup struct {
 	Name              string            `json:"name"`
 	Platform          string            `json:"platform"`
 	DisplayMultiplier float64           `json:"display_multiplier"`
+	RateMultiplier    float64           `json:"rate_multiplier"`
 	IsExclusive       bool              `json:"is_exclusive"`
 	Models            []modelPlazaModel `json:"models"`
 }
@@ -167,7 +168,7 @@ func toLocalizedModelPlazaGroups(visible []service.PlazaGroup, acceptLanguage st
 	return out
 }
 
-// toModelPlazaGroupDTO 将 service 层广场分组映射为只含目录字段的白名单 DTO。
+// toModelPlazaGroupDTO 返回目录字段以及倍率筛选所需的费率字段，不包含任何价格。
 func toModelPlazaGroupDTO(g *service.PlazaGroup) modelPlazaGroup {
 	models := make([]modelPlazaModel, 0, len(g.Models))
 	for i := range g.Models {
@@ -184,6 +185,7 @@ func toModelPlazaGroupDTO(g *service.PlazaGroup) modelPlazaGroup {
 		Name:              g.Name,
 		Platform:          g.Platform,
 		DisplayMultiplier: g.DisplayMultiplier,
+		RateMultiplier:    g.RateMultiplier,
 		IsExclusive:       g.IsExclusive,
 		Models:            models,
 	}

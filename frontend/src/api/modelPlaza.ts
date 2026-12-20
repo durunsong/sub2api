@@ -73,8 +73,9 @@ export interface ModelPlazaGroup {
   platform: string
   /** 'standard' | 'subscription' */
   subscription_type?: string
-  /** 以下计费倍率仅旧版 API 返回。 */
+  /** 模型广场筛选回退使用的分组实际费率；展示倍率未配置时生效。 */
   rate_multiplier?: number
+  /** 仅用户展示与模型广场筛选使用，不参与计费。 */
   display_multiplier?: number
   /** 登录且管理员为该用户配了专属倍率时返回；生效倍率 = user_rate ?? rate_multiplier。 */
   user_rate_multiplier?: number
