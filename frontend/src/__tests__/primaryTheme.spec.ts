@@ -34,3 +34,23 @@ it('keeps white text legible at both ends of the compiled primary button gradien
   expect(stops.length).toBeGreaterThanOrEqual(2)
   for (const stop of stops) expect(whiteContrast(stop)).toBeGreaterThanOrEqual(4.5)
 })
+
+it('keeps both primary button gradient stops opaque on hover', async () => {
+  const result = await postcss([tailwindcss({ ...config, content: [{ raw: 'btn-primary' }] })])
+    .process(readFileSync('src/style.css', 'utf8'), { from: 'src/style.css' })
+  const hoverStops = new Map<string, string>()
+  result.root.walkRules(/^\.btn-primary:hover$/, rule => {
+    rule.walkDecls(/^--tw-gradient-(from|to)$/, decl => hoverStops.set(decl.prop, decl.value))
+  })
+
+  const from = hoverStops.get('--tw-gradient-from')
+  const to = hoverStops.get('--tw-gradient-to')
+  expect(from).toContain('#096c6e')
+  expect(to).toContain('#064f50')
+  expect(to).not.toContain('/ 0)')
+  for (const value of [from, to]) {
+    const hex = value?.match(/#[0-9a-f]{6}/i)?.[0]
+    expect(hex).toBeDefined()
+    expect(whiteContrast(hex!)).toBeGreaterThanOrEqual(4.5)
+  }
+})

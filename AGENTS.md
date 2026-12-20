@@ -94,7 +94,7 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 - **订阅重置记录**：管理端与用户端订阅页提供按订阅分页记录；合并已有重置卡消费和迁移 `251_subscription_quota_reset_history.sql` 新建的管理员重置明细。管理员单条/批量重置与记录写入同语句原子完成；用户只读本人记录，管理端可查已撤销订阅，API Key 需要 `subscriptions.read`。不包含自动周期刷新，不回填旧管理员操作。
 - **余额券邮件群发**：`/admin/redeem` 向导按 `usage_logs` 最后 API 调用把普通用户分为 1–2 / 2–3 / 3+ 个月未用与从未使用四个互斥分段（多选取并集，默认不选从未使用，单批 ≤1000），支持 `active_7d` / `active_30d`（最后 API 调用在滚动 7×24 / 30×24 小时内，含下界）；多选取并集，同人只入选一次，默认仍只选前三个未活跃段。另有互斥筛选 `zero_balance`（钱包余额恰好为 0，不限最后使用时间，不含负余额）。事务内为每人生成独立余额码，经 leader 锁 Worker 约 1 封/秒发送；邮件模板是可退订通知事件 `redeem.inactive_coupon`（`/admin/settings` 编辑，独立文件 `init` 注册），已退订收件人记为 `skipped`；迁移 `246` 新增两张表，`248` / `253` 放宽批次 `segments` 检查以容纳零余额与近期活跃范围，原生 SQL 仓储、不改上游 Ent schema；`RedeemEmailWorkerRuntime` 须在 `provideCleanup` 中停止。详见 `docs/FORK_VS_UPSTREAM.md` §8.6。
 - **用户端批量兑换**：`/redeem` 文本框可一次粘贴多条兑换码（换行、空格或逗号分隔，去重，保留大小写，单次最多 50）。仍逐条调用既有 `POST /api/v1/redeem`；成功项从输入框移除，单条业务失败继续，遇到限流、网络或 5xx 则停止并把未成功的码留在输入框。无新接口、无迁移。详见 `docs/FORK_VS_UPSTREAM.md` §8.7。
-- **UI**：首页、认证页和控制台共享清透青 `primary` 色阶（白字主按钮使用 650 → 700，平台、状态和图表分类色独立）、`logo.svg`、Select/ConfirmDialog 替换原生控件
+- **UI**：首页、认证页和控制台共享清透青 `primary` 色阶（白字主按钮使用 650 → 700，悬停过渡到 700 → `#064f50` 并加深青色阴影；平台、状态和图表分类色独立）、`logo.svg`、Select/ConfirmDialog 替换原生控件
 - **导航与订单筛选**：侧栏“文档”显示为“使用教程”，中文“充值/订阅”入口及关联标题/设置文案统一为“购买算力/订阅”；`/orders` 使用全部、待支付、已完成、失败、已退款五个横向状态按钮，切换回首页、重复点击不重复加载，加载期间禁用切换；保留原有状态值、支付与退款逻辑。
 - **登录页公开配置**：通过 `appStore.fetchPublicSettings()` 复用注入配置、缓存与在途请求；不得恢复独立重复请求导致弱网下注册/找回密码入口消失，注册开关与后台模式限制保持不变。
 - **CC Switch 导入品牌**：`/keys` 的 Codex 内嵌配置以站点名生成 `model_provider`、对应配置节和显示名；TOML 键名安全引用，空名回退 `sub2api`，与 Codex 内置保留 ID 同名时仅内部 ID 加 `-custom`，不得恢复硬编码品牌。

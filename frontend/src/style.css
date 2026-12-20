@@ -82,7 +82,7 @@
   .btn-primary {
     @apply bg-gradient-to-r from-primary-650 to-primary-700;
     @apply text-white shadow-md shadow-primary-500/25;
-    @apply hover:from-primary-700 hover:shadow-lg hover:shadow-primary-500/30;
+    @apply hover:from-primary-700 hover:to-[#064f50] hover:shadow-lg hover:shadow-primary-500/40;
     @apply dark:shadow-primary-500/20;
   }
 
