@@ -203,7 +203,7 @@ func TestListPlazaGroups_GlobalPricingDoesNotAddChannelUnsupportedModels(t *test
 	require.Equal(t, []string{"claude-sonnet"}, []string{out[0].Models[0].Name})
 }
 
-func TestListPlazaGroups_OnlyConfiguredModelsAllowedByGroupAreListed(t *testing.T) {
+func TestListPlazaGroups_CatalogIgnoresGroupInvocationAllowlist(t *testing.T) {
 	channel := plazaPricedChannel(1, "active", []int64{10}, PlatformAnthropic, "claude-sonnet", "claude-opus")
 	group := Group{
 		ID: 10, Name: "g", Platform: PlatformAnthropic,
@@ -214,8 +214,11 @@ func TestListPlazaGroups_OnlyConfiguredModelsAllowedByGroupAreListed(t *testing.
 	out, err := svc.ListGroups(context.Background())
 	require.NoError(t, err)
 	require.Len(t, out, 1)
-	require.Len(t, out[0].Models, 1)
-	require.Equal(t, []string{"claude-sonnet"}, []string{out[0].Models[0].Name})
+	require.Len(t, out[0].Models, 2)
+	require.Equal(t, []string{"claude-opus", "claude-sonnet"}, []string{
+		out[0].Models[0].Name,
+		out[0].Models[1].Name,
+	})
 }
 
 func TestListPlazaGroups_SortedByDisplayMultiplierAsc(t *testing.T) {
