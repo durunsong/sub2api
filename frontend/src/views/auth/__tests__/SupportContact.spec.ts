@@ -98,19 +98,24 @@ function mountPage(page: typeof LoginView | typeof RegisterView) {
   return wrapper
 }
 
-it('shows the decorative arrow only on the closed header contact', async () => {
+it('shows the help bubble and arrow only on the closed header contact', async () => {
   setActivePinia(createPinia())
   useAppStore().contactInfo = 'support-test'
   const wrapper = mount(SupportContact)
   try {
-    const arrow = () => wrapper.find('button .support-arrow')
-    expect(arrow().attributes('aria-hidden')).toBe('true')
-    await wrapper.get('button').trigger('click')
-    expect(arrow().exists()).toBe(false)
-    await wrapper.get('button').trigger('click')
-    expect(arrow().exists()).toBe(true)
+    const button = wrapper.get('button')
+    expect(button.attributes('aria-label')).toBe('nav.supportWechat')
+    expect(button.get('[aria-hidden="true"].support-guide').text()).toBe('nav.supportHint')
+    expect(button.find('.support-arrow').exists()).toBe(true)
+    await button.trigger('click')
+    expect(button.text()).not.toContain('nav.supportHint')
+    expect(button.find('.support-arrow').exists()).toBe(false)
+    await button.trigger('click')
+    expect(button.text()).toContain('nav.supportHint')
+    expect(button.find('.support-arrow').exists()).toBe(true)
     await wrapper.setProps({ hint: 'auth.loginSupportHint' })
-    expect(arrow().exists()).toBe(false)
+    expect(button.text()).not.toContain('nav.supportHint')
+    expect(button.find('.support-arrow').exists()).toBe(false)
   } finally {
     wrapper.unmount()
   }

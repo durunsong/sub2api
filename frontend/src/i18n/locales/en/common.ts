@@ -201,6 +201,7 @@ export default {
     subscribe: 'Subscription',
     docs: 'Docs',
     support: 'Support',
+    supportHint: 'Need help?',
     supportWechat: 'Support WeChat',
     myOrders: 'My Orders',
     orderManagement: 'Orders',

@@ -201,6 +201,7 @@ export default {
     subscribe: '订阅',
     docs: '使用教程',
     support: '客服',
+    supportHint: '有问题找',
     supportWechat: '客服微信',
     myOrders: '我的订单',
     orderManagement: '订单管理',
