@@ -49,6 +49,25 @@ function cardButtons(wrapper: Awaited<ReturnType<typeof mountView>>) {
   return wrapper.findAll('button').filter(button => button.text().includes('userSubscriptions.resetCards.action'))
 }
 
+describe('SubscriptionsView renewal', () => {
+  it.each([
+    ['zhipu', '智谱-GLM-月卡-1亿-token', '', 'zhipu'],
+    ['openai', 'GLM Plan', '', 'zhipu-glm'],
+    ['openai', 'Plan', 'Supports glm models', 'zhipu-glm'],
+    ['openai', 'GPT', '', 'openai'],
+    ['kiro', 'Plan', '', 'claude'],
+    ['anthropic', 'Plan', '', 'claude'],
+    ['gemini', 'Plan', '', 'gemini'],
+    ['', '', '', 'all'],
+  ])('opens the %s / %s category without selecting a group', async (platform, name, description, filter) => {
+    const group = platform ? { ...subscription().group!, platform, name, description } : undefined
+    const wrapper = await mountView([subscription({ group })])
+    await wrapper.findAll('button').find(button => button.text() === 'payment.renewNow')!.trigger('click')
+    expect(push).toHaveBeenLastCalledWith({ path: '/purchase', query: { tab: 'subscription', filter } })
+    wrapper.unmount()
+  })
+})
+
 describe('SubscriptionsView reset cards', () => {
   it('shows permanent normalized quota and model equivalents without reset actions or USD limits', async () => {
     const wrapper = await mountView([subscription({

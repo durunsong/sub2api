@@ -87,7 +87,7 @@
               <button
                 v-if="subscription.status === 'active'"
                 :class="['whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors', platformButtonClass(userFacingPlatform(subscription.group?.platform || ''))]"
-                @click="router.push(subscriptionPurchaseLocation(subscription))"
+                @click="openSubscriptionCatalog(subscription)"
               >
                 {{ t(isTokenSubscription(subscription) ? 'tokenQuota.buyMore' : 'payment.renewNow') }}
               </button>
@@ -359,7 +359,8 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Toggle from '@/components/common/Toggle.vue'
 import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import TokenQuotaSummary from '@/components/subscription/TokenQuotaSummary.vue'
-import { subscriptionPurchaseLocation, isTokenSubscription } from '@/utils/tokenQuota'
+import { subscriptionPlanPlatformFilter } from '@/components/payment/subscriptionPlanLabels'
+import { isTokenSubscription } from '@/utils/tokenQuota'
 import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -436,6 +437,14 @@ function canConsumeResetCard(subscription: UserSubscription): boolean {
 function createIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   return `reset-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function openSubscriptionCatalog(subscription: UserSubscription) {
+  const { group } = subscription
+  const filter = isTokenSubscription(subscription)
+    ? 'permanent'
+    : subscriptionPlanPlatformFilter(group?.platform || '', group) || 'all'
+  return router.push({ path: '/purchase', query: { tab: 'subscription', filter } })
 }
 
 function subscriptionName(subscription: UserSubscription): string {

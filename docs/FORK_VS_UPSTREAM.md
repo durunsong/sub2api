@@ -1131,6 +1131,8 @@ Video error propagation (2026-11-29): Muse create/status/content and workbench D
 订阅列表按角色展示永久 Token 额度：管理端用量列显示已用比例及已用量 / 总量，用户端订阅卡显示剩余基准 Token 和剩余比例，可展开模型换算。
 管理端 `/admin/subscriptions` 提供默认关闭的 Token 计费筛选。启用后以订阅记录自身的 `token_quota_enabled` 字段过滤，在数据库分页和总数统计之前与状态、用户、分组及平台筛选组合；未启用时不改变旧列表行为。
 
+`/subscriptions` 的普通续费按订阅分组的平台打开购买页分类，不传 `group`，不预选套餐。原生智谱使用 `filter=zhipu`，OpenAI 协议且分组名称或描述含 GLM 时使用 `zhipu-glm`，Kiro 与 Anthropic 合并到 `claude`。缺少分组或分类不可用时显示全部。充值页内续费和旧分组链接保留原有分组续费行为。
+
 购买页支持分享分类。`/purchase?tab=recharge` 打开充值，`/purchase?tab=subscription&filter=all` 打开全部订阅。`filter` 使用平台标识（如 `claude`、`openai`、`zhipu-glm`）或期限标识（`permanent`、`day`、`week`、`oneMonth`、`threeMonths`）。切换分类会记录浏览历史，永久套餐全部下架时保留该分类并显示暂无可购套餐，其他不可用的筛选回到全部。“增加 Token 额度”和旧的 Token 套餐分组链接打开 `filter=permanent`，用户选好套餐后进入支付确认。
 
 永久套餐按 `token_quota.enabled` 分类，只在“全部”和“永久有效 · Token 套餐”中展示；平台分类（含 Claude 合并分类及 OpenAI 协议 GLM 特例）排除永久套餐。平台 Tab 也只按非永久套餐生成，避免出现空的平台分类；该平台仅售永久套餐时，旧平台链接按既有规则归一到“全部”。`enabled: false` 和未配置 Token 额度的套餐仍按原平台与期限分类；卡片的平台徽章及下单流程保持不变。

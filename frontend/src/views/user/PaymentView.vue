@@ -459,7 +459,10 @@ import Icon from '@/components/icons/Icon.vue'
 import { DEFAULT_PAYMENT_CURRENCY, currencySymbol, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import { planValiditySuffix as validitySuffixOf } from '@/components/payment/validity'
 import {
+  CLAUDE_PLAN_FILTER,
+  ZHIPU_PLAN_FILTER,
   subscriptionPlanBadgeLabel,
+  subscriptionPlanPlatformFilter,
   subscriptionPlanFilterLabel,
 } from '@/components/payment/subscriptionPlanLabels'
 import type { PaymentMethodOption } from '@/components/payment/PaymentMethodSelector.vue'
@@ -699,15 +702,8 @@ const visibleMethods = computed(() => getVisibleMethods(checkout.value.methods))
 const enabledMethods = computed(() => Object.keys(visibleMethods.value))
 const validAmount = computed(() => amount.value ?? 0)
 const RECHARGE_MAX_AMOUNT = 1000
-const ZHIPU_PLAN_FILTER = 'zhipu-glm'
-const CLAUDE_PLAN_FILTER = 'claude'
 type SubscriptionPlanDurationFilterKey = 'day' | 'week' | 'oneMonth' | 'threeMonths' | 'permanent'
 
-function isZhipuGlmPlan(plan: SubscriptionPlan): boolean {
-  return plan.group_platform === 'openai'
-    && [plan.group_name, plan.name, plan.description]
-      .some(value => String(value || '').toLowerCase().includes('glm'))
-}
 const subscriptionPlanDurationFilters: Array<{ key: SubscriptionPlanDurationFilterKey; labelKey: string }> = [
   { key: 'permanent', labelKey: 'tokenQuota.permanent' },
   { key: 'day', labelKey: 'payment.durationFilter.day' },
@@ -762,19 +758,11 @@ function subscriptionPlanDurationKey(plan: SubscriptionPlan): SubscriptionPlanDu
 }
 
 const subscriptionPlanPlatforms = computed(() => {
-  const plans = checkout.value.plans.filter(plan => !plan.token_quota?.enabled)
   const platforms = new Set<string>()
-  if (plans.some(isZhipuGlmPlan)) platforms.add(ZHIPU_PLAN_FILTER)
-  if (plans.some(plan => plan.group_platform === 'kiro' || plan.group_platform === 'anthropic')) {
-    platforms.add(CLAUDE_PLAN_FILTER)
+  for (const plan of checkout.value.plans) {
+    if (!plan.group_platform || plan.token_quota?.enabled) continue
+    platforms.add(subscriptionPlanPlatformFilter(plan.group_platform, plan))
   }
-
-  plans.forEach((plan) => {
-    if (!plan.group_platform) return
-    if (plan.group_platform === 'openai' && isZhipuGlmPlan(plan)) return
-    if (plan.group_platform === 'kiro' || plan.group_platform === 'anthropic') return
-    platforms.add(plan.group_platform)
-  })
 
   const priority = [ZHIPU_PLAN_FILTER, CLAUDE_PLAN_FILTER, 'openai']
   return Array.from(platforms).sort((a, b) => {
@@ -806,10 +794,7 @@ function subscriptionPlanPlatformLabel(platform: string): string {
 
 function matchesSubscriptionPlanPlatform(plan: SubscriptionPlan, platform: string): boolean {
   if (plan.token_quota?.enabled) return false
-  if (platform === ZHIPU_PLAN_FILTER) return isZhipuGlmPlan(plan)
-  if (platform === CLAUDE_PLAN_FILTER) return plan.group_platform === 'kiro' || plan.group_platform === 'anthropic'
-  if (platform === 'openai') return plan.group_platform === 'openai' && !isZhipuGlmPlan(plan)
-  return plan.group_platform === platform
+  return subscriptionPlanPlatformFilter(plan.group_platform || '', plan) === platform
 }
 
 const catalogFilter = computed(() => {
