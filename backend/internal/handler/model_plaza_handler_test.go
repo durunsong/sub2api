@@ -110,13 +110,6 @@ func TestToModelPlazaGroupDTO_UsesOfficialAndSystemReferencePricing(t *testing.T
 	require.InDelta(t, 0.003*0.2/5/6.8, model["pricing"].(map[string]any)["input_price"], 1e-12)
 	// The channel override must never appear in the public model-plaza DTO.
 	require.NotEqual(t, 123.45, model["pricing"].(map[string]any)["input_price"])
-
-	// Account-derived models may have no channel pricing card; the plaza still
-	// calculates their reference price from the official catalog and display rate.
-	g.Models[0].Pricing = nil
-	withoutChannelCard := toModelPlazaGroupDTO(&g, rt, nil)
-	require.NotNil(t, withoutChannelCard.Models[0].Pricing)
-	require.InDelta(t, 0.003*0.2/5/6.8, *withoutChannelCard.Models[0].Pricing.InputPrice, 1e-12)
 }
 
 func TestToModelPlazaGroupDTO_ReferencePricingFallsBackToEffectiveRateWhenDisplayUnset(t *testing.T) {
@@ -219,7 +212,7 @@ func (plazaVaryGroupRepo) ListActive(context.Context) ([]service.Group, error) {
 func TestModelPlazaHandler_VaryKeepsCORSOrigin(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewModelPlazaHandler(
-		service.NewModelPlazaService(nil, plazaVaryChannelRepo{}, plazaVaryGroupRepo{}, nil, nil, nil),
+		service.NewModelPlazaService(plazaVaryChannelRepo{}, plazaVaryGroupRepo{}, nil, nil, nil),
 		nil,
 		service.NewSettingService(plazaVarySettingRepo{}, &config.Config{}),
 	)

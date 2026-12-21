@@ -71,14 +71,9 @@ type PlazaGroup struct {
 
 // ModelPlazaService 聚合模型广场数据。
 //
-// 模型候选主要来自渠道配置；DeepSeek 分组还会合并正常可调度账号的显式模型白名单。
-// 广场展示价由官方参考价与分组展示倍率计算，不参与请求扣费。
-type ModelPlazaAccountRepository interface {
-	ListModelAvailabilityCandidates(ctx context.Context, groupID *int64, platforms []string, includeGrouped bool) ([]Account, error)
-}
-
+// 模型枚举来自渠道配置；token 模型的展示单价与阶梯由 BillingService 的阶梯表
+// 查询给出（与扣费走同一条解析链与计费函数），图片/按次模型沿用渠道/分组档位价。
 type ModelPlazaService struct {
-	accountRepo    ModelPlazaAccountRepository
 	channelRepo    ChannelRepository
 	groupRepo      GroupRepository
 	pricingService *PricingService
@@ -88,7 +83,6 @@ type ModelPlazaService struct {
 
 // NewModelPlazaService 创建模型广场服务。
 func NewModelPlazaService(
-	accountRepo ModelPlazaAccountRepository,
 	channelRepo ChannelRepository,
 	groupRepo GroupRepository,
 	pricingService *PricingService,
@@ -96,7 +90,6 @@ func NewModelPlazaService(
 	resolver *ModelPricingResolver,
 ) *ModelPlazaService {
 	return &ModelPlazaService{
-		accountRepo:    accountRepo,
 		channelRepo:    channelRepo,
 		groupRepo:      groupRepo,
 		pricingService: pricingService,
@@ -223,48 +216,6 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 					Platform:    m.Platform,
 					Pricing:     m.Pricing,
 				})
-			}
-		}
-	}
-
-	// DeepSeek accounts may explicitly allow upstream models that have no channel
-	// pricing card yet. Include those whitelist names in their DeepSeek groups;
-	// plaza pricing is still derived exclusively from the official catalog below.
-	if s.accountRepo != nil {
-		for _, g := range groups {
-			if g.Platform != PlatformDeepseek {
-				continue
-			}
-			groupID := g.ID
-			accounts, listErr := s.accountRepo.ListModelAvailabilityCandidates(ctx, &groupID, []string{PlatformDeepseek}, true)
-			if listErr != nil {
-				return nil, fmt.Errorf("list DeepSeek plaza account models for group %d: %w", groupID, listErr)
-			}
-			pg := byGroup[groupID]
-			idx := modelIdx[groupID]
-			if idx == nil {
-				idx = make(map[modelKey]int)
-				modelIdx[groupID] = idx
-			}
-			for i := range accounts {
-				account := &accounts[i]
-				if account.Platform != PlatformDeepseek {
-					continue
-				}
-				for model := range account.GetModelMapping() {
-					model = strings.TrimSpace(model)
-					if model == "" || strings.ContainsAny(model, "*?") {
-						continue
-					}
-					key := modelKey{platform: PlatformDeepseek, name: strings.ToLower(model)}
-					if _, exists := idx[key]; exists {
-						continue
-					}
-					idx[key] = len(pg.Models)
-					pg.Models = append(pg.Models, PlazaModel{
-						DisplayMode: "", ModelType: plazaModelType(model), Name: model, Platform: PlatformDeepseek,
-					})
-				}
 			}
 		}
 	}
