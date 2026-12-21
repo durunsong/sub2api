@@ -16,7 +16,7 @@ func newPlazaService(channels []Channel, groups []Group, pricing *PricingService
 	repo := &mockChannelRepository{
 		listAllFn: func(ctx context.Context) ([]Channel, error) { return channels, nil },
 	}
-	return NewModelPlazaService(repo, &stubGroupRepoForAvailable{activeGroups: groups}, pricing, nil, nil)
+	return NewModelPlazaService(nil, repo, &stubGroupRepoForAvailable{activeGroups: groups}, pricing, nil, nil)
 }
 
 func plazaPricedChannel(id int64, name string, groupIDs []int64, platform string, models ...string) Channel {
@@ -33,6 +33,40 @@ func plazaPricedChannel(id int64, name string, groupIDs []int64, platform string
 			OutputPrice: testPtrFloat64(1.5e-5),
 		}},
 	}
+}
+
+type plazaAccountRepoStub struct {
+	listByGroup func(context.Context, int64, []string) ([]Account, error)
+}
+
+func (s plazaAccountRepoStub) ListModelAvailabilityCandidates(ctx context.Context, groupID *int64, platforms []string, includeGrouped bool) ([]Account, error) {
+	if groupID == nil {
+		return nil, nil
+	}
+	return s.listByGroup(ctx, *groupID, platforms)
+}
+
+func TestListGroups_IncludesDeepSeekAccountModelsWithoutChannelPricing(t *testing.T) {
+	accountRepo := plazaAccountRepoStub{listByGroup: func(_ context.Context, groupID int64, platforms []string) ([]Account, error) {
+		require.Equal(t, int64(10), groupID)
+		require.Equal(t, []string{PlatformDeepseek}, platforms)
+		return []Account{{Platform: PlatformDeepseek, Credentials: map[string]any{
+			"model_mapping": map[string]any{
+				"deepseek-v4.1-flash":      "deepseek-v4.1-flash",
+				"deepseek-private-preview": "deepseek-private-preview",
+			},
+		}}}, nil
+	}}
+	channels := []Channel{plazaPricedChannel(1, "deepseek-channel", []int64{10}, PlatformDeepseek, "deepseek-chat")}
+	groups := []Group{{ID: 10, Name: "deepseek", Platform: PlatformDeepseek, RateMultiplier: .15, DisplayMultiplier: .15}}
+	svc := NewModelPlazaService(accountRepo, &mockChannelRepository{listAllFn: func(context.Context) ([]Channel, error) { return channels, nil }}, &stubGroupRepoForAvailable{activeGroups: groups}, nil, nil, nil)
+	out, err := svc.ListGroups(context.Background())
+	require.NoError(t, err)
+	require.Len(t, out, 1)
+	models := plazaModelsByName(out[0].Models)
+	require.Contains(t, models, "deepseek-v4.1-flash")
+	require.Contains(t, models, "deepseek-private-preview", "explicit account whitelist entries are plaza candidates")
+	require.NotContains(t, models, "minimax-m4")
 }
 
 func TestListPlazaGroups_GroupCentricAggregation(t *testing.T) {
@@ -449,12 +483,13 @@ func TestListPlazaGroups_RepoErrorsPropagate(t *testing.T) {
 	repo := &mockChannelRepository{
 		listAllFn: func(ctx context.Context) ([]Channel, error) { return nil, sentinel },
 	}
-	svc := NewModelPlazaService(repo, &stubGroupRepoForAvailable{}, nil, nil, nil)
+	svc := NewModelPlazaService(nil, repo, &stubGroupRepoForAvailable{}, nil, nil, nil)
 	out, err := svc.ListGroups(context.Background())
 	require.Nil(t, out)
 	require.ErrorIs(t, err, sentinel)
 
 	svc2 := NewModelPlazaService(
+		nil,
 		&mockChannelRepository{listAllFn: func(ctx context.Context) ([]Channel, error) { return nil, nil }},
 		&stubGroupRepoForAvailable{listActiveErr: sentinel},
 		nil, nil, nil,
@@ -474,7 +509,7 @@ func newPlazaServiceWithBilling(channels []Channel, groups []Group, groupPlatfor
 	}
 	cs := NewChannelService(repo, nil, nil, nil, nil)
 	bs := NewBillingService(&config.Config{}, catalog)
-	return NewModelPlazaService(repo, &stubGroupRepoForAvailable{activeGroups: groups}, catalog, bs, NewModelPricingResolver(cs, bs))
+	return NewModelPlazaService(nil, repo, &stubGroupRepoForAvailable{activeGroups: groups}, catalog, bs, NewModelPricingResolver(cs, bs))
 }
 
 func plazaModelsByName(models []PlazaModel) map[string]PlazaModel {
