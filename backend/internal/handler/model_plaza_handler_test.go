@@ -234,3 +234,38 @@ func TestModelPlazaHandler_VaryKeepsCORSOrigin(t *testing.T) {
 		require.Equal(t, []string{"Origin", "Accept-Language"}, w.Header().Values("Vary"))
 	}
 }
+
+type plazaBananaChannels struct{ service.ChannelRepository }
+type plazaBananaGroups struct{ service.GroupRepository }
+
+func (plazaBananaChannels) ListAll(context.Context) ([]service.Channel, error) {
+	return []service.Channel{{ID: 1, Status: service.StatusActive, GroupIDs: []int64{10}, ModelPricing: []service.ChannelModelPricing{{
+		Platform: service.PlatformGemini, Models: []string{"gemini-nano-banana-3"}, BillingMode: service.BillingModeImage, PerRequestPrice: testPtr(123),
+	}}}}, nil
+}
+func (plazaBananaGroups) ListActive(context.Context) ([]service.Group, error) {
+	return []service.Group{{ID: 10, Platform: service.PlatformGemini, RateMultiplier: 1, ImagePrice8K: testPtr(456)}}, nil
+}
+
+func TestModelPlazaNanoBanana8KPublicPrice(t *testing.T) {
+	plaza := service.NewModelPlazaService(plazaBananaChannels{}, plazaBananaGroups{}, nil, nil, nil)
+	h := NewModelPlazaHandler(plaza, nil, service.NewSettingService(plazaVarySettingRepo{}, &config.Config{}))
+	r := gin.New()
+	r.GET("/api/v1/model-plaza", h.Get)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/model-plaza", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	var response struct {
+		Data modelPlazaResponse `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+	require.Len(t, response.Data.Groups, 1)
+	require.Len(t, response.Data.Groups[0].Models, 1)
+	model := response.Data.Groups[0].Models[0]
+	require.Nil(t, model.Pricing, "no local conversion without an exchange rate")
+	require.NotNil(t, model.OfficialPricing)
+	require.Len(t, model.OfficialPricing.Intervals, 4)
+	tier := model.OfficialPricing.Intervals[3]
+	require.Equal(t, "8K", tier.TierLabel)
+	require.InDelta(t, 0.3402, *tier.PerRequestPrice, 1e-9, "do not expose channel or group prices")
+}

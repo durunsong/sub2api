@@ -46,3 +46,12 @@ func TestImageStudioAliasPriceUsesCanonicalSettlementModel(t *testing.T) {
 	require.Equal(t, "image", quote.Mode)
 	require.InDelta(t, 1.6, *quote.ImagePrice1K, 1e-10)
 }
+
+func TestStudioNanoBanana3SizeQuote(t *testing.T) {
+	bill := NewBillingService(&config.Config{}, nil)
+	svc := &GatewayService{billingService: bill, resolver: NewModelPricingResolver(nil, bill)}
+	group := &Group{ID: 3, RateMultiplier: 5, ImageRateIndependent: true, ImageRateMultiplier: 2}
+	quote := svc.ImageStudioPricing(t.Context(), 0, group, "gemini-nano-banana-3")
+	require.NotNil(t, quote.ImagePrice8K)
+	require.InDelta(t, 0.6804, *quote.ImagePrice8K, 1e-10)
+}

@@ -1200,19 +1200,22 @@ func normalizeExpiredWindows(subs []UserSubscription) {
 
 func normalizeExpiredWindowsAt(subs []UserSubscription, now time.Time) {
 	for i := range subs {
-		sub := &subs[i]
-		// 过期窗口按当前周期起点展示，而不是清空起点。
-		// 周期额度保留真实用量，仅日/周额度按各自规则自动推进。
-		if windowStart, ok := sub.automaticDailyWindowStartAt(now); ok {
-			sub.DailyWindowStart = &windowStart
-			sub.DailyUsageUSD = 0
-			sub.DailyUsageTokens = 0
-		}
-		if windowStart, ok := sub.automaticWindowStartAt(sub.WeeklyWindowStart, 7*24*time.Hour, now); ok {
-			sub.WeeklyWindowStart = &windowStart
-			sub.WeeklyUsageUSD = 0
-			sub.WeeklyUsageTokens = 0
-		}
+		normalizeSubscriptionWindowsAt(&subs[i], now)
+	}
+}
+
+func normalizeSubscriptionWindowsAt(sub *UserSubscription, now time.Time) {
+	// 过期窗口按当前周期起点展示，而不是清空起点。
+	// 周期额度保留真实用量，仅日/周额度按各自规则自动推进。
+	if windowStart, ok := sub.automaticDailyWindowStartAt(now); ok {
+		sub.DailyWindowStart = &windowStart
+		sub.DailyUsageUSD = 0
+		sub.DailyUsageTokens = 0
+	}
+	if windowStart, ok := sub.automaticWindowStartAt(sub.WeeklyWindowStart, 7*24*time.Hour, now); ok {
+		sub.WeeklyWindowStart = &windowStart
+		sub.WeeklyUsageUSD = 0
+		sub.WeeklyUsageTokens = 0
 	}
 }
 
@@ -1490,18 +1493,32 @@ type UsageWindowProgress struct {
 // GetSubscriptionProgress 获取订阅使用进度
 func (s *SubscriptionService) GetSubscriptionProgress(ctx context.Context, subscriptionID int64) (*SubscriptionProgress, error) {
 	sub, err := s.userSubRepo.GetByID(ctx, subscriptionID)
-	if err != nil {
+	if err != nil || sub == nil {
 		return nil, ErrSubscriptionNotFound
 	}
+	// 与列表使用相同的展示窗口，但不修改仓库返回的对象。
+	snapshot := *sub
+	normalizeSubscriptionWindowsAt(&snapshot, time.Now())
+	return s.ProgressForSubscription(ctx, &snapshot)
+}
 
+// ProgressForSubscription 根据传入的订阅快照计算进度。列表已处理过期窗口并预加载分组，
+// 不能再次读取原始订阅，否则进度会展示上个窗口的用量。
+func (s *SubscriptionService) ProgressForSubscription(ctx context.Context, sub *UserSubscription) (*SubscriptionProgress, error) {
+	if sub == nil {
+		return nil, ErrSubscriptionNotFound
+	}
 	group := sub.Group
 	if group == nil {
+		var err error
 		group, err = s.groupRepo.GetByID(ctx, sub.GroupID)
 		if err != nil {
 			return nil, err
 		}
+		if group == nil {
+			return nil, ErrGroupNotFound
+		}
 	}
-
 	return s.calculateProgress(sub, group), nil
 }
 
@@ -1605,8 +1622,7 @@ func (s *SubscriptionService) calculateProgress(sub *UserSubscription, group *Gr
 
 // GetUserSubscriptionsWithProgress 获取用户所有订阅及进度
 func (s *SubscriptionService) GetUserSubscriptionsWithProgress(ctx context.Context, userID int64) ([]SubscriptionProgress, error) {
-	// ListActiveByUserID 已使用 .WithGroup() eager-load Group 关联，1 次查询获取所有数据
-	subs, err := s.userSubRepo.ListActiveByUserID(ctx, userID)
+	subs, err := s.ListActiveUserSubscriptions(ctx, userID)
 	if err != nil {
 		return nil, err
 	}

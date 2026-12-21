@@ -1,8 +1,12 @@
 # sub2api Fork 自定义功能清单
 
-当前整合版本为 **v0.2.30**，基于官方
-[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.30**，并保留本 Fork
+当前整合版本为 **v0.2.31**，基于官方
+[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.31**，并保留本 Fork
 的全部定制能力。
+
+## v0.2.31 同步（2026-12-21）
+
+合入进程级热重载、Gemini Interactions、Nano Banana 3 SVG/分层与 8K 定价、OpenAI API Key 显式启用 `video_read` 中继、SearchApi、风控和网关修复。保留私密工作台内容隔离、永久 Token 计费快照、Kiro 粘性时长和订阅全期用量。新增 `253_group_image_price_8k.sql`，与 `253_redeem_email_active_segments.sql` 按完整文件名并存。[同步验证](openspec/changes/sync-upstream-v0-2-31/verification.md)
 
 ## v0.2.30 同步（2026-12-17）
 

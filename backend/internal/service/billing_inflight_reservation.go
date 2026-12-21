@@ -684,21 +684,31 @@ func (d inflightEstimateDeps) estimateOne(ctx context.Context, apiKey *APIKey, m
 
 	var cost float64
 	perRequestMode := resolved != nil && (resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage || resolved.Mode == BillingModeVideo)
-	switch req.Kind {
+	// Native generateContent and Interactions arrive as token requests, but
+	// Nano Banana 3 can settle per image. Keep the higher of both estimates.
+	kind := req.Kind
+	if kind == InflightEstimateToken && isGeminiNanoBanana3Model(model) {
+		kind = InflightEstimateImage
+	}
+	switch kind {
 	case InflightEstimateImage:
 		if perRequestMode {
 			cost = maxPerRequestPrice(resolved) * float64(units) * imageRate
 		}
 		if d.billing != nil {
 			cfgImg := imagePriceConfigFromAPIKey(apiKey)
-			for _, tier := range []string{ImageBillingSize1K, ImageBillingSize2K, ImageBillingSize4K} {
+			tiers := []string{ImageBillingSize1K, ImageBillingSize2K, ImageBillingSize4K}
+			if (cfgImg != nil && cfgImg.Price8K != nil) || isGeminiImageOutputModel(model) {
+				tiers = append(tiers, ImageBillingSize8K)
+			}
+			for _, tier := range tiers {
 				if b := d.billing.CalculateImageCost(model, tier, units, cfgImg, imageRate); b != nil && b.ActualCost > cost {
 					cost = b.ActualCost
 				}
 			}
 		}
-		if cost <= 0 {
-			cost = tokenCost()
+		if cost <= 0 || (req.Kind == InflightEstimateToken && !perRequestMode) {
+			cost = math.Max(cost, tokenCost())
 		}
 	case InflightEstimateVideo:
 		if perRequestMode {

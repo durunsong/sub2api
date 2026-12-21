@@ -25,6 +25,7 @@ export interface StudioModel {
     image_price_1k: number | null
     image_price_2k: number | null
     image_price_4k: number | null
+    image_price_8k?: number | null
   }
 }
 export interface StudioCatalog { enabled: boolean; models: StudioModel[] }

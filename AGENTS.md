@@ -14,8 +14,8 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 | 项           | 值                                                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------ |
 | 上游官方     | https://github.com/Wei-Shaw/sub2api                                                                                |
-| 已同步基线   | tag **v0.2.30**（官方无 v0.1.174 tag）                                                                             |
-| 当前 VERSION | `backend/cmd/server/VERSION` = **0.2.30**                                                                          |
+| 已同步基线   | tag **v0.2.31**（官方无 v0.1.174 tag）                                                                             |
+| 当前 VERSION | `backend/cmd/server/VERSION` = **0.2.31**                                                                          |
 | 完整差异文档 | **`docs/FORK_VS_UPSTREAM.md`**（相对历史基线；含 Fork 扩展见文档 §8.2 / §12；快捷清单见 `FORK_CUSTOMIZATIONS.md`） |
 | 快捷索引     | `FORK_CUSTOMIZATIONS.md`                                                                                           |
 
@@ -275,6 +275,8 @@ Access Ban 迁移顺序：`159` 建表 → `160` 扩展 rule_type / ua_pattern�
 
 ## 7. 同步上游
 
+v0.2.31：合入进程级热重载、Gemini Interactions、Nano Banana 3 SVG/分层与 8K 定价、OpenAI API Key 显式启用 `video_read` 中继、SearchApi、风控和网关修复。保留私密工作台内容隔离、永久 Token 计费快照、Kiro 粘性时长和订阅全期用量。新增 `253_group_image_price_8k.sql`，与 `253_redeem_email_active_segments.sql` 按完整文件名并存。见 [同步验证](openspec/changes/sync-upstream-v0-2-31/verification.md)。
+
 v0.2.30：默认关闭的 OpenAI OAuth MP4 暂存与 `video_read`、OAuth 模型目录增强、Composite 的 CC Switch 客户端选择、Anthropic 断连结算及调度/协议修复。余额提醒读取实扣事务的前后余额；私密工作台请求的错误原文不进入断连日志。无新增迁移。见 [同步验证](openspec/changes/sync-upstream-v0-2-30/verification.md)。
 
 v0.2.29：支持 GPT-6.3 Astra、按实际转发模型冷却、OpenAI OAuth 自动重置窗口选择及自定义中转 API Key 的 default 档位计费选项。账号自动重置与 Fork 订阅重置卡独立；保留 Vertex 地区选择、Kiro、计费、工作台及教程定制。Go 1.27.5，`x/text` 仍为直接依赖，无 SQL 变化。见 [同步验证](openspec/changes/sync-upstream-v0-2-29/verification.md)。
@@ -289,7 +291,7 @@ v0.2.25 已整合：请求头身份变量及错误详情、上游分组名称/�
 
 见 `docs/FORK_VS_UPSTREAM.md` §14。原则：**Kiro + XorPay + Access Ban + 提示词审计 + 套餐续期 + Ops + UI 品牌等全部定制保留**。
 
-`upstream/main` 可能领先于 v0.2.30；同步时以 release tag 为基线，不带入 tag 后的 `main` 内容，并逐文件保留 Fork 模块。
+`upstream/main` 可能领先于 v0.2.31；同步时以 release tag 为基线，不带入 tag 后的 `main` 内容，并逐文件保留 Fork 模块。
 
 ---
 

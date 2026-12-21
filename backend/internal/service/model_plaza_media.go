@@ -14,6 +14,13 @@ func plazaModelType(name string) string {
 }
 
 func plazaTierPrice(p *ChannelModelPricing, label string) *float64 {
+	if price := plazaExplicitTierPrice(p, label); price != nil || p == nil {
+		return price
+	}
+	return p.PerRequestPrice
+}
+
+func plazaExplicitTierPrice(p *ChannelModelPricing, label string) *float64 {
 	if p == nil {
 		return nil
 	}
@@ -22,7 +29,7 @@ func plazaTierPrice(p *ChannelModelPricing, label string) *float64 {
 			return iv.PerRequestPrice
 		}
 	}
-	return p.PerRequestPrice
+	return nil
 }
 
 func (m *PlazaModel) addOfficialTier(label string, price float64) {
@@ -81,6 +88,15 @@ func (s *ModelPlazaService) fillPlazaMedia(m *PlazaModel, g *Group, groupCard bo
 			m.Pricing = plazaImageDisplayPricing(p, g)
 			if m.Pricing.PerRequestPrice == nil && len(m.Pricing.Intervals) == 0 {
 				m.Pricing = nil
+			}
+		}
+		if isGeminiNanoBanana3Model(m.Name) {
+			for _, label := range []string{"1K", "2K", "4K", "8K"} {
+				if label == ImageBillingSize8K && plazaExplicitTierPrice(m.Pricing, label) == nil {
+					continue
+				}
+				price, _ := getDefaultGeminiNanoBanana3ImagePrice(m.Name, label)
+				m.addOfficialTier(label, price)
 			}
 		}
 		for _, label := range []string{"1K", "2K"} {

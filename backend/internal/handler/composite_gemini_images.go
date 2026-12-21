@@ -32,8 +32,8 @@ type geminiSizePreset struct{ size, tier, ratio string }
 
 var geminiSizePresets = func() []geminiSizePreset {
 	var presets []geminiSizePreset
-	for i, edge := range []int{1024, 2048, 4096} {
-		tier := []string{"1K", "2K", "4K"}[i]
+	for i, edge := range []int{1024, 2048, 4096, 8192} {
+		tier := []string{"1K", "2K", "4K", "8K"}[i]
 		for _, r := range []struct {
 			w, h  int
 			ratio string
@@ -48,7 +48,7 @@ func compositeGeminiSize(size string) (tier, ratio string) {
 	switch size {
 	case "", "auto":
 		return "", ""
-	case "1K", "2K", "4K":
+	case "1K", "2K", "4K", "8K":
 		return size, ""
 	}
 	for _, r := range geminiSizePresets {
@@ -173,6 +173,7 @@ type compositeImageCapture struct {
 	gin.ResponseWriter
 	gateway *OpenAIGatewayHandler
 	buf     imageStudioResponseWriter
+	allow8K bool
 	sizes   []string
 	output  []imageStudioImage
 }
@@ -203,8 +204,11 @@ func (w *compositeImageCapture) prepare() bool {
 	var size string
 	out, err := parseImageStudioResponse(w.buf.body.Bytes(), func(data []byte) error {
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-		// Check dimensions before decompression (covers the supported 4K tiers).
-		const maxPixels = 24 << 20
+		// Only explicit 8K requests reserve space for a larger decoded image.
+		maxPixels := 24 << 20
+		if w.allow8K {
+			maxPixels = 8192 * 8192
+		}
 		if err != nil || cfg.Height < 1 || cfg.Width < 1 || cfg.Width > maxPixels/cfg.Height {
 			return errors.New("invalid output dimensions")
 		}
@@ -261,12 +265,22 @@ func (h *GatewayHandler) CompositeGeminiImages(c *gin.Context, images *OpenAIGat
 		fail(400, err.Error())
 		return
 	}
+	tier := gjson.GetBytes(payload, "generationConfig.imageConfig.imageSize").String()
+	if tier == service.ImageBillingSize8K {
+		// Budget the worst-case 16-bit RGBA decode before starting a paid request.
+		const decodeBudget = 8192 * 8192 * 8
+		if err := pkghttputil.ReserveRequestBodyMemory(ctx, decodeBudget); err != nil {
+			middleware.RejectRequestBodyMemoryOverload(c, err)
+			return
+		}
+		defer pkghttputil.ReleaseRequestBodyMemory(ctx, decodeBudget)
+	}
 	original, params, req := c.Writer, c.Params, c.Request
-	cap := &compositeImageCapture{ResponseWriter: original, gateway: images, buf: imageStudioResponseWriter{header: make(http.Header)}}
+	cap := &compositeImageCapture{ResponseWriter: original, gateway: images, allow8K: tier == service.ImageBillingSize8K, buf: imageStudioResponseWriter{header: make(http.Header)}}
 	func() {
 		defer func() { c.Writer, c.Params, c.Request = original, params, req }()
 		ctx := context.WithValue(req.Context(), ctxkey.CompositeGeminiImages, true)
-		if tier := gjson.GetBytes(payload, "generationConfig.imageConfig.imageSize").String(); tier != "" {
+		if tier != "" {
 			ctx = context.WithValue(ctx, ctxkey.CompositeGeminiImageTier, tier)
 		}
 		ctx = context.WithValue(ctx, ctxkey.ForcePlatform, service.PlatformGemini)

@@ -67,7 +67,7 @@ func TestOpenAICacheWriteTTLRecordUsage(t *testing.T) {
 					require.NoError(t, err)
 					usage = &result.Usage
 				case "compat_buffered_sse":
-					_, parsed, _, _, err := svc.readOpenAICompatBufferedTerminal(resp, c, account, "ttl test", "resp_ttl")
+					_, parsed, _, _, _, _, err := svc.readOpenAICompatBufferedTerminal(resp, c, account, "ttl test", "resp_ttl")
 					require.NoError(t, err)
 					usage = &parsed
 				case "chat_sse":

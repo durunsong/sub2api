@@ -530,3 +530,25 @@ func TestInflightEstimate_AccountMappingNoNegativeCaching(t *testing.T) {
 	require.True(t, priced, "new mapping (incl. wildcard) visible on next request")
 	require.Greater(t, est, 0.0)
 }
+
+func TestInflightEstimate_Gemini8KFallback(t *testing.T) {
+	group := &Group{ID: 11, Platform: PlatformGemini, RateMultiplier: 1}
+	key := &APIKey{User: &User{ID: 1}, Group: group, GroupID: &group.ID}
+	svc := newInflightEstimateGateway(t, nil)
+	for _, model := range []string{"gemini-3-pro-image", "gemini-nano-banana-3"} {
+		estimate, ok := svc.EstimateInflightReservation(t.Context(), key, InflightEstimateRequest{Model: model, Kind: InflightEstimateImage, Units: 2})
+		require.True(t, ok)
+		cost := svc.billingService.CalculateImageCost(model, ImageBillingSize8K, 2, nil, 1)
+		require.GreaterOrEqual(t, estimate, cost.ActualCost, model)
+	}
+}
+
+func TestInflightEstimate_NativeNanoBanana3(t *testing.T) {
+	// Native generateContent and Interactions use the token request path before dispatch.
+	group := &Group{ID: 11, Platform: PlatformGemini, RateMultiplier: 1}
+	key := &APIKey{User: &User{ID: 1}, Group: group, GroupID: &group.ID}
+	svc := newInflightEstimateGateway(t, nil)
+	estimate, ok := svc.EstimateInflightReservation(t.Context(), key, InflightEstimateRequest{Model: "gemini-nano-banana-3", Kind: InflightEstimateToken, BodyBytes: 128})
+	require.True(t, ok)
+	require.GreaterOrEqual(t, estimate, 0.3402)
+}

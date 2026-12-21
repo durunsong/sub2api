@@ -202,3 +202,18 @@ func TestCompositeImageStudioRouteAliases(t *testing.T) {
 	}
 	require.Equal(t, want, got)
 }
+
+func TestStudioNanoBanana3Sizes(t *testing.T) {
+	const model = "gemini-nano-banana-3"
+	caps := studioModel(service.Group{Platform: service.PlatformGemini}, model, "gemini")
+	require.Equal(t, []string{"1K", "2K", "4K", "8K"}, caps.Sizes)
+	require.Contains(t, compositeGeminiStudioSizes(model), "8192x4608")
+	for _, size := range []string{"8K", "8192x4608"} {
+		body := []byte(`{"model":"draw","prompt":"cup","size":"` + size + `"}`)
+		payload, err := compositeGeminiImagePayload(model, "application/json", false, body)
+		require.NoError(t, err)
+		require.Equal(t, "8K", gjson.GetBytes(payload, "generationConfig.imageConfig.imageSize").String())
+		_, err = compositeGeminiImagePayload("gemini-3-pro-image", "application/json", false, body)
+		require.Error(t, err)
+	}
+}

@@ -126,7 +126,7 @@ func studioModel(group service.Group, model, protocol string) imageStudioModel {
 		// Unrecognized families keep the native default until capabilities are known.
 		m.Sizes = []string{"1K"}
 		if service.IsCompositeGeminiImageModel(model) {
-			for _, tier := range []string{"2K", "4K"} {
+			for _, tier := range []string{"2K", "4K", "8K"} {
 				if service.CompositeGeminiImageSupportsTier(model, tier) {
 					m.Sizes = append(m.Sizes, tier)
 				}

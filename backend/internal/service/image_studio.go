@@ -331,6 +331,7 @@ type ImageStudioPricing struct {
 	ImagePrice1K   *float64 `json:"image_price_1k"`
 	ImagePrice2K   *float64 `json:"image_price_2k"`
 	ImagePrice4K   *float64 `json:"image_price_4k"`
+	ImagePrice8K   *float64 `json:"image_price_8k,omitempty"`
 	Estimated      bool     `json:"estimated"`
 }
 
@@ -363,7 +364,10 @@ func (s *GatewayService) ImageStudioPricing(ctx context.Context, userID int64, g
 	for _, tier := range []struct {
 		size   string
 		target **float64
-	}{{"1K", &quote.ImagePrice1K}, {"2K", &quote.ImagePrice2K}, {"4K", &quote.ImagePrice4K}} {
+	}{{"1K", &quote.ImagePrice1K}, {"2K", &quote.ImagePrice2K}, {"4K", &quote.ImagePrice4K}, {"8K", &quote.ImagePrice8K}} {
+		if tier.size == ImageBillingSize8K && !CompositeGeminiImageSupportsTier(canonical, tier.size) {
+			continue
+		}
 		if s.billingService == nil {
 			if price := group.GetImagePrice(tier.size); price != nil {
 				value := *price * imageRate
