@@ -1,9 +1,31 @@
 <template>
   <div
     v-if="contactInfo || contactQrCode"
-    :class="hint ? 'relative z-20 mb-3 flex items-center justify-between gap-3' : 'relative'"
+    class="relative"
+    :class="{
+      'z-20 mb-3 flex items-center justify-between gap-3': hint,
+      'support-callout': heading
+    }"
   >
-    <p v-if="hint" class="text-sm text-gray-600 dark:text-dark-300">{{ hint }}</p>
+    <div v-if="heading" class="flex min-w-0 items-start gap-1.5 sm:gap-2">
+      <svg
+        class="support-arrow shrink-0 overflow-visible text-[#e54c35] dark:text-[#ff947c]"
+        viewBox="0 0 48 32"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="3.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M3 3C9 18 25 26 44 25M34 16L45 25L32 31" />
+      </svg>
+      <p class="text-pretty text-[13px] leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
+        <strong class="block text-sm font-semibold text-slate-900 dark:text-slate-50 sm:text-[15px]">{{ heading }}</strong>
+        <span class="max-[435px]:whitespace-pre-line">{{ hint }}</span>
+      </p>
+    </div>
+    <p v-else-if="hint" class="text-sm text-gray-600 dark:text-dark-300">{{ hint }}</p>
     <div
       ref="contactRef"
       class="relative shrink-0"
@@ -79,7 +101,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores'
 import { sanitizeUrl } from '@/utils/url'
 
-defineProps<{ hint?: string }>()
+defineProps<{ hint?: string; heading?: string }>()
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -115,6 +137,27 @@ onKeyStroke('Escape', close)
 </script>
 
 <style scoped>
+.support-callout {
+  @apply min-h-14 gap-1.5;
+}
+
+.support-arrow {
+  @apply -mt-0.5 w-[clamp(24px,8vw,43px)] sm:-mt-1.5;
+}
+
+.support-callout button {
+  @apply gap-1 whitespace-nowrap rounded-[11px] border border-emerald-600/25 bg-white/95 px-2 text-[13px] font-semibold text-emerald-800 sm:gap-1.5 sm:px-3 sm:text-sm;
+  @apply dark:border-emerald-400/30 dark:bg-dark-800 dark:text-emerald-200;
+}
+
+.support-callout button:is(:hover, [aria-expanded="true"]) {
+  @apply border-emerald-600 bg-emerald-50 dark:border-emerald-400 dark:bg-emerald-900;
+}
+
+.support-callout button svg {
+  @apply h-[19px] w-[19px] text-emerald-600 dark:text-emerald-400;
+}
+
 .support-guide {
   /* 微信图标中心距按钮左边缘 19px，气泡尖角位于自身宽度的 58/74 处。 */
   top: 31px;

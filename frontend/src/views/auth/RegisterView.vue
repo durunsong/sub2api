@@ -1,5 +1,9 @@
 <template>
-  <AuthLayout immersive :support-hint="t('auth.registerSupportHint')">
+  <AuthLayout
+    immersive
+    :support-title="t('auth.registerSupportTitle')"
+    :support-hint="t('auth.registerSupportHint')"
+  >
     <div class="auth-view space-y-6">
       <!-- Title -->
       <div class="auth-view-heading">

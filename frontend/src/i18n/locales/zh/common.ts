@@ -222,7 +222,10 @@ export default {
   // Auth
   auth: {
     loginSupportHint: '登录不上？右侧直接找客服',
-    registerSupportHint: '注册遇到问题？右侧直接找客服',
+    registerSupportTitle: '注册遇到问题？',
+    registerSupportHint: '右侧直接找客服',
+    emailVerifySupportTitle: '没收到验证码？',
+    emailVerifySupportHint: '先查看垃圾邮件，\n仍未收到请联系客服。',
     welcomeBack: '欢迎回来',
     signInToAccount: '登录您的账户以继续',
     signIn: '登录',

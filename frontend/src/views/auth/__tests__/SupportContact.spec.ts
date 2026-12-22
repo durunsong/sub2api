@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useAppStore } from '@/stores/app'
 import type { PublicSettings } from '@/types'
 import SupportContact from '@/components/common/SupportContact.vue'
+import EmailVerifyView from '@/views/auth/EmailVerifyView.vue'
 import LoginView from '@/views/auth/LoginView.vue'
 import RegisterView from '@/views/auth/RegisterView.vue'
 
@@ -66,6 +67,7 @@ vi.mock('@/stores', async () => ({
 
 vi.mock('@/api/auth', () => ({
   buildOAuthLoginStartURL: vi.fn(),
+  sendVerifyCode: vi.fn().mockResolvedValue({ countdown: 60 }),
   getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args),
   isTotp2FARequired: vi.fn(() => false),
   isWeChatWebOAuthEnabled: vi.fn(() => false),
@@ -74,7 +76,7 @@ vi.mock('@/api/auth', () => ({
 
 const mounted: ReturnType<typeof mount>[] = []
 
-function mountPage(page: typeof LoginView | typeof RegisterView) {
+function mountPage(page: typeof LoginView | typeof RegisterView | typeof EmailVerifyView) {
   const wrapper = mount(page, {
     attachTo: document.body,
     global: {
@@ -137,12 +139,16 @@ it('uses the unboxed green WeChat icon only in the header', async () => {
 })
 
 describe.each([
-  ['login', LoginView, 'auth.loginSupportHint'],
-  ['register', RegisterView, 'auth.registerSupportHint']
-] as const)('%s support contact', (_name, page, hint) => {
+  ['login', LoginView, 'auth.loginSupportHint', null],
+  ['register', RegisterView, 'auth.registerSupportHint', 'auth.registerSupportTitle'],
+  ['email-verify', EmailVerifyView, 'auth.emailVerifySupportHint', 'auth.emailVerifySupportTitle']
+] as const)('%s support contact', (_name, page, hint, title) => {
   beforeEach(() => {
     setActivePinia(createPinia())
     delete window.__APP_CONFIG__
+    if (page === EmailVerifyView) {
+      sessionStorage.setItem('register_data', JSON.stringify({ email: 'new@example.com', password: 'test' }))
+    }
     getPublicSettingsMock.mockReset().mockResolvedValue({
       ...publicSettings,
       contact_info: '微信: support-test',
@@ -153,6 +159,7 @@ describe.each([
   afterEach(() => {
     mounted.splice(0).forEach(wrapper => wrapper.unmount())
     delete window.__APP_CONFIG__
+    sessionStorage.removeItem('register_data')
     vi.restoreAllMocks()
   })
 
@@ -161,6 +168,13 @@ describe.each([
     await flushPromises()
 
     expect(wrapper.text()).toContain(hint)
+    const row = wrapper.getComponent(SupportContact)
+    if (title) {
+      expect(row.get('strong').text()).toBe(title)
+      expect(row.get('.support-arrow').attributes('aria-hidden')).toBe('true')
+    } else {
+      expect(row.find('.support-arrow').exists()).toBe(false)
+    }
     const button = wrapper.get('button[aria-label="nav.supportWechat"]')
     expect(button.attributes('type')).toBe('button')
     expect(button.attributes('aria-expanded')).toBe('false')
@@ -172,6 +186,16 @@ describe.each([
     await button.trigger('click')
     expect(wrapper.find('[role="region"]').exists()).toBe(false)
   })
+
+  if (page === EmailVerifyView) {
+    it('does not suggest looking for a code when the registration session expired', async () => {
+      sessionStorage.removeItem('register_data')
+      const wrapper = mountPage(page)
+      await flushPromises()
+      expect(wrapper.text()).toContain('auth.sessionExpired')
+      expect(wrapper.findComponent(SupportContact).exists()).toBe(false)
+    })
+  }
 
   it('closes on Escape and outside click', async () => {
     const wrapper = mountPage(page)
@@ -198,7 +222,7 @@ describe.each([
     trigger.dispatchEvent(new Event('pointerleave'))
     await flushPromises()
     expect(button.attributes('aria-expanded')).toBe('true')
-    await button.trigger('focusout', { relatedTarget: wrapper.get('#email').element })
+    await button.trigger('focusout', { relatedTarget: wrapper.get('#email, #code').element })
     expect(button.attributes('aria-expanded')).toBe('false')
   })
 

@@ -103,7 +103,7 @@
           <p class="text-sm text-gray-500 dark:text-dark-400">{{ siteSubtitle }}</p>
         </div>
 
-        <SupportContact v-if="supportHint" :hint="supportHint" />
+        <SupportContact v-if="supportHint" :hint="supportHint" :heading="supportTitle" />
 
         <div ref="authCardRef" class="auth-card rounded-[2rem] p-8">
           <slot />
@@ -133,6 +133,7 @@ import { sanitizeUrl } from '@/utils/url'
 const props = withDefaults(defineProps<{
   immersive?: boolean
   supportHint?: string
+  supportTitle?: string
 }>(), {
   immersive: false
 })

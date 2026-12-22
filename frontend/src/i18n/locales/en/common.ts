@@ -222,7 +222,10 @@ export default {
   // Auth
   auth: {
     loginSupportHint: 'Trouble signing in? Contact support on the right.',
-    registerSupportHint: 'Trouble signing up? Contact support on the right.',
+    registerSupportTitle: 'Trouble signing up?',
+    registerSupportHint: 'Contact support on the right.',
+    emailVerifySupportTitle: 'No code yet?',
+    emailVerifySupportHint: 'Check spam first. Still no code? Contact support.',
     welcomeBack: 'Welcome Back',
     signInToAccount: 'Sign in to your account to continue',
     signIn: 'Sign In',

@@ -416,7 +416,7 @@ backend/internal/service/
 | 代理广告横幅     | 已移除                                 | `ProxyAdBanner` 相关引用清理                                             |
 | 版本徽章         | 隐藏「立即更新」按钮                   | `frontend/src/components/common/VersionBadge.vue`                        |
 | 控制台顶栏 | 64px 顶栏分组显示发票、客服、教程和可选模型广场，以及语言、公告、可选订阅、余额和账户。按侧栏剩余宽度收起文字，≤720px 将服务、语言和订阅收入「更多」。订阅组件只挂载一次；未启用时不挂载。可用、冻结与总余额沿用 USD 两位小数，仅显示增加千分位，窄屏可从用户菜单查看可用和冻结金额。 | `frontend/src/components/layout/AppHeader.vue`、`components/common/LocaleSwitcher.vue`、`components/common/AnnouncementBell.vue` |
-| 客服入口         | 顶栏与登录/注册页共用微信弹窗；顶栏使用 22px 无底色绿色微信图标，顶栏可用宽度超过 850px 时在微信图标下方显示微倾斜的珊瑚色「有问题找」对话气泡，尖角指向图标（悬停、键盘聚焦或弹窗打开时隐藏），登录/注册页保留 16px 单色图标；认证页表单上方分别提示“登录不上？右侧直接找客服”“注册遇到问题？右侧直接找客服”，右侧按钮支持点击开关、悬停、Esc/外部点击关闭；复用公开配置，未配置时隐藏，保留二维码 URL 校验 | `frontend/src/components/common/SupportContact.vue`、`components/layout/AppHeader.vue`、`components/layout/AuthLayout.vue`、`views/auth/LoginView.vue`、`views/auth/RegisterView.vue`；设置项 `contact_info` / `contact_qr_code` |
+| 客服入口         | 顶栏与登录、注册、邮箱验证页共用微信弹窗；顶栏使用 22px 无底色绿色微信图标，顶栏可用宽度超过 850px 时在微信图标下方显示微倾斜的珊瑚色「有问题找」对话气泡，尖角指向图标（悬停、键盘聚焦或弹窗打开时隐藏），登录页保留 16px 单色图标和原提示；注册页与有效注册会话的邮箱验证页在表单上方使用左侧珊瑚红箭头、两行提示和右侧绿色客服微信按钮，分别提示“注册遇到问题？右侧直接找客服”“没收到验证码？先查看垃圾邮件，仍未收到请联系客服。”；按钮支持点击开关、悬停、Esc/外部点击关闭；复用公开配置，未配置时隐藏，保留二维码 URL 校验 | `frontend/src/components/common/SupportContact.vue`、`components/layout/AppHeader.vue`、`components/layout/AuthLayout.vue`、`views/auth/LoginView.vue`、`views/auth/RegisterView.vue`、`views/auth/EmailVerifyView.vue`；设置项 `contact_info` / `contact_qr_code` |
 | Kiro 截图 / 社群 | 文档与资源                             | `assets/screenshots/kiro-*.png`, `assets/community/wechat-group.jpg`     |
 
 ---

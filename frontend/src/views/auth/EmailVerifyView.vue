@@ -1,5 +1,8 @@
 <template>
-  <AuthLayout>
+  <AuthLayout
+    :support-title="t('auth.emailVerifySupportTitle')"
+    :support-hint="hasRegisterData ? t('auth.emailVerifySupportHint') : undefined"
+  >
     <div class="space-y-6">
       <!-- Title -->
       <div class="text-center">
