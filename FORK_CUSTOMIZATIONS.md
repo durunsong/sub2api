@@ -1,8 +1,12 @@
 # sub2api Fork 自定义功能清单
 
-当前整合版本为 **v0.2.31**，基于官方
-[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.31**，并保留本 Fork
+当前整合版本为 **v0.2.32**，基于官方
+[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.32**，并保留本 Fork
 的全部定制能力。
+
+## v0.2.32 同步（2026-12-22）
+
+加入 Claude 5.6 模型和推理档位、Composite 无可用账号错误规则、Codex/MiniMax 图片与 Anthropic/OpenAI 协议适配、国产模型目录及兜底价格、OAuth PKCE/会话存储测试，以及账号/余额并发读取和用量分页下界修复。继续保留 Kiro、XorPay、Access Ban、订阅/额度、私密工作台隔离和全部 UI 定制。无数据库迁移。[同步验证](openspec/changes/sync-upstream-v0-2-32/verification.md)
 
 ## v0.2.31 同步（2026-12-21）
 

@@ -2,11 +2,13 @@
 
 > **上游官方仓库**：[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api)
 > **本 Fork 远程**：`origin` → `durunsong/sub2api`（中转/部署用）
-> **对比基准**：官方 tag **`v0.2.31`**（同步于 2026-12-21；官方无 v0.1.174 tag）
-> **本 Fork 当前版本**：`backend/cmd/server/VERSION` = **0.2.31**
-> **最新同步统计**：`v0.2.30..v0.2.31` 共 103 个提交、380 个路径。目标 `eb78a3370021d777dba47b3c5774e8165c49eea3`。其中 134 个路径双方都有修改。
-> **当前工作区**：已合入官方 v0.2.31，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
+> **对比基准**：官方 tag **`v0.2.32`**（同步于 2026-12-22）
+> **本 Fork 当前版本**：`backend/cmd/server/VERSION` = **0.2.32**
+> **最新同步统计**：`v0.2.31..v0.2.32` 包含 25 个上游提交、105 个上游变更路径；其中 35 个与 Fork 既有变更路径重叠。目标 `998890b2d8841464191cea06a297b27d39adb2f6`。
+> **当前工作区**：已合入官方 v0.2.32，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
 > **维护**：新增 Fork 定制后，请同步更新本文与根目录 `AGENTS.md` 摘要。
+
+v0.2.32 新增 Claude Opus/Sonnet 5.6 定价与推理档位、Composite 无可用账号响应规则、Codex/MiniMax 图像兼容、Anthropic/OpenAI 协议修复、国产模型目录与兜底价，以及 OAuth PKCE 和会话存储回归。保留 Kiro 专用转发与 credits、XorPay、Access Ban、订阅重置卡、私密工作台错误隔离、媒体定价和品牌定制。无新增 SQL 迁移。示例 URL 白名单补充 MiniMax 中国站与 OpenCode Go 主机，同时保留 Kiro/AWS 主机。[同步验证](../openspec/changes/sync-upstream-v0-2-32/verification.md)
 
 v0.2.31 合入进程级热重载、Gemini Interactions、Nano Banana 3 SVG/分层与 8K 定价、OpenAI API Key 显式启用 `video_read` 中继、SearchApi、风控和网关修复。保留私密工作台内容隔离、永久 Token 计费快照、Kiro 粘性时长和订阅全期用量。新增 `253_group_image_price_8k.sql`，与 `253_redeem_email_active_segments.sql` 按完整文件名并存。 热重载不迁移进程内 OAuth 会话或临时 MP4；切换前等待相关操作结束。工作台仅对 Nano Banana 3 开放 Gemini 8K，聚合 Images 接口在出站前预留解码预算。广场按显式档位展示官方参考价，不下发渠道采购价。[同步验证](../openspec/changes/sync-upstream-v0-2-31/verification.md)
 
@@ -30,7 +32,7 @@ v0.2.21 整合时另补齐目标版本的缓存 TTL 传递缺口：WS v2 逐轮/
 | **`AGENTS.md`**（项目根）              | AI 协作**强制摘要**与禁区，改代码前必读                       |
 | **`FORK_CUSTOMIZATIONS.md`**（项目根） | 历史清单，已收敛到本文；保留作快捷索引                        |
 
-**注意**：本 Fork 已同步官方至 **v0.2.31**，但 **`upstream/main` 仍可能领先**。与官方同步时以目标 release **tag** 为准，不带入 tag 后的 `main` 内容；merge `main` 前务必先读本文 Fork 定制章节，禁止 blindly 采用上游覆盖 Kiro / XorPay / Access Ban 等模块。
+**注意**：本 Fork 已同步官方至 **v0.2.32**，但 **`upstream/main` 仍可能领先**。与官方同步时以目标 release **tag** 为准，不带入 tag 后的 `main` 内容；merge `main` 前务必先读本文 Fork 定制章节，禁止 blindly 采用上游覆盖 Kiro / XorPay / Access Ban 等模块。
 
 合入按账号配置的内容审核、Codex 模型目录 ETag 与隐藏自动模式、网关退避提示、WS 回放内存限制、用量导出和 Gemini 计价更新。私密工作台请求沿用同步审核并隔离共享缓存。用户用量页保留隐藏标准费用的定制。 [v0.2.27 同步验证](../openspec/changes/sync-upstream-v0-2-27/verification.md)
 
