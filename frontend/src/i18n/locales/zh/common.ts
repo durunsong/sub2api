@@ -1,4 +1,16 @@
 export default {
+  upstream: {
+    add: '新增上游',
+    edit: '编辑上游',
+    name: '上游名称',
+    scope: '按当前关联统计，不改变账号调度与历史账单。',
+    empty: '尚未关联上游。请先在账号管理准备账号。',
+    search: '搜索账号名称或 ID',
+    selected: '已关联账号',
+    conflict: '名称重复、账号已被占用或版本已过期。请刷新核对后重试。',
+    failed: '保存未确认，请刷新核对名称和账号归属。',
+    retry: '加载失败，点击重试',
+  },
   common: {
     loading: '加载中...',
     submitting: '提交中...',
@@ -163,6 +175,7 @@ export default {
 
   // Navigation
   nav: {
+    upstreams: '上游管理',
     dashboard: '仪表盘',
     announcements: '公告',
     apiKeys: 'API 密钥',

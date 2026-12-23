@@ -65,6 +65,13 @@ func RegisterAdminRoutes(
 		// 账号管理
 		registerAccountRoutes(admin, h, stepUpAuth)
 
+		suppliers := admin.Group("/upstreams")
+		suppliers.GET("", h.Admin.Upstream.List)
+		suppliers.GET("/account-options", h.Admin.Upstream.Options)
+		suppliers.GET("/:id", h.Admin.Upstream.List)
+		suppliers.POST("", h.Admin.Upstream.Save)
+		suppliers.PUT("/:id", h.Admin.Upstream.Save)
+
 		// 公告管理
 		registerAnnouncementRoutes(admin, h)
 

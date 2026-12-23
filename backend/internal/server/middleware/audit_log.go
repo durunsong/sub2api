@@ -112,6 +112,8 @@ func truncateAuditExtraString(value string, limit int) string {
 
 // auditSensitiveReads 需要审计的敏感 GET 读取（method+FullPath → 动作名）。
 var auditSensitiveReads = map[string]string{
+	"GET /api/v1/admin/upstreams":                 "admin.upstreams.list",
+	"GET /api/v1/admin/upstreams/:id":             "admin.upstreams.read",
 	"GET /api/v1/admin/users/:id/invoice":         "admin.users.invoice.read",
 	"GET /api/v1/admin/accounts/data":             "admin.accounts.export",
 	"GET /api/v1/admin/proxies/data":              "admin.proxies.export",
@@ -151,6 +153,8 @@ var auditActionOverrides = map[string]string{
 // auditBodyOmittedRoutes 请求体几乎整体由凭证构成的路由（如整块粘贴 auth JSON 的导入接口）。
 // 这类 body 的凭证内嵌在普通字符串值里，键级脱敏无法覆盖，整体不入库。
 var auditBodyOmittedRoutes = map[string]struct{}{
+	"POST /api/v1/admin/upstreams":                              {},
+	"PUT /api/v1/admin/upstreams/:id":                           {},
 	"PUT /api/v1/user/invoice":                                  {},
 	"PUT /api/v1/admin/users/:id/invoice":                       {},
 	"POST /api/v1/image-studio/videos/plan":                     {},

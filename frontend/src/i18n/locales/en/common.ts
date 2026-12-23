@@ -1,4 +1,16 @@
 export default {
+  upstream: {
+    add: 'Add supplier',
+    edit: 'Edit supplier',
+    name: 'Supplier name',
+    scope: 'Current account assignments only. Routing and historical bills are unchanged.',
+    empty: 'No suppliers yet. Create accounts in Accounts first.',
+    search: 'Find accounts by name or ID',
+    selected: 'Linked accounts',
+    conflict: 'Duplicate name, account taken, or stale revision. Refresh and check before retrying.',
+    failed: 'Save not confirmed. Refresh and check the name and assignments.',
+    retry: 'Load failed. Retry',
+  },
   common: {
     loading: 'Loading...',
     submitting: 'Submitting...',
@@ -163,6 +175,7 @@ export default {
 
   // Navigation
   nav: {
+    upstreams: 'Upstreams',
     dashboard: 'Dashboard',
     announcements: 'Announcements',
     apiKeys: 'API Keys',

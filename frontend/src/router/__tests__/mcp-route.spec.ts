@@ -31,3 +31,8 @@ describe('MCP OAuth route', () => {
     expect(router.currentRoute.value.query.redirect).toBe(path)
   })
 })
+
+it('protects upstream management', async () => {
+  const { default: router } = await import('@/router')
+  expect(router.resolve('/admin/upstreams').meta).toMatchObject({ requiresAuth: true, requiresAdmin: true })
+})
