@@ -65,3 +65,15 @@ func (h *UpstreamHandler) Save(c *gin.Context) {
 		response.Success(c, gin.H{"id": saved})
 	}
 }
+
+func (h *UpstreamHandler) Usage(c *gin.Context) {
+	var filter service.UpstreamFilter
+	if c.ShouldBindQuery(&filter) != nil || (c.Request.URL.Query().Has("supplier_id") && filter.SupplierID <= 0) {
+		response.ErrorFrom(c, service.ErrUpstreamFilter)
+		return
+	}
+	report, err := h.svc.Usage(c.Request.Context(), filter)
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, report)
+	}
+}

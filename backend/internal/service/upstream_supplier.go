@@ -31,6 +31,7 @@ type SupplierInput struct {
 	AccountIDs []int64 `json:"account_ids"`
 }
 type UpstreamRepository interface {
+	UsageBuckets(context.Context, UpstreamFilter, func(UsageBucket)) error
 	Suppliers(context.Context, int64) ([]Supplier, error)
 	Options(context.Context, string, int64, int, int) ([]SupplierAccount, error)
 	Save(context.Context, int64, SupplierInput) (int64, error)
