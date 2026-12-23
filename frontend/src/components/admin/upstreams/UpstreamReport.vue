@@ -22,7 +22,7 @@
       <input
         v-model="q"
         type="search"
-        class="input min-w-40 flex-1"
+        class="input min-w-0 w-full sm:w-auto sm:flex-1"
         maxlength="120"
         :aria-label="t('upstream.query')"
         :placeholder="t('upstream.query')"
@@ -38,12 +38,12 @@
     </div>
     <template v-else>
       <div class="card overflow-hidden">
-        <div class="flex flex-wrap border-b border-gray-200 dark:border-dark-700">
+        <div class="grid grid-cols-2 border-b border-gray-200 dark:border-dark-700">
           <button
             v-for="k in metrics"
             :key="k"
             :aria-pressed="metric === k"
-            class="flex-1 border-b-2 px-5 py-4 text-left"
+            class="min-w-0 break-words border-b-2 px-3 py-4 text-left"
             :class="
               metric === k
                 ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/30'
@@ -55,10 +55,10 @@
             }}<strong class="mt-1 block text-xl">{{ format(report.total[k]) }}</strong>
           </button>
         </div>
-        <div class="grid gap-6 p-5 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-6 p-5 lg:grid-cols-3">
           <div class="min-w-0 lg:col-span-2">
             <h3 class="font-semibold">{{ t('upstream.trend') }} · {{ t('upstream.' + metric) }}</h3>
-            <div class="mt-3 h-48"><Line :data="chart" :options="chartOptions" /></div>
+            <div class="relative mt-3 h-48 min-w-0"><Line :data="chart" :options="chartOptions" /></div>
           </div>
           <div>
             <h3 class="mb-2 font-semibold">{{ t('upstream.share') }}</h3>
@@ -83,19 +83,32 @@
           </div>
         </div>
       </div>
-      <div class="card divide-y dark:divide-dark-700">
-        <div
-          v-for="row in report.rows"
-          :key="row.key"
-          class="flex flex-wrap items-center gap-4 p-4"
-        >
-          <strong class="flex-1 break-all">{{ row.name }}</strong>
-          <span>{{ format(row.requests) }} {{ t('upstream.requests') }}</span>
-          <span>{{ format(row.tokens) }} Token</span>
-          <button class="btn btn-secondary" @click="edit(row.key)">{{ t('common.edit') }}</button>
-        </div>
-      </div>
     </template>
+    <div class="card space-y-2 p-4">
+      <h3 class="font-semibold">{{ t('upstream.breakdown') }}</h3>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="g in groups"
+          :key="g"
+          :data-group="g"
+          class="btn btn-sm"
+          :class="group === g ? 'btn-primary' : 'btn-secondary'"
+          :aria-pressed="group === g"
+          @click="group = g"
+        >
+          {{ t('upstream.' + g) }}
+        </button>
+      </div>
+      <UpstreamDetails
+        v-if="report && report.total.requests"
+        :report="report"
+        :filter="filter"
+        @sort="changeSort"
+        @page="page = $event"
+        @drill="drill"
+        @edit="edit"
+      />
+    </div>
   </section>
 </template>
 <script setup lang="ts">
@@ -103,11 +116,19 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Chart, CategoryScale, LinearScale, PointElement, LineElement, Tooltip } from 'chart.js'
 import { Line } from 'vue-chartjs'
+import UpstreamDetails from './UpstreamDetails.vue'
 import ModelIcon from '@/components/common/ModelIcon.vue'
-import { upstreams, type Supplier, type UsageReport, type ReportRow } from '@/api/admin/upstreams'
+import {
+  upstreams,
+  type Supplier,
+  type UsageReport,
+  type ReportRow,
+  type ReportGroup,
+  type ReportSort
+} from '@/api/admin/upstreams'
 
 Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip)
-const props = defineProps<{ suppliers: Supplier[] }>()
+const props = defineProps<{ suppliers: Supplier[]; revision?: number }>()
 const emit = defineEmits<{ edit: [supplier: Supplier] }>()
 const { t } = useI18n()
 const icons: Record<string, string> = {
@@ -121,6 +142,29 @@ const days = ref(30),
   supplier = ref(''),
   vendor = ref(''),
   q = ref('')
+const groups = ['supplier', 'account', 'model'] as const
+const group = ref<ReportGroup>('supplier'),
+  sort = ref<ReportSort>('tokens'),
+  page = ref(1)
+const direction = ref<'asc' | 'desc'>('desc')
+watch(
+  [days, supplier, vendor, q, group, sort, direction],
+  () => {
+    page.value = 1
+  },
+  { flush: 'sync' }
+)
+function changeSort(key: ReportSort) {
+  if (sort.value === key) direction.value = direction.value === 'desc' ? 'asc' : 'desc'
+  else {
+    sort.value = key
+    direction.value = 'desc'
+  }
+}
+function drill(id: number) {
+  supplier.value = String(id)
+  group.value = 'model'
+}
 const metrics = ['tokens', 'requests'] as const
 const metric = ref<(typeof metrics)[number]>('tokens')
 const report = ref<UsageReport>()
@@ -129,7 +173,12 @@ const filter = computed(() => ({
   days: days.value,
   supplier_id: Number(supplier.value) || undefined,
   vendor: vendor.value,
-  q: q.value.trim()
+  q: q.value.trim(),
+  group_by: group.value,
+  sort: sort.value,
+  direction: direction.value,
+  page: page.value,
+  page_size: 25
 }))
 const format = (v: number) => v.toLocaleString('en-US')
 function percent(row: ReportRow) {
@@ -159,6 +208,10 @@ function reset() {
   supplier.value = ''
   vendor.value = ''
   q.value = ''
+  group.value = 'supplier'
+  sort.value = 'tokens'
+  direction.value = 'desc'
+  page.value = 1
 }
 function edit(key: string) {
   const s = props.suppliers.find((s) => s.id === Number(key))
@@ -180,7 +233,7 @@ async function load() {
     if (id === seq) failed.value = true
   }
 }
-watch(filter, load, { immediate: true })
+watch([filter, () => props.revision], load, { immediate: true })
 onBeforeUnmount(() => {
   seq++
   clearTimeout(midnight)

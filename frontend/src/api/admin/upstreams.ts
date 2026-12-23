@@ -21,6 +21,9 @@ export const upstreams = {
   async usage(params: UsageFilter) {
     return (await apiClient.get<UsageReport>(`${path}/usage`, { params })).data
   },
+  async details(params: UsageFilter & { parent: string }) {
+    return (await apiClient.get<UsageDetails>(`${path}/usage/details`, { params })).data
+  },
   async list() {
     return (await apiClient.get<Supplier[]>(path)).data
   },
@@ -40,6 +43,11 @@ export const upstreams = {
 }
 
 export interface UsageFilter {
+  group_by?: ReportGroup
+  sort?: ReportSort
+  direction?: 'asc' | 'desc'
+  page?: number
+  page_size?: number
   days: number
   supplier_id?: number
   q: string
@@ -63,5 +71,23 @@ export interface UsageReport {
   total: Totals
   trend: ReportRow[]
   vendors: ReportRow[]
+  row_count: number
   rows: ReportRow[]
+}
+
+export type ReportGroup = 'supplier' | 'account' | 'model'
+export type ReportSort = 'tokens' | 'requests'
+export interface UsageCell extends Totals {
+  supplier_id: number
+  account_id: number
+  supplier: string
+  account: string
+  model: string
+}
+export interface UsageDetails {
+  accounts: ReportRow[]
+  models: ReportRow[]
+  rows: UsageCell[]
+  row_count: number
+  total: Totals
 }

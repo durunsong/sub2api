@@ -110,7 +110,7 @@ func TestUpstreamUsage(t *testing.T) {
 	require.Error(t, err)
 	for _, count := range []int{1, 3} {
 		var plan string
-		err = integrationDB.QueryRowContext(ctx, `EXPLAIN (ANALYZE,FORMAT JSON) `+upstreamUsageSQL(), r.Start, r.End, id, false, "UTC", map[int]string{1: "YF-01", 3: ""}[count]).Scan(&plan)
+		err = integrationDB.QueryRowContext(ctx, `EXPLAIN (ANALYZE,FORMAT JSON) `+upstreamUsageSQL(), r.Start, r.End, id, false, "UTC", map[int]string{1: "YF-01", 3: ""}[count], 0, "").Scan(&plan)
 		require.NoError(t, err)
 		t.Logf("%d accounts: %s", count, plan)
 	}

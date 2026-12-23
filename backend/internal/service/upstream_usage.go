@@ -5,7 +5,6 @@ import (
 	"context"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,11 +16,18 @@ import (
 var ErrUpstreamFilter = infraerrors.BadRequest("UPSTREAM_FILTER", "Invalid upstream filter")
 
 type UpstreamFilter struct {
-	Days       int       `form:"days,default=30"`
-	SupplierID int64     `form:"supplier_id"`
-	Search     string    `form:"q"`
-	Vendor     string    `form:"vendor"`
-	Start, End time.Time `form:"-"`
+	Days          int       `form:"days,default=30"`
+	SupplierID    int64     `form:"supplier_id"`
+	Search        string    `form:"q"`
+	Vendor        string    `form:"vendor"`
+	Start, End    time.Time `form:"-"`
+	Group         string    `form:"group_by"`
+	Sort          string    `form:"sort"`
+	Direction     string    `form:"direction"`
+	Page          int       `form:"page,default=1"`
+	Size          int       `form:"page_size,default=25"`
+	ParentModel   string    `form:"-"`
+	ParentAccount int64     `form:"-"`
 }
 type UpstreamTotals struct {
 	Requests int64 `json:"requests"`
@@ -43,12 +49,13 @@ type UpstreamRow struct {
 	UpstreamTotals
 }
 type UpstreamReport struct {
-	Start   time.Time      `json:"start"`
-	End     time.Time      `json:"end"`
-	Total   UpstreamTotals `json:"total"`
-	Trend   []UpstreamRow  `json:"trend"`
-	Vendors []UpstreamRow  `json:"vendors"`
-	Rows    []UpstreamRow  `json:"rows"`
+	RowCount int            `json:"row_count"`
+	Start    time.Time      `json:"start"`
+	End      time.Time      `json:"end"`
+	Total    UpstreamTotals `json:"total"`
+	Trend    []UpstreamRow  `json:"trend"`
+	Vendors  []UpstreamRow  `json:"vendors"`
+	Rows     []UpstreamRow  `json:"rows"`
 }
 
 func UpstreamWindow(now time.Time, days int) (time.Time, time.Time) {
@@ -78,7 +85,7 @@ func (f *UpstreamFilter) prepare(now time.Time) error {
 		return ErrUpstreamFilter
 	}
 	f.Start, f.End = UpstreamWindow(now, f.Days)
-	return nil
+	return f.prepareTable()
 }
 func (v *UpstreamTotals) add(b UsageBucket) {
 	v.Requests += b.Requests
@@ -123,17 +130,26 @@ func (s *UpstreamService) Usage(ctx context.Context, f UpstreamFilter) (Upstream
 	}
 	r := UpstreamReport{Start: f.Start, End: f.End, Trend: upstreamTrend(f)}
 	vendors, groups := upstreamGroups{}, upstreamGroups{}
-	err := s.repo.UsageBuckets(ctx, f, func(b UsageBucket) {
-		vendor := upstreamVendor(b.Model)
-		if f.Vendor != "" && vendor != f.Vendor {
-			return
-		}
+	err := s.filteredBuckets(ctx, f, func(b UsageBucket, vendor string) {
 		r.Total.add(b)
 		r.Trend[b.Bucket].add(b)
 		vendors.add(vendor, vendor, b)
-		groups.add(strconv.FormatInt(b.SupplierID, 10), b.Supplier, b)
+		key, name := f.groupKey(b)
+		groups.add(key, name, b)
 	})
 	r.Vendors = vendors.rows()
-	r.Rows = groups.rows()
+	rows := groups.rows()
+	f.sortRows(rows)
+	r.RowCount = len(rows)
+	r.Rows = pageRows(rows, f.Page, f.Size)
 	return r, err
+}
+
+func (s *UpstreamService) filteredBuckets(ctx context.Context, f UpstreamFilter, visit func(UsageBucket, string)) error {
+	return s.repo.UsageBuckets(ctx, f, func(b UsageBucket) {
+		vendor := upstreamVendor(b.Model)
+		if f.Vendor == "" || vendor == f.Vendor {
+			visit(b, vendor)
+		}
+	})
 }
