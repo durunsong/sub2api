@@ -27,7 +27,7 @@ func (f *UpstreamFilter) prepareTable() error {
 	if f.Size == 0 {
 		f.Size = 25
 	}
-	if !slices.Contains([]string{"supplier", "account", "model"}, f.Group) || !slices.Contains([]string{"tokens", "requests"}, f.Sort) || !slices.Contains([]string{"desc", "asc"}, f.Direction) || f.Page < 1 || f.Page > 1000000 || f.Size < 1 || f.Size > 100 {
+	if !slices.Contains([]string{"supplier", "account", "model"}, f.Group) || !slices.Contains([]string{"tokens", "requests", "cost"}, f.Sort) || !slices.Contains([]string{"desc", "asc"}, f.Direction) || f.Page < 1 || f.Page > 1000000 || f.Size < 1 || f.Size > 100 {
 		return ErrUpstreamFilter
 	}
 	return nil
@@ -48,6 +48,18 @@ func (f UpstreamFilter) sortRows(rows []UpstreamRow) {
 		v := cmp.Compare(a.Tokens, b.Tokens)
 		if f.Sort == "requests" {
 			v = cmp.Compare(a.Requests, b.Requests)
+		}
+		if f.Sort == "cost" {
+			if a.Cost.amount == nil && b.Cost.amount != nil {
+				return 1
+			}
+			if b.Cost.amount == nil && a.Cost.amount != nil {
+				return -1
+			}
+			v = 0
+			if a.Cost.amount != nil {
+				v = a.Cost.amount.Cmp(b.Cost.amount)
+			}
 		}
 		if f.Direction == "desc" {
 			v = -v

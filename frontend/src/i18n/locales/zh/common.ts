@@ -1,5 +1,18 @@
 export default {
   upstream: {
+    cost: '预估采购成本',
+    paid: '实付金额（元）',
+    points: '到账点数（含赠送）',
+    kiro: '确认到账点数与 Kiro 扣点单位相同',
+    rate: '单价（元/点）',
+    quote: '本周期全部模型试算',
+    unpriced: '未填写采购价',
+    missingCredits: '缺少可信消耗点数',
+    partial: '部分覆盖',
+    estimate: '按当前配置估算，不影响结算。',
+    priceInvalid: '请成对输入有效金额和正整数点数，或同时清空。',
+    clearPrice: '清空采购价',
+    previewFailed: '试算失败，核对账号归属及输入后重试。',
     supplier: '按上游',
     account: '按账号',
     model: '按模型',

@@ -30,14 +30,19 @@ type UpstreamFilter struct {
 	ParentAccount int64     `form:"-"`
 }
 type UpstreamTotals struct {
-	Requests int64 `json:"requests"`
-	Input    int64 `json:"input"`
-	Output   int64 `json:"output"`
-	Write    int64 `json:"write"`
-	Read     int64 `json:"read"`
-	Tokens   int64 `json:"tokens"`
+	Cost     CostEstimate `json:"cost"`
+	Requests int64        `json:"requests"`
+	Input    int64        `json:"input"`
+	Output   int64        `json:"output"`
+	Write    int64        `json:"write"`
+	Read     int64        `json:"read"`
+	Tokens   int64        `json:"tokens"`
 }
 type UsageBucket struct {
+	Purchase                 *PurchasePrice
+	Credits                  string
+	CreditLogs               int64
+	estimated                CostEstimate
 	SupplierID, AccountID    int64
 	Supplier, Account, Model string
 	Bucket                   int
@@ -88,6 +93,7 @@ func (f *UpstreamFilter) prepare(now time.Time) error {
 	return f.prepareTable()
 }
 func (v *UpstreamTotals) add(b UsageBucket) {
+	v.Cost.add(b.estimated)
 	v.Requests += b.Requests
 	v.Input += b.Input
 	v.Output += b.Output
@@ -149,6 +155,7 @@ func (s *UpstreamService) filteredBuckets(ctx context.Context, f UpstreamFilter,
 	return s.repo.UsageBuckets(ctx, f, func(b UsageBucket) {
 		vendor := upstreamVendor(b.Model)
 		if f.Vendor == "" || vendor == f.Vendor {
+			b.estimated = b.cost()
 			visit(b, vendor)
 		}
 	})

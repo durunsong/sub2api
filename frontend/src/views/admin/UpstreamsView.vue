@@ -11,7 +11,12 @@
       <p v-else-if="loading && !suppliers.length">{{ t('common.loading') }}</p>
       <p v-else-if="!suppliers.length" class="card p-8 text-center">{{ t('upstream.empty') }}</p>
       <template v-else>
-        <UpstreamReport :suppliers="suppliers" :revision="revision" @edit="editing = $event" />
+        <UpstreamReport
+          :suppliers="suppliers"
+          :revision="revision"
+          @edit="editing = $event"
+          @period="days = $event"
+        />
         <details class="card divide-y dark:divide-dark-700">
           <summary class="cursor-pointer p-4 font-medium">
             {{ t('upstream.archive') }} · {{ suppliers.length }}
@@ -31,6 +36,7 @@
     <SupplierEditor
       v-if="editing !== undefined"
       :supplier="editing"
+      :days="days"
       @saved="saved"
       @reconcile="load"
       @close="editing = undefined"
@@ -51,6 +57,7 @@ const suppliers = ref<Supplier[]>([])
 const failed = ref(false)
 const loading = ref(true)
 const revision = ref(0)
+const days = ref(30)
 let request = 0
 async function load() {
   const seq = ++request

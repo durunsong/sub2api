@@ -14,7 +14,7 @@ type upstreamRepository struct{ db *sql.DB }
 func NewUpstreamRepository(db *sql.DB) service.UpstreamRepository { return &upstreamRepository{db} }
 
 func (r *upstreamRepository) Suppliers(ctx context.Context, id int64) ([]service.Supplier, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT s.id,s.name,s.version,a.id,a.name,a.platform
+	rows, err := r.db.QueryContext(ctx, `SELECT s.id,s.name,s.version,a.id,a.name,a.platform,s.purchase_paid_cny::text,s.purchase_points::text,s.purchase_unit
  FROM upstream_suppliers s LEFT JOIN upstream_supplier_accounts m ON m.supplier_id=s.id
  LEFT JOIN accounts a ON a.id=m.account_id AND a.deleted_at IS NULL
  WHERE $1::bigint=0 OR s.id=$1 ORDER BY s.id,a.id`, id)
@@ -26,12 +26,13 @@ func (r *upstreamRepository) Suppliers(ctx context.Context, id int64) ([]service
 	for rows.Next() {
 		var s service.Supplier
 		var aid sql.NullInt64
-		var name, platform sql.NullString
-		if err = rows.Scan(&s.ID, &s.Name, &s.Version, &aid, &name, &platform); err != nil {
+		var name, platform, paid, points, unit sql.NullString
+		if err = rows.Scan(&s.ID, &s.Name, &s.Version, &aid, &name, &platform, &paid, &points, &unit); err != nil {
 			return nil, err
 		}
 		if len(list) == 0 || list[len(list)-1].ID != s.ID {
 			s.Accounts = []service.SupplierAccount{}
+			s.Purchase = purchaseColumns(paid, points, unit)
 			list = append(list, s)
 		}
 		if aid.Valid {
@@ -106,6 +107,18 @@ func (r *upstreamRepository) Save(ctx context.Context, id int64, in service.Supp
 	}
 	if members != len(in.AccountIDs) {
 		return 0, service.ErrSupplierConflict
+	}
+	if len(in.Purchase) > 0 {
+		var paid, points, unit any
+		if p := in.Price; p != nil {
+			paid, points = p.Paid, p.Points
+			if p.Unit != "" {
+				unit = p.Unit
+			}
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE upstream_suppliers SET purchase_paid_cny=$2,purchase_points=$3,purchase_unit=$4 WHERE id=$1`, id, paid, points, unit); err != nil {
+			return 0, err
+		}
 	}
 	return id, tx.Commit()
 }

@@ -48,7 +48,9 @@
                 /><span class="break-all">{{ r.name }}</span>
               </button>
             </th>
-            <td v-for="key in keys" :key="key" class="break-words px-2 text-right">{{ n(r[key]) }}</td>
+            <td v-for="key in keys" :key="key" class="break-words px-2 text-right">
+              {{ metricValue(r, key) }}
+            </td>
             <td class="break-words px-2 text-right">
               <button
                 v-if="filter.group_by === 'supplier'"
@@ -110,14 +112,29 @@
                         <td v-for="m in data.models" :key="m.key" class="p-2">
                           {{ cell(a.key, m.key) }}
                         </td>
-                        <td class="whitespace-nowrap p-2 font-medium">{{ n(a.tokens) }}</td>
+                        <td class="whitespace-nowrap p-2 font-medium">
+                          <span>{{ n(a.tokens) }}</span><span
+                            class="block text-xs text-gray-500 dark:text-gray-300"
+                            >{{ costText(a.cost, t) }}</span
+                          >
+                        </td>
                       </tr>
                     </tbody>
                     <tfoot>
                       <tr class="border-t border-gray-200 dark:border-dark-700">
                         <th scope="row" class="p-2 text-left">{{ t('upstream.total') }}</th>
-                        <td v-for="m in data.models" :key="m.key" class="p-2">{{ n(m.tokens) }}</td>
-                        <td class="p-2 font-semibold">{{ n(data.total.tokens) }}</td>
+                        <td v-for="m in data.models" :key="m.key" class="p-2">
+                          <span>{{ n(m.tokens) }}</span><span
+                            class="block text-xs text-gray-500 dark:text-gray-300"
+                            >{{ costText(m.cost, t) }}</span
+                          >
+                        </td>
+                        <td class="p-2 font-semibold">
+                          <span>{{ n(data.total.tokens) }}</span><span
+                            class="block text-xs text-gray-500 dark:text-gray-300"
+                            >{{ costText(data.total.cost, t) }}</span
+                          >
+                        </td>
                       </tr>
                     </tfoot>
                   </table>
@@ -147,7 +164,12 @@
                         <td class="p-2">{{ n(c.input) }}</td>
                         <td class="p-2">{{ n(c.output) }}</td>
                         <td class="p-2">{{ n(c.write) }} / {{ n(c.read) }}</td>
-                        <td class="p-2">{{ n(c.tokens) }}</td>
+                        <td class="p-2">
+                          <span>{{ n(c.tokens) }}</span
+                          ><span class="block text-xs text-gray-500 dark:text-gray-300">{{
+                            costText(c.cost, t)
+                          }}</span>
+                        </td>
                       </tr>
                     </tbody>
                     <tfoot>
@@ -156,7 +178,12 @@
                         <td>{{ n(data.total.input) }}</td>
                         <td>{{ n(data.total.output) }}</td>
                         <td>{{ n(data.total.write) }} / {{ n(data.total.read) }}</td>
-                        <td>{{ n(data.total.tokens) }}</td>
+                        <td>
+                          <span>{{ n(data.total.tokens) }}</span
+                          ><span class="block text-xs text-gray-500 dark:text-gray-300">{{
+                            costText(data.total.cost, t)
+                          }}</span>
+                        </td>
                       </tr>
                     </tfoot>
                   </table>
@@ -189,7 +216,9 @@
       <tfoot>
         <tr class="font-semibold">
           <th scope="row" class="p-2">{{ t('upstream.total') }}</th>
-          <td v-for="key in keys" :key="key" class="p-2 text-right">{{ n(report.total[key]) }}</td>
+          <td v-for="key in keys" :key="key" class="p-2 text-right">
+            {{ metricValue(report.total, key) }}
+          </td>
           <td />
         </tr>
       </tfoot>
@@ -220,13 +249,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { costText } from './purchase'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import {
   upstreams,
   type UsageDetails,
   type UsageFilter,
   type UsageReport,
-  type ReportSort
+  type ReportSort,
+  type Totals
 } from '@/api/admin/upstreams'
 
 const { t } = useI18n()
@@ -237,8 +268,10 @@ const emit = defineEmits<{
   page: [page: number]
   drill: [id: number]
 }>()
-const keys = ['requests', 'tokens'] as const
+const keys = ['requests', 'tokens', 'cost'] as const
 const n = (v: number) => v.toLocaleString('en-US')
+const metricValue = (v: Totals, key: ReportSort) =>
+  key === 'cost' ? costText(v.cost, t) : n(v[key])
 const parent = ref(''),
   data = ref<UsageDetails>(),
   oops = ref(false),
@@ -252,11 +285,11 @@ const matrix = computed(
     data.value.accounts.length * data.value.models.length <= 1000
 )
 const cells = computed(
-  () => new Map(data.value?.rows.map((c) => [`${c.account_id}:${c.model}`, c.tokens]))
+  () => new Map(data.value?.rows.map((c) => [`${c.account_id}:${c.model}`, c]))
 )
 function cell(id: string, model: string) {
   const value = cells.value.get(`${id}:${model}`)
-  return value === undefined ? '—' : n(value)
+  return value === undefined ? '—' : `${n(value.tokens)} · ${costText(value.cost, t)}`
 }
 let seq = 0
 function invalidate() {

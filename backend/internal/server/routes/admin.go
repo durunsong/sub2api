@@ -70,6 +70,7 @@ func RegisterAdminRoutes(
 		suppliers.GET("/account-options", h.Admin.Upstream.Options)
 		suppliers.GET("/usage", h.Admin.Upstream.Usage)
 		suppliers.GET("/usage/details", h.Admin.Upstream.Details)
+		suppliers.POST("/purchase-preview", h.Admin.Upstream.Preview)
 		suppliers.GET("/:id", h.Admin.Upstream.List)
 		suppliers.POST("", h.Admin.Upstream.Save)
 		suppliers.PUT("/:id", h.Admin.Upstream.Save)
