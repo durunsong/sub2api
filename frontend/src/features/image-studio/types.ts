@@ -93,8 +93,34 @@ export interface ImageTask {
   error?: string
 }
 
+export interface EcommerceProject {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  brand: string
+  sku: string
+  category: string
+  platforms: string[]
+  audience: string
+  sellingPoints: string[]
+  identity: { shape: string; color: string; material: string; logo: string; textDetails: string }
+  identityLockedAt: number | null
+  primaryAssetID: string | null
+  secondaryAssetIDs: string[]
+  historyIDs: string[]
+  planSnapshot: {
+    templateID: string | null
+    templateVersion: string
+    skillVersions: Record<string, string>
+    parsedAt: number | null
+    promptSnapshots: string[]
+  }
+}
+
 export interface ImageStudioBackup {
-  version: 1
+  version: 1 | 2
+  ecommerceProjects?: EcommerceProject[]
   history: ImageHistory[]
   assets: ImageAsset[]
   categories: ImageCategory[]

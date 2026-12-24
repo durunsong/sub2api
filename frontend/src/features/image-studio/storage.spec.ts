@@ -21,6 +21,36 @@ describe('image studio storage boundaries', () => {
     }
   })
 
+  it('round trips versioned ecommerce projects and rejects invalid linked asset IDs', async () => {
+    const project = {
+      id: 'project-1', name: 'Summer launch', createdAt: 1, updatedAt: 2,
+      brand: 'Northstar', sku: 'NS-01', category: 'Drinkware', platforms: ['Amazon'], audience: 'Commuters',
+      sellingPoints: ['Leakproof'], identity: { shape: 'Cylinder', color: 'Navy', material: 'Steel', logo: 'Front', textDetails: 'No extra copy' },
+      identityLockedAt: 2, primaryAssetID: 'asset-1', secondaryAssetIDs: ['asset-2'], historyIDs: ['history-1'],
+      planSnapshot: { templateID: 'listing-basic', templateVersion: '1.0.0', skillVersions: { hero: '1.2.0' }, parsedAt: 2, promptSnapshots: ['Studio product photo'] }
+    }
+    const v2 = new Blob([JSON.stringify({ version: 2, history: [], assets: [], categories: [], drafts: [], prompts: [], tasks: [], ecommerceProjects: [project] })], { type: 'application/json' })
+    await expect(parseBackup(v2)).resolves.toMatchObject({ version: 2, ecommerceProjects: [project] })
+    const invalidProject = { ...project, secondaryAssetIDs: [''] }
+    const invalidBackup = new Blob([JSON.stringify({ version: 2, history: [], assets: [], categories: [], drafts: [], prompts: [], tasks: [], ecommerceProjects: [invalidProject] })], { type: 'application/json' })
+    await expect(parseBackup(invalidBackup)).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('exports a version 2 project record and accepts a legacy version 1 backup', async () => {
+    const project = {
+      id: 'p', name: 'Concept', createdAt: 1, updatedAt: 2, brand: '', sku: '', category: '', platforms: [], audience: '', sellingPoints: [],
+      identity: { shape: '', color: '', material: '', logo: '', textDetails: '' }, identityLockedAt: null, primaryAssetID: null, secondaryAssetIDs: [], historyIDs: [],
+      planSnapshot: { templateID: null, templateVersion: '', skillVersions: {}, parsedAt: null, promptSnapshots: [] }
+    }
+    controlledDatabase({ ecommerceProjects: [project] }, true)
+    const db = createImageStudioDB(101)
+    await expect(db.exportBackup()).resolves.toMatchObject({ type: 'application/json' })
+    const exported = await db.exportBackup()
+    await expect(parseBackup(exported)).resolves.toMatchObject({ version: 2, ecommerceProjects: [project] })
+    db.close()
+    await expect(parseBackup(backup())).resolves.toMatchObject({ version: 1, ecommerceProjects: [] })
+  })
+
   it('rejects a success record without locally stored image bytes', async () => {
     await expect(validateHistoryRecord(record())).rejects.toMatchObject({ code: 'invalid' })
   })
