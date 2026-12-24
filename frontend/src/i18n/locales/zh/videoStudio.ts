@@ -1,5 +1,5 @@
 export default { videoStudio: {
-        title: 'AI图片/视频工作台', adminTitle: 'AI图片/视频工作台', imageTab: '图片创作', videoTab: '视频创作', open: '打开视频工作台',
+        title: 'AI图片/视频工作台', adminTitle: 'AI图片/视频工作台', imageTab: '图片创作', ecommerceTab: '电商创作', ecommerceIntro: '在同一工作台中规划商品摄影、平台套图、详情页和营销素材。', videoTab: '视频创作', open: '打开视频工作台',
         greeting: '今天想要创作什么？', newSession: '新建对话', history: '创作记录', search: '搜索创作记录', noHistory: '还没有创作记录', recordCount: '{count} 条记录', deleteSession: '删除对话',
         preset_product: '生成一个 10 秒的产品展示短片，镜头缓慢推进', preset_landscape: '航拍山间晨雾，阳光穿过云层，电影质感', preset_story: '雨后城市街道，镜头跟随行人，霓虹倒映在水面',
         prompt: '提示词', promptPlaceholder: '描述镜头运动、主体动作、场景氛围和画面风格，输入 {\'@\'} 引用参考图…', selectModel: '选择视频模型', parameters: '生成参数', generate: '生成视频', generating: '正在生成…', pause: '暂停获取', paused: '已暂停获取结果，任务仍可能在上游继续运行。', resume: '继续获取结果', regenerate: '重新生成', reuse: '复用提示词',
