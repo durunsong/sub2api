@@ -8,10 +8,10 @@
       <button v-if="failed" class="btn btn-secondary" @click="load">
         {{ t('upstream.retry') }}
       </button>
-      <p v-else-if="loading">{{ t('common.loading') }}</p>
+      <p v-else-if="loading && !suppliers.length">{{ t('common.loading') }}</p>
       <p v-else-if="!suppliers.length" class="card p-8 text-center">{{ t('upstream.empty') }}</p>
       <template v-else>
-        <UpstreamReport :suppliers="suppliers" @edit="editing = $event" />
+        <UpstreamReport :suppliers="suppliers" :revision="revision" @edit="editing = $event" />
         <details class="card divide-y dark:divide-dark-700">
           <summary class="cursor-pointer p-4 font-medium">
             {{ t('upstream.archive') }} · {{ suppliers.length }}
@@ -50,6 +50,7 @@ const editing = ref<Supplier | null>()
 const suppliers = ref<Supplier[]>([])
 const failed = ref(false)
 const loading = ref(true)
+const revision = ref(0)
 let request = 0
 async function load() {
   const seq = ++request
@@ -64,9 +65,10 @@ async function load() {
     if (seq === request) loading.value = false
   }
 }
-function saved() {
+async function saved() {
   editing.value = undefined
-  void load()
+  await load()
+  revision.value++
 }
 onMounted(load)
 </script>

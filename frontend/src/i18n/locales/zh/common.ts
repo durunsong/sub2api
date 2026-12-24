@@ -1,5 +1,18 @@
 export default {
   upstream: {
+    supplier: '按上游',
+    account: '按账号',
+    model: '按模型',
+    total: '全量合计',
+    input: '输入',
+    output: '输出',
+    cache: '缓存写入 / 读取',
+    breakdown: '用量明细',
+    drill: '查看模型明细',
+    matrix: '账号 × 模型',
+    block: '此处仅显示当前分块，合计覆盖全部匹配结果。',
+    expand: '展开 {name}',
+    collapse: '收起 {name}',
     tokens: '总 Token',
     requests: '请求量',
     all: '全部上游',

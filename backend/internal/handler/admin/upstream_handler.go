@@ -66,14 +66,32 @@ func (h *UpstreamHandler) Save(c *gin.Context) {
 	}
 }
 
-func (h *UpstreamHandler) Usage(c *gin.Context) {
+func readUpstreamFilter(c *gin.Context) (service.UpstreamFilter, bool) {
 	var filter service.UpstreamFilter
-	if c.ShouldBindQuery(&filter) != nil || (c.Request.URL.Query().Has("supplier_id") && filter.SupplierID <= 0) {
+	if c.ShouldBindQuery(&filter) != nil || (c.Request.URL.Query().Has("supplier_id") && filter.SupplierID <= 0) || filter.Page < 1 || filter.Size < 1 {
 		response.ErrorFrom(c, service.ErrUpstreamFilter)
+		return filter, false
+	}
+	return filter, true
+}
+func (h *UpstreamHandler) Usage(c *gin.Context) {
+	filter, ok := readUpstreamFilter(c)
+	if !ok {
 		return
 	}
 	report, err := h.svc.Usage(c.Request.Context(), filter)
 	if !response.ErrorFrom(c, err) {
 		response.Success(c, report)
+	}
+}
+
+func (h *UpstreamHandler) Details(c *gin.Context) {
+	filter, ok := readUpstreamFilter(c)
+	if !ok {
+		return
+	}
+	out, err := h.svc.Details(c.Request.Context(), filter, c.Query("parent"))
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, out)
 	}
 }

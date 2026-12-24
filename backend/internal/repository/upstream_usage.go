@@ -18,10 +18,11 @@ func upstreamUsageSQL() string {
  JOIN upstream_supplier_accounts m ON m.account_id=a.id JOIN upstream_suppliers s ON s.id=m.supplier_id
  WHERE u.created_at >= $1 AND u.created_at < $2 AND ($3::bigint=0 OR s.id=$3)
  AND ($6::text='' OR strpos(lower(a.name),lower($6))>0 OR strpos(lower(` + model + `),lower($6))>0)
+ AND ($7::bigint=0 OR a.id=$7) AND ($8::text='' OR ` + model + `=$8)
  GROUP BY 1,2,3,4,5,6`
 }
 func (r *upstreamRepository) UsageBuckets(ctx context.Context, f service.UpstreamFilter, visit func(service.UsageBucket)) error {
-	rows, err := r.db.QueryContext(ctx, upstreamUsageSQL(), f.Start, f.End, f.SupplierID, f.Days == 1, f.Start.Location().String(), f.Search)
+	rows, err := r.db.QueryContext(ctx, upstreamUsageSQL(), f.Start, f.End, f.SupplierID, f.Days == 1, f.Start.Location().String(), f.Search, f.ParentAccount, f.ParentModel)
 	if err != nil {
 		return err
 	}

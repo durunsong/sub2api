@@ -1,5 +1,18 @@
 export default {
   upstream: {
+    supplier: 'By supplier',
+    account: 'By account',
+    model: 'By model',
+    total: 'Filtered total',
+    input: 'Input',
+    output: 'Output',
+    cache: 'Cache write / read',
+    breakdown: 'Usage breakdown',
+    drill: 'View models',
+    matrix: 'Accounts × models',
+    block: 'This block shows a subset; totals cover all matched results.',
+    expand: 'Expand {name}',
+    collapse: 'Collapse {name}',
     tokens: 'Total tokens',
     requests: 'Requests',
     all: 'All suppliers',
