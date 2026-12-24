@@ -566,6 +566,7 @@ function previewHistory(item: ImageHistory) {
     </BaseDialog>
     <BaseDialog close-tooltip :show="Boolean(detail)" :title="t('imageStudio.details')" width="wide" @close="detail = ''"><p class="whitespace-pre-wrap break-words text-sm leading-6">{{ detail }}</p></BaseDialog>
     <ConfirmDialog :show="Boolean(confirmation)" :title="confirmation?.title || ''" :message="confirmation?.message || ''" :danger="confirmation?.danger" @cancel="confirmation = null" @confirm="acceptConfirmation" />
+    <slot name="ecommerce-workspace" />
     <slot name="video-workspace" />
   </AppLayout>
 </template>
