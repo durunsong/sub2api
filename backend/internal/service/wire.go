@@ -920,6 +920,7 @@ var ProviderSet = wire.NewSet(
 	ProvideRedeemEmailService,
 	ProvideRedeemEmailWorkerRuntime,
 	NewPromoService,
+	NewUpstreamService,
 	NewUsageService,
 	NewDashboardService,
 	ProvidePricingService,

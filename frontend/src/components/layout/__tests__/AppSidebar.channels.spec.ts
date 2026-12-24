@@ -79,3 +79,12 @@ describe('channel navigation', () => {
     }
   })
 })
+
+it('exposes one upstream page only after admin accounts', () => {
+  auth.isAdmin = true
+  const links = renderLinks()()
+  expect(links.filter(x => x === '/admin/upstreams')).toHaveLength(1)
+  expect(links[links.indexOf('/admin/accounts') + 1]).toBe('/admin/upstreams')
+  auth.isAdmin = false
+  expect(renderLinks()()).not.toContain('/admin/upstreams')
+})
