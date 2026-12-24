@@ -33,6 +33,7 @@ const mergeMessages = <T extends Record<string, unknown>>(base: T, override: Rec
 
 import production from './production'
 import videoStudio from './videoStudio'
+import ecommerceCatalog from './ecommerceCatalog'
 export default mergeMessages({
   invoice,
   guideManager,
@@ -40,6 +41,7 @@ export default mergeMessages({
   guideSearch,
   production,
   ...videoStudio,
+  ...ecommerceCatalog,
   ...promptLibrary,
   ...imageStudio,
   ...studioAdmin,
