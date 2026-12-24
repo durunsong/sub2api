@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "packageVersion": "1.1.0",
+  "minimumClientVersion": "0.2.32",
+  "sources": [
+    {"id":"fixture-scenes","repository":"https://example.invalid/fixture-scenes","commit":"3333333333333333333333333333333333333333","license":{"identifier":"CC0-1.0","approved":true}},
+    {"id":"fixture-skills","repository":"https://example.invalid/fixture-skills","commit":"2222222222222222222222222222222222222222","license":{"identifier":"MIT","approved":true}}
+  ],
+  "entries": [
+    {"id":"fixture-white-background","sourceID":"fixture-skills","version":"1.1.0","kind":"skill","changeClass":"declarative","requiresClientUpgrade":false,"dependencies":[],"prompt":"Preserve the provided product identity, packaging and label."},
+    {"id":"fixture-size-chart","sourceID":"fixture-skills","version":"1.0.0","kind":"skill","changeClass":"declarative","requiresClientUpgrade":false,"dependencies":[],"prompt":"Use only the supplied measurements."}
+  ],
+  "resources": [{"path":"catalog/scenes.json","content":"{\"scenes\":[\"white-background\",\"size-reference\"]}"}]
+}

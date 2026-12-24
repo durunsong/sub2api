@@ -1,0 +1,20 @@
+{
+  "lockFormat": 1,
+  "checkedAt": "2026-12-25",
+  "sources": [
+    {
+      "id": "ecom-details-image",
+      "repository": "https://github.com/liangdabiao/ecom-details-image",
+      "commit": "fb502cca8d7bf06b8dd110be505986a24d4ebf0d",
+      "license": {"status": "review-required", "identifier": null, "evidence": "No LICENSE or COPYING path exists in the pinned commit tree."},
+      "releaseApproved": false
+    },
+    {
+      "id": "ecommerce-image-skills",
+      "repository": "https://github.com/xianyu110/ecommerce-image-skills",
+      "commit": "f4566fdc812584425728862ad8e08c90883d81ee",
+      "license": {"status": "identified", "identifier": "MIT", "evidence": "LICENSE file exists in the pinned commit."},
+      "releaseApproved": false
+    }
+  ]
+}
