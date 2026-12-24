@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import ImageStudioView from './ImageStudioView.vue';
 import StudioTabs from '@/features/video-studio/components/StudioTabs.vue';
+import EcommerceSkillCatalog from '@/features/image-studio/ecommerce/catalog/EcommerceSkillCatalog.vue';
 import Icon from '@/components/icons/Icon.vue';
 import EcommerceProjectsPanel from '@/features/image-studio/ecommerce/EcommerceProjectsPanel.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -37,8 +38,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', escape));
 
 </template>
 <template #ecommerce-workspace>
-<div v-if="tab==='ecommerce' && auth.user?.id" id="studio-panel-ecommerce" role="tabpanel" aria-labelledby="studio-tab-ecommerce" class="min-h-[60dvh]">
+<div v-if="tab==='ecommerce' && auth.user?.id" :key="auth.user.id" id="studio-panel-ecommerce" role="tabpanel" aria-labelledby="studio-tab-ecommerce" class="min-h-[60dvh] space-y-4">
 <EcommerceProjectsPanel :userID="auth.user.id" />
+<div class="rounded-xl border border-gray-200 bg-white p-4 sm:p-6 dark:border-dark-700 dark:bg-dark-900">
+<EcommerceSkillCatalog :userID="auth.user.id" />
+</div>
 </div>
 </template>
 <template #video-workspace>
