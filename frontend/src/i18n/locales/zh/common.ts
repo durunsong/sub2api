@@ -1,5 +1,16 @@
 export default {
   upstream: {
+    tokens: '总 Token',
+    requests: '请求量',
+    all: '全部上游',
+    vendor: '全部厂商',
+    unknown: '未识别',
+    today: '今天',
+    days: '近 {n} 天',
+    query: '搜索账号或出站模型',
+    trend: '用量趋势',
+    share: '厂商占比',
+    archive: '上游档案',
     add: '新增上游',
     edit: '编辑上游',
     name: '上游名称',

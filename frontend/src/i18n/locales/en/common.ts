@@ -1,5 +1,16 @@
 export default {
   upstream: {
+    tokens: 'Total tokens',
+    requests: 'Requests',
+    all: 'All suppliers',
+    vendor: 'All providers',
+    unknown: 'Unknown',
+    today: 'Today',
+    days: 'Last {n} days',
+    query: 'Search account or outbound model',
+    trend: 'Usage trend',
+    share: 'Provider share',
+    archive: 'Suppliers',
     add: 'Add supplier',
     edit: 'Edit supplier',
     name: 'Supplier name',
