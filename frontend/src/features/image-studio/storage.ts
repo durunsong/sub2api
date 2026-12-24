@@ -1,13 +1,14 @@
 import type {
   ImageAsset, ImageCategory, ImageDraft, ImageHistory, ImagePrompt,
-  ImageSnapshot, ImageStudioBackup, ImageTask
+  EcommerceProject, ImageSnapshot, ImageStudioBackup, ImageTask
 } from './types'
 
 export const MAX_IMAGE_BYTES = 32 * 1024 * 1024
 export const MAX_BACKUP_BYTES = 128 * 1024 * 1024
-const stores = ['history', 'assets', 'categories', 'drafts', 'prompts', 'tasks'] as const
+const legacyStores = ['history', 'assets', 'categories', 'drafts', 'prompts', 'tasks'] as const
+const stores = [...legacyStores, 'ecommerceProjects'] as const
 type Store = typeof stores[number]
-type Row = ImageHistory | ImageAsset | ImageCategory | ImageDraft | ImagePrompt | ImageTask
+type Row = ImageHistory | ImageAsset | ImageCategory | ImageDraft | ImagePrompt | ImageTask | EcommerceProject
 type StorageErrorCode = 'invalid' | 'unavailable' | 'quota' | 'closed'
 
 export class ImageStudioStorageError extends Error {
@@ -140,6 +141,31 @@ export async function validateHistoryRecord(value: unknown): Promise<ImageHistor
 
 async function validate(store: Store, value: unknown): Promise<Row> {
   if (store === 'history') return validateHistoryRecord(value)
+  if (store === 'ecommerceProjects') {
+    const row = object(value, ['id', 'name', 'createdAt', 'updatedAt', 'brand', 'sku', 'category', 'platforms', 'audience', 'sellingPoints', 'identity', 'identityLockedAt', 'primaryAssetID', 'secondaryAssetIDs', 'historyIDs', 'planSnapshot'])
+    for (const key of ['id', 'name', 'brand', 'sku', 'category', 'audience']) string(row[key], key === 'name' ? 120 : 256, key !== 'id' && key !== 'name')
+    timestamp(row.createdAt); timestamp(row.updatedAt)
+    for (const key of ['platforms', 'sellingPoints', 'secondaryAssetIDs', 'historyIDs']) {
+      const list = row[key]
+      if (!Array.isArray(list) || list.length > (key === 'historyIDs' ? 1000 : 100) || new Set(list).size !== list.length) invalid()
+      for (const item of list) string(item, key === 'sellingPoints' ? 1000 : 256, key === 'sellingPoints')
+    }
+    const identity = object(row.identity, ['shape', 'color', 'material', 'logo', 'textDetails'])
+    for (const value of Object.values(identity)) string(value, 2000, true)
+    if (row.identityLockedAt !== null) timestamp(row.identityLockedAt)
+    if (row.primaryAssetID !== null) string(row.primaryAssetID)
+    const plan = object(row.planSnapshot, ['templateID', 'templateVersion', 'skillVersions', 'parsedAt', 'promptSnapshots'])
+    if (plan.templateID !== null) string(plan.templateID)
+    string(plan.templateVersion, 64, true)
+    if (plan.parsedAt !== null) timestamp(plan.parsedAt)
+    if (!plan.skillVersions || typeof plan.skillVersions !== 'object' || Array.isArray(plan.skillVersions)) invalid()
+    const versions = plan.skillVersions as Record<string, unknown>
+    if (Object.keys(versions).length > 100) invalid()
+    for (const [id, version] of Object.entries(versions)) { string(id); string(version, 64) }
+    if (!Array.isArray(plan.promptSnapshots) || plan.promptSnapshots.length > 100) invalid()
+    for (const prompt of plan.promptSnapshots) string(prompt, 32000, true)
+    return row as unknown as Row
+  }
   const fields = {
     assets: ['id', 'name', 'createdAt', 'image', 'categoryID', 'categoryIDs'],
     categories: ['id', 'name'], drafts: ['id', 'snapshot', 'references', 'updatedAt', 'layout'],
@@ -196,15 +222,19 @@ function decodeImage(value: unknown): Blob {
 export async function parseBackup(file: Blob): Promise<ImageStudioBackup> {
   if (!(file instanceof Blob) || !file.size || file.size > MAX_BACKUP_BYTES) invalid('Backup is empty or too large')
   try {
-    const backup = object(JSON.parse(await readBlob(file, 'text') as string), ['version', ...stores])
-    if (backup.version !== 1) invalid('Unsupported backup version')
+    const raw = JSON.parse(await readBlob(file, 'text') as string)
+    const header = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : invalid()
+    if (header.version !== 1 && header.version !== 2) invalid('Unsupported backup version')
+    const backup = object(raw, ['version', ...legacyStores, ...(header.version === 2 ? ['ecommerceProjects'] : [])])
+    if (header.version === 2 && !Array.isArray(backup.ecommerceProjects)) invalid()
+    if (header.version === 1) backup.ecommerceProjects = []
     let entries = 0
-    for (const store of stores) {
+    for (const store of header.version === 1 ? legacyStores : stores) {
       const rows = backup[store]
       if (!Array.isArray(rows) || (entries += rows.length) > 10000 || (store === 'drafts' && rows.length > 1)) invalid()
       const ids = new Set<string>()
       for (const value of rows) {
-        const row = object(value, ['id', 'name', 'title', 'prompt', 'createdAt', 'updatedAt', 'status', 'snapshot', 'images', 'image', 'references', 'favorite', 'categoryID', 'categoryIDs', 'error', 'category', 'tags', 'seriesPrompts', 'layout', 'ownerID', 'completedAt', 'batch'])
+        const row = object(value, ['id', 'name', 'title', 'prompt', 'createdAt', 'updatedAt', 'status', 'snapshot', 'images', 'image', 'references', 'favorite', 'categoryID', 'categoryIDs', 'error', 'category', 'tags', 'seriesPrompts', 'layout', 'ownerID', 'completedAt', 'batch', 'brand', 'sku', 'platforms', 'audience', 'sellingPoints', 'identity', 'identityLockedAt', 'primaryAssetID', 'secondaryAssetIDs', 'historyIDs', 'planSnapshot'])
         if (Array.isArray(row.images)) row.images = row.images.map(decodeImage)
         if (Array.isArray(row.references)) row.references = row.references.map(decodeImage)
         if (row.image !== undefined) row.image = decodeImage(row.image)
@@ -259,7 +289,7 @@ export function createImageStudioDB(userID: number) {
     connection = new Promise<IDBDatabase>((resolve, reject) => {
       if (!globalThis.indexedDB) return reject(new ImageStudioStorageError('unavailable', 'IndexedDB is unavailable'))
       let settled = false
-      const request = indexedDB.open(`sub2api-image-studio-${userID}`, 1)
+      const request = indexedDB.open(`sub2api-image-studio-${userID}`, 2)
       request.onupgradeneeded = () => {
         for (const store of stores) if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store, { keyPath: 'id' })
       }
@@ -330,6 +360,9 @@ export function createImageStudioDB(userID: number) {
   }
 
   return {
+    listEcommerceProjects: async () => (await list<EcommerceProject>('ecommerceProjects')).sort((a, b) => b.updatedAt - a.updatedAt),
+    saveEcommerceProject: (row: EcommerceProject) => save('ecommerceProjects', row),
+    deleteEcommerceProject: (id: string) => remove('ecommerceProjects', id),
     listHistory: async () => (await list<ImageHistory>('history')).sort((a, b) => b.createdAt - a.createdAt),
     saveHistory: async (row: ImageHistory): Promise<void> => {
       await validateHistoryRecord(row)
@@ -406,7 +439,7 @@ export function createImageStudioDB(userID: number) {
     deleteTask: (id: string) => remove('tasks', id),
     exportBackup: async (): Promise<Blob> => {
       const backup = await transaction<Record<string, unknown>>(Array.from(stores), 'readonly', (tx, done) => {
-        const result: Record<string, unknown> = { version: 1 }
+        const result: Record<string, unknown> = { version: 2 }
         for (const store of stores) {
           const request = tx.objectStore(store).getAll()
           request.onsuccess = () => { result[store] = request.result }
@@ -434,7 +467,7 @@ export function createImageStudioDB(userID: number) {
     importBackup: async (file: Blob): Promise<ImageDraft | null> => {
       const backup = await parseBackup(file)
       await transaction<void>(Array.from(stores), 'readwrite', tx => {
-        for (const store of stores) for (const row of backup[store]) {
+        for (const store of stores) for (const row of backup[store] ?? []) {
           // Imported in-flight requests are never replayed or presented as still running.
           const value = store === 'tasks' && ['queued', 'running'].includes((row as ImageTask).status)
             ? { ...row, status: 'interrupted' } : row
