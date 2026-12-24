@@ -2171,6 +2171,23 @@ func TestClaude56ResponsesAdaptiveThinking(t *testing.T) {
 		temp := 1.0
 		req.Temperature = &temp
 		_, err = ResponsesToAnthropicRequest(req)
+		require.NoError(t, err)
+		topP := 0.99
+		req.Temperature = nil
+		req.TopP = &topP
+		_, err = ResponsesToAnthropicRequest(req)
+		require.NoError(t, err)
+		req.Temperature = &temp
+		_, err = ResponsesToAnthropicRequest(req)
+		require.ErrorContains(t, err, "temperature and top_p")
+		temp = 0.5
+		req.TopP = nil
+		_, err = ResponsesToAnthropicRequest(req)
 		require.ErrorContains(t, err, "temperature")
+		topP = 0.5
+		req.Temperature = nil
+		req.TopP = &topP
+		_, err = ResponsesToAnthropicRequest(req)
+		require.ErrorContains(t, err, "top_p")
 	}
 }
