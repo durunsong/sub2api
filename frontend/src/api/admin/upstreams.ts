@@ -10,14 +10,22 @@ export interface Supplier {
   name: string
   version: number
   accounts: SupplierAccount[]
+  purchase?: PurchaseDraft | null
 }
 export interface SupplierDraft {
   name: string
   version: number
   account_ids: number[]
+  purchase?: PurchaseDraft
 }
 const path = '/admin/upstreams'
 export const upstreams = {
+  async preview(
+    body: { supplier_id: number; days: number; account_ids: number[]; purchase: PurchaseDraft },
+    signal?: AbortSignal
+  ) {
+    return (await apiClient.post<PurchaseQuote>(`${path}/purchase-preview`, body, { signal })).data
+  },
   async usage(params: UsageFilter) {
     return (await apiClient.get<UsageReport>(`${path}/usage`, { params })).data
   },
@@ -54,6 +62,7 @@ export interface UsageFilter {
   vendor: string
 }
 export interface Totals {
+  cost?: CostEstimate
   tokens: number
   requests: number
   input: number
@@ -76,7 +85,7 @@ export interface UsageReport {
 }
 
 export type ReportGroup = 'supplier' | 'account' | 'model'
-export type ReportSort = 'tokens' | 'requests'
+export type ReportSort = 'tokens' | 'requests' | 'cost'
 export interface UsageCell extends Totals {
   supplier_id: number
   account_id: number
@@ -90,4 +99,21 @@ export interface UsageDetails {
   rows: UsageCell[]
   row_count: number
   total: Totals
+}
+
+export interface PurchaseDraft {
+  paid: string | null
+  points: string | null
+  unit: string | null
+}
+export interface CostEstimate {
+  amount: string | null
+  plot: string | null
+  priced: number
+  unpriced: number
+  missing_credits: number
+}
+export interface PurchaseQuote {
+  unit_price: string
+  cost: CostEstimate
 }

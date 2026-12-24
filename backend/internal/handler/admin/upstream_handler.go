@@ -95,3 +95,15 @@ func (h *UpstreamHandler) Details(c *gin.Context) {
 		response.Success(c, out)
 	}
 }
+
+func (h *UpstreamHandler) Preview(c *gin.Context) {
+	var in service.PurchasePreview
+	if c.ShouldBindJSON(&in) != nil {
+		response.ErrorFrom(c, service.ErrPurchaseInput)
+		return
+	}
+	out, err := h.svc.Preview(c.Request.Context(), in)
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, out)
+	}
+}

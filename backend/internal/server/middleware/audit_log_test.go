@@ -291,4 +291,6 @@ func TestUpstreamSupplierAudit(t *testing.T) {
 	require.Contains(t, auditBodyOmittedRoutes, "POST /api/v1/admin/upstreams")
 	require.Contains(t, auditBodyOmittedRoutes, "PUT /api/v1/admin/upstreams/:id")
 	require.Contains(t, auditSensitiveReads, "GET /api/v1/admin/upstreams")
+	require.Contains(t, auditSensitiveReads, "GET /api/v1/admin/upstreams/usage/details")
+	require.Contains(t, auditBodyOmittedRoutes, "POST /api/v1/admin/upstreams/purchase-preview")
 }

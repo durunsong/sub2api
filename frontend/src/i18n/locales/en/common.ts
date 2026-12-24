@@ -1,5 +1,18 @@
 export default {
   upstream: {
+    cost: 'Estimated purchase cost',
+    paid: 'Amount paid (CNY)',
+    points: 'Points received (including bonus)',
+    kiro: 'Received points use the same unit as metered Kiro credits',
+    rate: 'Unit price (CNY/point)',
+    quote: 'Estimate for all models in this period',
+    unpriced: 'Purchase price not set',
+    missingCredits: 'No verified consumption points',
+    partial: 'Partial coverage',
+    estimate: 'Estimated at current prices. Billing is unchanged.',
+    priceInvalid: 'Enter a non-negative amount and positive integer points, or clear both.',
+    clearPrice: 'Clear purchase price',
+    previewFailed: 'Preview failed. Check the account assignments and input, then retry.',
     supplier: 'By supplier',
     account: 'By account',
     model: 'By model',

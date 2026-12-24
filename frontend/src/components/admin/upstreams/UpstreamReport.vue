@@ -38,7 +38,7 @@
     </div>
     <template v-else>
       <div class="card overflow-hidden">
-        <div class="grid grid-cols-2 border-b border-gray-200 dark:border-dark-700">
+        <div class="grid grid-cols-1 border-b sm:grid-cols-3 border-gray-200 dark:border-dark-700">
           <button
             v-for="k in metrics"
             :key="k"
@@ -52,13 +52,15 @@
             @click="metric = k"
           >
             {{ t('upstream.' + k)
-            }}<strong class="mt-1 block text-xl">{{ format(report.total[k]) }}</strong>
+            }}<strong class="mt-1 block text-xl">{{ display(report.total, k) }}</strong>
           </button>
         </div>
         <div class="grid grid-cols-1 gap-6 p-5 lg:grid-cols-3">
           <div class="min-w-0 lg:col-span-2">
             <h3 class="font-semibold">{{ t('upstream.trend') }} · {{ t('upstream.' + metric) }}</h3>
-            <div class="relative mt-3 h-48 min-w-0"><Line :data="chart" :options="chartOptions" /></div>
+            <div class="relative mt-3 h-48 min-w-0">
+              <Line :data="chart" :options="chartOptions" :aria-label="t('upstream.trend')" />
+            </div>
           </div>
           <div>
             <h3 class="mb-2 font-semibold">{{ t('upstream.share') }}</h3>
@@ -72,7 +74,7 @@
             >
               <span class="flex items-center gap-2"
                 ><ModelIcon :model="icons[v.key]" />{{ vendorName(v.name)
-                }}<span class="ml-auto">{{ format(v[metric]) }} · {{ percent(v) }}%</span></span
+                }}<span class="ml-auto">{{ display(v, metric) }} · {{ percent(v) }}%</span></span
               >
               <span class="mt-1 block h-1 rounded bg-gray-100 dark:bg-dark-700"
                 ><span
@@ -117,6 +119,7 @@ import { useI18n } from 'vue-i18n'
 import { Chart, CategoryScale, LinearScale, PointElement, LineElement, Tooltip } from 'chart.js'
 import { Line } from 'vue-chartjs'
 import UpstreamDetails from './UpstreamDetails.vue'
+import { costText } from './purchase'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import {
   upstreams,
@@ -124,12 +127,13 @@ import {
   type UsageReport,
   type ReportRow,
   type ReportGroup,
-  type ReportSort
+  type ReportSort,
+  type Totals
 } from '@/api/admin/upstreams'
 
 Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip)
 const props = defineProps<{ suppliers: Supplier[]; revision?: number }>()
-const emit = defineEmits<{ edit: [supplier: Supplier] }>()
+const emit = defineEmits<{ edit: [supplier: Supplier]; period: [days: number] }>()
 const { t } = useI18n()
 const icons: Record<string, string> = {
   OpenAI: 'gpt-5',
@@ -165,7 +169,7 @@ function drill(id: number) {
   supplier.value = String(id)
   group.value = 'model'
 }
-const metrics = ['tokens', 'requests'] as const
+const metrics = ['tokens', 'requests', 'cost'] as const
 const metric = ref<(typeof metrics)[number]>('tokens')
 const report = ref<UsageReport>()
 const failed = ref(false)
@@ -180,10 +184,14 @@ const filter = computed(() => ({
   page: page.value,
   page_size: 25
 }))
-const format = (v: number) => v.toLocaleString('en-US')
+const numeric = (v: Totals, k: ReportSort) =>
+  k === 'cost' ? (v.cost?.plot == null ? null : Number(v.cost.plot)) : v[k]
+const display = (v: Totals, k: ReportSort) =>
+  k === 'cost' ? costText(v.cost, t) : v[k].toLocaleString('en-US')
+watch(days, (v) => emit('period', v))
 function percent(row: ReportRow) {
-  const total = report.value?.total[metric.value]
-  return total ? Math.round((1000 * row[metric.value]) / total) / 10 : 0
+  const total = report.value ? numeric(report.value.total, metric.value) : 0
+  return total ? Math.round((1000 * (numeric(row, metric.value) ?? 0)) / total) / 10 : 0
 }
 const chartOptions = {
   responsive: true,
@@ -196,7 +204,7 @@ const chart = computed(() => ({
   datasets: [
     {
       label: t('upstream.' + metric.value),
-      data: report.value?.trend.map((b) => b[metric.value]) ?? [],
+      data: report.value?.trend.map((b) => numeric(b, metric.value)) ?? [],
       borderColor: '#3985e9',
       pointRadius: 2,
       borderWidth: 2

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -20,17 +21,21 @@ type SupplierAccount struct {
 	Platform string `json:"platform"`
 }
 type Supplier struct {
+	Purchase *PurchasePrice    `json:"purchase"`
 	ID       int64             `json:"id"`
 	Name     string            `json:"name"`
 	Version  int64             `json:"version"`
 	Accounts []SupplierAccount `json:"accounts"`
 }
 type SupplierInput struct {
-	Name       string  `json:"name"`
-	Version    int64   `json:"version"`
-	AccountIDs []int64 `json:"account_ids"`
+	Purchase   json.RawMessage `json:"purchase"`
+	Price      *PurchasePrice  `json:"-"`
+	Name       string          `json:"name"`
+	Version    int64           `json:"version"`
+	AccountIDs []int64         `json:"account_ids"`
 }
 type UpstreamRepository interface {
+	PreviewCredits(context.Context, UpstreamFilter, []int64, func(string, int64, int64)) error
 	UsageBuckets(context.Context, UpstreamFilter, func(UsageBucket)) error
 	Suppliers(context.Context, int64) ([]Supplier, error)
 	Options(context.Context, string, int64, int, int) ([]SupplierAccount, error)
@@ -60,6 +65,13 @@ func (s *UpstreamService) Save(ctx context.Context, id int64, in SupplierInput) 
 	in.AccountIDs = slices.Compact(in.AccountIDs)
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 120 || len(in.AccountIDs) == 0 || in.AccountIDs[0] <= 0 || id < 0 || (id > 0 && in.Version <= 0) || (id == 0 && in.Version != 0) {
 		return 0, ErrSupplierInput
+	}
+	if len(in.Purchase) > 0 {
+		price, err := parsePurchase(in.Purchase)
+		if err != nil {
+			return 0, err
+		}
+		in.Price = price
 	}
 	return s.repo.Save(ctx, id, in)
 }
