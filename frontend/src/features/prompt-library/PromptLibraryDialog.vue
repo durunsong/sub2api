@@ -3,13 +3,14 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
+import ImageLoadingSkeleton from '@/components/common/ImageLoadingSkeleton.vue'
 import { filterPrompts, loadSource, sources, type LibraryPrompt } from './catalog'
 const props = withDefaults(defineProps<{ show: boolean; initialTab?: 'upstream' | 'custom' }>(), { initialTab: 'upstream' })
 const emit = defineEmits<{ close: []; use: [prompt: string] }>()
 const { t } = useI18n()
 const tab = ref<'upstream' | 'custom'>('upstream'), category = ref(''), keyword = ref(''), tags = ref<string[]>([])
 const bySource = shallowRef<Record<string, LibraryPrompt[]>>({}), loading = ref(false), failures = ref<string[]>([])
-const loadedImages = ref(new Set<string>())
+const loadedImages = ref(new Set<string>()), coverRetries = ref<Record<string, number>>({})
 const limit = ref(40), pane = ref<HTMLElement>(), detail = ref<LibraryPrompt | null>(null), failedImages = ref(new Set<string>())
 const items = computed(() => sources.flatMap(source => bySource.value[source.id] || []))
 const available = computed(() => filterPrompts(items.value, category.value, keyword.value, []))
@@ -41,6 +42,20 @@ function tabKey(event: KeyboardEvent) {
   detail.value = null
   ;(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button')[tab.value === 'upstream' ? 0 : 1]?.focus()
 }
+function coverAttempt(url: string) { return coverRetries.value[url] ?? 0 }
+function markCoverLoaded(url: string, event: Event) {
+  const image = event.currentTarget as HTMLImageElement
+  if (image.dataset.retry === String(coverAttempt(url))) loadedImages.value = new Set(loadedImages.value).add(url)
+}
+function markCoverFailed(url: string, event: Event) {
+  const image = event.currentTarget as HTMLImageElement
+  if (image.dataset.retry === String(coverAttempt(url))) failedImages.value = new Set(failedImages.value).add(url)
+}
+function retryCover(url: string) {
+  failedImages.value = new Set([...failedImages.value].filter(value => value !== url))
+  loadedImages.value = new Set([...loadedImages.value].filter(value => value !== url))
+  coverRetries.value = { ...coverRetries.value, [url]: coverAttempt(url) + 1 }
+}
 function toggleTag(tag: string) { tags.value = tags.value.includes(tag) ? tags.value.filter(value => value !== tag) : [...tags.value, tag] }
 function select(prompt: string) { emit('use', prompt); emit('close') }
 function scroll() { if (pane.value && pane.value.scrollTop + pane.value.clientHeight >= pane.value.scrollHeight - 160) limit.value += 40 }
@@ -58,7 +73,11 @@ function scroll() { if (pane.value && pane.value.scrollTop + pane.value.clientHe
       <div v-else-if="detail" class="library-detail" role="tabpanel">
         <button type="button" class="mb-4 text-sm text-primary-600" @click="detail=null">← {{t('promptLibrary.back')}}</button>
         <div class="grid gap-5 md:grid-cols-2">
-          <img v-if="detail.coverUrl && !failedImages.has(detail.coverUrl)" :src="detail.coverUrl" :alt="detail.title" referrerpolicy="no-referrer" class="max-h-[52dvh] w-full rounded-lg bg-gray-50 object-contain dark:bg-dark-800" @error="failedImages.add(detail.coverUrl)" />
+          <div v-if="detail.coverUrl" class="relative min-h-32 overflow-hidden rounded-lg bg-gray-50 dark:bg-dark-800">
+            <ImageLoadingSkeleton v-if="!loadedImages.has(detail.coverUrl) && !failedImages.has(detail.coverUrl)" data-prompt-cover-loading class="absolute inset-0" />
+            <img v-if="!failedImages.has(detail.coverUrl)" :key="coverAttempt(detail.coverUrl)" :src="detail.coverUrl" :data-retry="coverAttempt(detail.coverUrl)" :alt="detail.title" loading="eager" decoding="async" referrerpolicy="no-referrer" class="relative z-0 max-h-[52dvh] min-h-32 w-full object-contain" :class="loadedImages.has(detail.coverUrl) ? 'opacity-100' : 'opacity-0'" @load="markCoverLoaded(detail.coverUrl, $event)" @error="markCoverFailed(detail.coverUrl, $event)" />
+            <div v-if="failedImages.has(detail.coverUrl)" data-prompt-cover-error class="flex min-h-32 flex-col items-center justify-center gap-2 p-4 text-sm text-gray-500"><Icon name="document" size="lg" /><span>{{ t('promptLibrary.noCover') }}</span><button type="button" data-prompt-cover-retry class="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium dark:border-dark-600" @click="retryCover(detail.coverUrl)">{{ t('common.retry') }}</button></div>
+          </div>
           <div class="min-w-0 space-y-4">
             <h4 class="text-lg font-semibold">{{detail.title}}</h4>
             <p class="text-xs text-gray-500">{{detail.category}}<span v-if="detail.author"> · {{detail.author}}</span></p>
@@ -96,16 +115,20 @@ function scroll() { if (pane.value && pane.value.scrollTop + pane.value.clientHe
           <div v-if="failures.length" role="status" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{t('promptLibrary.loadFailed')}} {{failures.join('、')}}</div>
           <div class="my-3 flex justify-between gap-2 text-xs text-gray-500"><span>{{t('promptLibrary.count',{count:filtered.length})}}</span><span v-if="loading" role="status">{{t('common.loading')}}</span></div>
           <div ref="pane" class="min-h-0 flex-1 overflow-y-auto pr-1" @scroll="scroll">
-            <div v-if="loading && !items.length" class="library-grid" aria-hidden="true"><div v-for="i in 10" :key="i" class="aspect-[3/4] rounded-lg bg-gray-100 dark:bg-dark-800" /></div>
+            <div v-if="loading && !items.length" class="library-grid" aria-hidden="true"><ImageLoadingSkeleton v-for="i in 10" :key="i" data-prompt-card-skeleton class="aspect-[3/4] rounded-lg" /></div>
             <div v-else class="library-grid">
               <article v-for="item in visible" :key="`${item.sourceId}:${item.id}`" class="prompt-card">
-                <button type="button" class="block w-full text-left" :aria-label="t('promptLibrary.useNamed',{name:item.title})" @click="select(item.prompt)">
-                  <span class="relative grid aspect-square place-items-center overflow-hidden bg-gray-50 text-gray-400 dark:bg-dark-800">
-                    <span v-if="!loadedImages.has(item.coverUrl) || failedImages.has(item.coverUrl)" class="flex flex-col items-center gap-2"><Icon name="document" size="lg" /><span class="text-xs">{{t(item.coverUrl && !failedImages.has(item.coverUrl) ? 'promptLibrary.coverLoading' : 'promptLibrary.noCover')}}</span></span>
-                    <img v-if="item.coverUrl && !failedImages.has(item.coverUrl)" :src="item.coverUrl" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="absolute inset-0 h-full w-full object-cover" :class="loadedImages.has(item.coverUrl)?'opacity-100':'opacity-0'" @load="loadedImages.add(item.coverUrl)" @error="failedImages.add(item.coverUrl)" />
-                  </span>
-                  <h4 class="truncate px-3 pb-1 pt-3 text-sm font-semibold" :title="item.title">{{item.title}}</h4>
-                </button>
+                <div class="relative">
+                  <button type="button" class="block w-full text-left" :aria-label="t('promptLibrary.useNamed',{name:item.title})" @click="select(item.prompt)">
+                    <span class="relative grid aspect-square place-items-center overflow-hidden bg-gray-50 text-gray-400 dark:bg-dark-800">
+                      <ImageLoadingSkeleton v-if="item.coverUrl && !loadedImages.has(item.coverUrl) && !failedImages.has(item.coverUrl)" data-prompt-cover-loading class="absolute inset-0" />
+                      <span v-else-if="!item.coverUrl || failedImages.has(item.coverUrl)" data-prompt-cover-error class="flex flex-col items-center gap-2 p-3"><Icon name="document" size="lg" /><span class="text-xs">{{t('promptLibrary.noCover')}}</span></span>
+                      <img v-if="item.coverUrl && !failedImages.has(item.coverUrl)" :key="coverAttempt(item.coverUrl)" :data-prompt-cover="item.coverUrl" :data-retry="coverAttempt(item.coverUrl)" :src="item.coverUrl" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="absolute inset-0 h-full w-full object-cover transition-opacity duration-200" :class="loadedImages.has(item.coverUrl)?'opacity-100':'opacity-0'" @load="markCoverLoaded(item.coverUrl, $event)" @error="markCoverFailed(item.coverUrl, $event)" />
+                    </span>
+                    <h4 class="truncate px-3 pb-1 pt-3 text-sm font-semibold" :title="item.title">{{item.title}}</h4>
+                  </button>
+                  <button v-if="item.coverUrl && failedImages.has(item.coverUrl)" type="button" data-prompt-cover-retry class="absolute right-2 top-2 rounded-md border border-gray-300 bg-white/95 px-2.5 py-1.5 text-xs font-medium text-gray-800 shadow-sm dark:border-dark-600 dark:bg-dark-900 dark:text-gray-100" @click.stop="retryCover(item.coverUrl)">{{ t('common.retry') }}</button>
+                </div>
                 <div class="flex items-center justify-between gap-2 px-3 pb-3 pt-1">
                   <button type="button" class="text-xs text-primary-600 dark:text-primary-400" @click="select(item.prompt)">{{t('promptLibrary.use')}}</button>
                   <button type="button" class="text-xs text-gray-500 hover:text-primary-600" :aria-label="t('promptLibrary.detailNamed',{name:item.title})" @click="detail=item">{{t('promptLibrary.details')}}</button>

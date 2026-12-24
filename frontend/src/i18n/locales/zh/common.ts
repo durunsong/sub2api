@@ -51,6 +51,7 @@ export default {
   common: {
     loading: '加载中...',
     submitting: '提交中...',
+    retry: '重试',
     justNow: '刚刚',
     peakRateTooltip: '高峰倍率：{window}',
     peakRateImageNote: '；token 计费的图片 token 同样适用，图片按次计费不受高峰影响',

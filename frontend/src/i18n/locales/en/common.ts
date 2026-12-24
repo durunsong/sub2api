@@ -51,6 +51,7 @@ export default {
   common: {
     loading: 'Loading...',
     submitting: 'Submitting...',
+    retry: 'Retry',
     justNow: 'just now',
     peakRateTooltip: 'Peak rate: {window}',
     peakRateImageNote: '; image tokens billed as tokens are also affected, per-image billing is unaffected',
