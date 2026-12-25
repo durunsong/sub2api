@@ -278,6 +278,10 @@ export default {
     "customSizeInvalid": "宽高须为 {step} 的倍数，每边不超过 3840；总像素 655,360–8,294,400，长宽比不超过 3:1。"
   },
   "ecommerceProjects": {
+    "details": "商品资料",
+    "collapse": "收起资料",
+    "expand": "展开资料",
+    "primaryLabel": "主图",
     "title": "我的项目",
     "projectList": "商品项目列表",
     "create": "新建项目",

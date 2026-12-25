@@ -603,6 +603,7 @@ frontend/src/i18n/locales/en/misc.ts
 
 - 视频专业创作（2026-12-20）：保留快速创作与图片 Tab，增加本地项目、分集、剧本规划、角色/场景/道具版本、分镜、批量任务、配音、剪辑、MP4 与实验性剪映草稿。新增私有 `videos/plan`、`videos/frame`、`videos/voices`、`videos/speech`，复用现有用户、授权和计费；不部署 ArcReel 服务，不将创作内容存入本站服务器。专业模式可跨集预检与串行生成、暂停取回、导出分镜包、打印分镜表与本地预演。`videos/generate` 增加可选 `production` 字段，仅专业模式要求非空图片，部署先后端后前端。见[使用与验证](../openspec/changes/add-video-production/verification.md)。
 
+- 电商创作（2026-12-25）：用户端项目搜索、复制、删除与备份收进限宽切换器，图片优先、身份锁与历史按需展开。宽屏商品、场景/技能和预览并排；窄屏支持收起资料、连续选样和弹窗查看方案。不新增管理配置、数据库或生成调用。验证入口：`frontend/e2e/image-studio-ecommerce-{projects,tab}.cjs`，设计见 `openspec/changes/compact-ecommerce-workspace/`。
 - 预览弹窗交互（2026-12-19）：图片预览关闭按钮固定在弹窗标题栏右上角，使用 32px 图标与 64px 点击区域，并保留“关闭预览”无障碍名称；工作台直接访问 `/image-studio` 时自动规范化为 `/image-studio?tab=image`，显式的 `tab=video` 保持视频页。
 
 - 画幅取景预览（2026-12-15）：`/image-studio` 图片尺寸、Gemini 宽高比和视频比例共用 `components/studio/FrameOptions.vue`。本地示意图按所选比例绘制九宫格取景框，自动模式不固定画幅。图片支持搜索、自定义尺寸及原有输入校验，Gemini 保持分辨率与比例独立，视频沿用 `computeVideoSize`、模型可选项和首帧锁定。预览不上传素材，不改变生成请求、实际输出尺寸记录或计费。回归覆盖 `ImageStudioView.spec.ts` 和 `VideoComposer.spec.ts`。

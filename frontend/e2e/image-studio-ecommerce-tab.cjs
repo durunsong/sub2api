@@ -15,6 +15,9 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: 'Images', model: '
       localStorage.setItem(`user_guide_${user.id}_user_v4_interactive`, 'true')
     }, user)
     let generationCalls = 0
+    await context.route('**/setup/status', route => route.fulfill({
+      contentType: 'application/json', body: JSON.stringify({ code: 0, data: { needs_setup: false } })
+    }))
     await context.route('**/api/v1/**', async route => {
       const path = new URL(route.request().url()).pathname
       let data = []
@@ -36,8 +39,11 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: 'Images', model: '
     const catalog = page.locator('[data-ecommerce-skill-catalog]')
     assert.equal(await catalog.locator('[data-scene-id]').count(), 25)
     assert.equal(await catalog.locator('[data-variant-id]').count(), 88)
-    await catalog.getByLabel('商品品类').selectOption('数码')
+    await catalog.getByRole('button', { name: '商品品类' }).click()
+    await page.getByRole('option', { name: '数码' }).click()
     assert.ok(await catalog.getByText('推荐品类：数码').count() > 0)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await catalog.locator('aside').waitFor()
     await catalog.locator('[data-variant-id="white-background-style-1"]').click()
     await catalog.getByRole('button', { name: '选择' }).first().click()
     assert.ok(await catalog.getByText('提示词草稿').count() > 0)
@@ -47,6 +53,18 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: 'Images', model: '
     await page.reload()
     assert.equal(await catalog.locator('[data-variant-id="white-background-style-1"]').getAttribute('aria-pressed'), 'true')
     assert.equal(generationCalls, 0)
+    await page.setViewportSize({ width: 375, height: 800 })
+    await catalog.locator('aside').waitFor({ state: 'detached' })
+    await catalog.locator('[data-variant-id="white-background-style-1"]').click()
+    await page.getByRole('dialog').getByText('提示词草稿', { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await catalog.getByRole('button', { name: '选择', exact: true }).first().click()
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    await catalog.getByRole('button', { name: '已选样式（2）' }).click()
+    await page.getByRole('dialog').getByText('已选样式（2）').waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
     const fullscreen = page.getByRole('button', { name: /全屏/ })
     await fullscreen.click()
     assert.equal(await fullscreen.getAttribute('aria-pressed'), 'true')

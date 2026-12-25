@@ -278,6 +278,10 @@ export default {
     "customSizeInvalid": "Dimensions must be multiples of {step}, at most 3840 per edge, with 655,360–8,294,400 total pixels and an aspect ratio no greater than 3:1."
   },
   "ecommerceProjects": {
+    "details": "Product details",
+    "collapse": "Collapse details",
+    "expand": "Expand details",
+    "primaryLabel": "Primary",
     "title": "My Projects",
     "projectList": "Product projects",
     "create": "New project",

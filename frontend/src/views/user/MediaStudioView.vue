@@ -38,9 +38,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', escape));
 
 </template>
 <template #ecommerce-workspace>
-<div v-if="tab==='ecommerce' && auth.user?.id" :key="auth.user.id" id="studio-panel-ecommerce" role="tabpanel" aria-labelledby="studio-tab-ecommerce" class="min-h-[60dvh] space-y-4">
+<div v-if="tab==='ecommerce' && auth.user?.id" :key="auth.user.id" id="studio-panel-ecommerce" role="tabpanel" aria-labelledby="studio-tab-ecommerce" class="ecommerce-workspace">
+<div class="workspace-grid">
 <EcommerceProjectsPanel :userID="auth.user.id" />
-<div class="rounded-xl border border-gray-200 bg-white p-4 sm:p-6 dark:border-dark-700 dark:bg-dark-900">
 <EcommerceSkillCatalog :userID="auth.user.id" />
 </div>
 </div>
@@ -54,6 +54,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', escape));
 </ImageStudioView>
 </template>
 <style scoped>
+.ecommerce-workspace { container: workspace / inline-size; }
+.workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; }
+@container workspace (min-width: 960px) {
+  .workspace-grid:has(> [data-editor-open="true"]) { grid-template-columns: clamp(294px, 24%, 344px) minmax(0, 1fr); }
+}
+
 .video-fullscreen :deep(.video-studio) {
   height:calc(100dvh - 132px)}
 </style>

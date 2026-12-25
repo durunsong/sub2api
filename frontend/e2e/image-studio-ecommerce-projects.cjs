@@ -13,6 +13,9 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: 'Images', model: '
       localStorage.setItem(`user_guide_${user.id}_user_v4_interactive`, 'true')
     }, user)
     let generationCalls = 0
+    await context.route('**/setup/status', route => route.fulfill({
+      contentType: 'application/json', body: JSON.stringify({ code: 0, data: { needs_setup: false } })
+    }))
     await context.route('**/api/v1/**', async route => {
       const path = new URL(route.request().url()).pathname
       let data = []
@@ -45,15 +48,25 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: 'Images', model: '
     await projects.waitFor()
     await projects.getByLabel('品牌', { exact: true }).fill('Northstar')
     await projects.getByLabel('SKU', { exact: true }).fill('NS-01')
+    await projects.getByText('商品身份锁', { exact: true }).click()
     await projects.getByLabel('形状', { exact: true }).fill('圆柱')
     await projects.getByRole('button', { name: '锁定商品身份', exact: true }).click()
     assert.equal(await projects.getByLabel('形状', { exact: true }).isDisabled(), true)
     await page.waitForTimeout(450)
     await page.reload()
     await page.getByRole('main').getByRole('tab', { name: '电商创作', exact: true }).waitFor()
+    const picker = page.locator('[data-project-picker]')
+    await projects.waitFor()
+    await picker.click()
+    const search = page.getByRole('searchbox', { name: '搜索项目' })
+    assert.ok((await search.boundingBox()).width <= 360)
+    await search.fill('NS-01')
     await page.getByText('Northstar · NS-01', { exact: true }).click()
+    assert.equal(await picker.getAttribute('aria-expanded'), 'false')
+    await projects.getByText('商品身份锁', { exact: true }).click()
     assert.equal(await projects.getByLabel('形状', { exact: true }).isDisabled(), true)
     assert.equal(await projects.getByLabel('SKU', { exact: true }).inputValue(), 'NS-01')
+    await picker.click()
     await page.locator('li').filter({ hasText: 'Northstar · NS-01' }).getByRole('button', { name: '复制', exact: true }).click()
     await projects.getByLabel('SKU', { exact: true }).fill('NS-02')
     await page.waitForTimeout(450)
@@ -83,6 +96,7 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: 'Images', model: '
     await page.goto(`${base}/image-studio?tab=ecommerce`)
     await page.getByRole('main').getByRole('tab', { name: '电商创作', exact: true }).waitFor()
     await page.getByRole('button', { name: '新建项目', exact: true }).waitFor()
+    await picker.click()
     assert.equal(await page.getByText('Northstar · NS-01', { exact: true }).count(), 0)
     await page.goto(`${base}/e2e-seed`)
     await page.evaluate(original => {
@@ -91,7 +105,17 @@ const model = { id: '7:gpt-image-2', group_id: 7, group_name: 'Images', model: '
     }, user)
     await page.goto(`${base}/image-studio?tab=ecommerce`)
     await page.getByRole('main').getByRole('tab', { name: '电商创作', exact: true }).waitFor()
-    assert.equal(await page.getByText('Northstar · NS-01', { exact: true }).count(), 1)
+    await projects.waitFor()
+    await picker.click()
+    await page.getByText('Northstar · NS-01', { exact: true }).waitFor()
+    for (const width of [1440, 880, 375, 320]) {
+      await page.setViewportSize({ width, height: 810 })
+      await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 2000 })
+      assert.ok((await search.boundingBox()).width <= 360)
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow at ${width}`)
+    }
+    await page.keyboard.press('Escape')
+    assert.equal(await picker.getAttribute('aria-expanded'), 'false')
     assert.equal(generationCalls, 0)
     console.log(JSON.stringify({ legacyIndexedDBUpgraded: true, legacyHistoryPreserved: true, originalDraftPreserved: true, identityLockRestored: true, independentProjectCopy: true, accountIsolation: true, generationCalls }))
     await context.close()
