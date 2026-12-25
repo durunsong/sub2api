@@ -677,6 +677,10 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Failed to create test payload")
 	}
+	// A relay alias can hide the requested model's sampling restrictions.
+	if requestModel != testModelID && claude.RejectsTemperature(requestModel) {
+		delete(payload, "temperature")
+	}
 	payloadBytes, _ := json.Marshal(payload)
 
 	// Send test_start event

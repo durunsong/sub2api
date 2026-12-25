@@ -314,3 +314,44 @@ func TestAccountTestService_ClaudeConnectionTest_OfficialVsRelayEndToEnd(t *test
 		require.Contains(t, string(upstream.lastBody), claudeCodeSystemPrompt)
 	})
 }
+
+func TestAccountTestService_ClaudeConnectionTest_RelayModelMapping(t *testing.T) {
+	for _, tt := range []struct {
+		requested, mapped string
+		wantTemperature   bool
+	}{
+		{"claude-opus-5-6", "opus5.6", false},
+		{"claude-sonnet-5-6", "sonnet5.6", false},
+		{"claude-opus-5-6", "deployment-a", false},
+		{"public-model", "claude-sonnet-5-6", false},
+		{"claude-sonnet-4-6", "deployment-b", true},
+	} {
+		t.Run(tt.requested+"_to_"+tt.mapped, func(t *testing.T) {
+			account := &Account{
+				Platform: PlatformAnthropic,
+				Type:     AccountTypeAPIKey,
+				Credentials: map[string]any{
+					"api_key":       "test-key",
+					"base_url":      "https://relay.example.com",
+					"model_mapping": map[string]any{tt.requested: tt.mapped},
+				},
+			}
+			upstream := &anthropicHTTPUpstreamRecorder{resp: adaptiveCNAnthropicTestResponse()}
+			svc := &AccountTestService{cfg: &config.Config{}, httpUpstream: upstream}
+			c, rec := newTestContext()
+			require.NoError(t, svc.testClaudeAccountConnection(c, account, tt.requested))
+			require.Contains(t, rec.Body.String(), `"model":"`+tt.mapped+`"`)
+
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(upstream.lastBody, &body))
+			require.Equal(t, tt.mapped, body["model"])
+			temperature, present := body["temperature"]
+			require.Equal(t, tt.wantTemperature, present, "temperature=%v", temperature)
+			if present {
+				require.Equal(t, 1.0, temperature)
+			}
+			require.NotContains(t, body, "top_p")
+			require.NotContains(t, body, "top_k")
+		})
+	}
+}

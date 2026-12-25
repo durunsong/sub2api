@@ -25,6 +25,8 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 
 ## 2. Fork 独有模块（改代码前必确认）
 
+- **Claude 账号连接测试**：保留上游模型别名；映射前后任一模型不支持温度时，测试请求不得自动补 `temperature`。
+
 ### Kiro 平台（最大模块）
 
 - 后端：`backend/internal/pkg/kiro/`、`kirocooldown/`、`anthropictokenizer/`、`service/kiro_*.go`

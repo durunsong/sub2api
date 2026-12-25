@@ -8,6 +8,8 @@
 > **当前工作区**：已合入官方 v0.2.32，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
 > **维护**：新增 Fork 定制后，请同步更新本文与根目录 `AGENTS.md` 摘要。
 
+**Claude API Key 账号连接测试**：第三方中转按映射后的模型名发请求，同时检查原始模型和映射模型的温度限制，避免 `claude-opus-5-6 → opus5.6` 等别名导致误补 `temperature: 1`。不改变正式请求校验或转发。
+
 v0.2.32 新增 Claude Opus/Sonnet 5.6 定价与推理档位、Composite 无可用账号响应规则、Codex/MiniMax 图像兼容、Anthropic/OpenAI 协议修复、国产模型目录与兜底价，以及 OAuth PKCE 和会话存储回归。保留 Kiro 专用转发与 credits、XorPay、Access Ban、订阅重置卡、私密工作台错误隔离、媒体定价和品牌定制。无新增 SQL 迁移。示例 URL 白名单补充 MiniMax 中国站与 OpenCode Go 主机，同时保留 Kiro/AWS 主机。[同步验证](../openspec/changes/sync-upstream-v0-2-32/verification.md)
 
 v0.2.31 合入进程级热重载、Gemini Interactions、Nano Banana 3 SVG/分层与 8K 定价、OpenAI API Key 显式启用 `video_read` 中继、SearchApi、风控和网关修复。保留私密工作台内容隔离、永久 Token 计费快照、Kiro 粘性时长和订阅全期用量。新增 `253_group_image_price_8k.sql`，与 `253_redeem_email_active_segments.sql` 按完整文件名并存。 热重载不迁移进程内 OAuth 会话或临时 MP4；切换前等待相关操作结束。工作台仅对 Nano Banana 3 开放 Gemini 8K，聚合 Images 接口在出站前预留解码预算。广场按显式档位展示官方参考价，不下发渠道采购价。[同步验证](../openspec/changes/sync-upstream-v0-2-31/verification.md)
