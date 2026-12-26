@@ -17,10 +17,11 @@ import (
 // IPBanHandler handles global access ban management.
 type IPBanHandler struct {
 	ipBanService *service.IPBanService
+	settings     service.SettingRepository
 }
 
-func NewIPBanHandler(ipBanService *service.IPBanService) *IPBanHandler {
-	return &IPBanHandler{ipBanService: ipBanService}
+func NewIPBanHandler(ipBanService *service.IPBanService, settings service.SettingRepository) *IPBanHandler {
+	return &IPBanHandler{ipBanService: ipBanService, settings: settings}
 }
 
 type CreateIPBanRequest struct {
@@ -164,4 +165,26 @@ func parseIPBanID(c *gin.Context) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+func (h *IPBanHandler) GetRegistrationLimit(c *gin.Context) {
+	limit, err := service.GetRegistrationLimit(c.Request.Context(), h.settings)
+	if err != nil {
+		response.ErrorFrom(c, service.ErrServiceUnavailable)
+		return
+	}
+	response.Success(c, limit)
+}
+
+func (h *IPBanHandler) UpdateRegistrationLimit(c *gin.Context) {
+	var limit service.RegistrationLimit
+	if err := c.ShouldBindJSON(&limit); err != nil {
+		response.BadRequest(c, "Invalid registration policy")
+		return
+	}
+	if err := service.SetRegistrationLimit(c.Request.Context(), h.settings, limit); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, limit)
 }

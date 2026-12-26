@@ -3,7 +3,7 @@
     <TablePageLayout>
       <template #filters>
         <div class="flex flex-wrap items-center gap-3">
-          <div class="flex-1 sm:max-w-80">
+          <div class="w-full sm:min-w-48 sm:max-w-80 sm:flex-1">
             <input
               v-model="searchQuery"
               type="text"
@@ -15,16 +15,18 @@
           <Select
             v-model="filters.rule_type"
             :options="filterRuleTypeOptions"
-            class="w-44"
+            class="min-w-0 flex-1 sm:w-44 sm:flex-none"
+            :aria-label="t('admin.ipBans.ruleType')"
             @change="reloadFromFirstPage"
           />
           <Select
             v-model="filters.status"
             :options="filterStatusOptions"
-            class="w-40"
+            class="min-w-0 flex-1 sm:w-48 sm:flex-none"
+            :aria-label="t('admin.ipBans.status')"
             @change="reloadFromFirstPage"
           />
-          <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-auto sm:flex-nowrap">
             <button
               class="btn btn-secondary"
               :disabled="loading"
@@ -33,7 +35,16 @@
             >
               <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
             </button>
-            <button class="btn btn-primary" @click="openCreateDialog">
+            <button
+              class="btn btn-secondary whitespace-nowrap"
+              aria-haspopup="dialog"
+              :disabled="loadingLimit"
+              @click="openRegistrationLimit"
+            >
+              <Icon :name="loadingLimit ? 'refresh' : 'shield'" size="md" class="mr-1" :class="{ 'animate-spin': loadingLimit }" />
+              {{ t('admin.ipBans.registrationLimit') }}
+            </button>
+            <button class="btn btn-primary whitespace-nowrap" @click="openCreateDialog">
               <Icon name="plus" size="md" class="mr-1" />
               {{ t('admin.ipBans.createRule') }}
             </button>
@@ -157,6 +168,55 @@
     </TablePageLayout>
 
     <BaseDialog
+      :show="limit !== null"
+      :title="t('admin.ipBans.registrationLimit')"
+      width="narrow"
+      @close="closeRegistrationLimit"
+    >
+      <form v-if="limit" id="registration-limit-form" class="space-y-5" @submit.prevent="saveRegistrationLimit">
+        <div class="flex items-center justify-between gap-4">
+          <span id="limit-label" class="text-sm font-medium text-gray-900 dark:text-gray-100">
+            {{ t('admin.ipBans.limitEnabled') }}
+          </span>
+          <Toggle v-model="limit.enabled" aria-labelledby="limit-label" :disabled="savingLimit" />
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="input-label" for="limit-hours">{{ t('admin.ipBans.limitHours') }}</label>
+            <input
+              id="limit-hours" v-model.number="limit.window_hours" type="number" class="input"
+              required min="1" max="720" step="1" :disabled="savingLimit"
+            />
+          </div>
+          <div>
+            <label class="input-label" for="limit-accounts">{{ t('admin.ipBans.limitAccounts') }}</label>
+            <input
+              id="limit-accounts" v-model.number="limit.max_accounts" type="number" class="input"
+              required min="1" max="10000" step="1" :disabled="savingLimit"
+            />
+          </div>
+        </div>
+        <p v-if="!validLimit" role="alert" class="text-sm text-red-600 dark:text-red-400">
+          {{ t('admin.ipBans.limitInvalid') }}
+        </p>
+        <div class="space-y-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
+          <p>{{ t('admin.ipBans.limitHelp') }}</p>
+          <p>{{ t('admin.ipBans.limitNotice') }}</p>
+        </div>
+      </form>
+      <template #footer>
+        <div class="flex justify-end gap-3">
+          <button type="button" class="btn btn-secondary" :disabled="savingLimit" @click="closeRegistrationLimit">
+            {{ t('common.cancel') }}
+          </button>
+          <button type="submit" form="registration-limit-form" class="btn btn-primary" :disabled="savingLimit || !validLimit">
+            {{ savingLimit ? t('common.saving') : t('common.save') }}
+          </button>
+        </div>
+      </template>
+    </BaseDialog>
+
+    <BaseDialog
       :show="showFormDialog"
       :title="editingBan ? t('admin.ipBans.editRule') : t('admin.ipBans.createRule')"
       width="normal"
@@ -250,6 +310,8 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
+import type { RegistrationLimit } from '@/api/admin/ipBans'
+import Toggle from '@/components/common/Toggle.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useAppStore } from '@/stores/app'
 import type { AccessBanRuleType, IPBan, IPBanStatus } from '@/types'
@@ -275,6 +337,45 @@ const editingBan = ref<IPBan | null>(null)
 const deletingBan = ref<IPBan | null>(null)
 const showFormDialog = ref(false)
 const showDeleteDialog = ref(false)
+
+const limit = ref<RegistrationLimit | null>(null)
+const loadingLimit = ref(false)
+const savingLimit = ref(false)
+const validLimit = computed(() => {
+  if (!limit.value) return false
+  const { window_hours: hours, max_accounts: accounts } = limit.value
+  return Number.isInteger(hours) && hours >= 1 && hours <= 720 &&
+    Number.isInteger(accounts) && accounts >= 1 && accounts <= 10000
+})
+
+async function openRegistrationLimit() {
+  loadingLimit.value = true
+  try {
+    limit.value = await adminAPI.ipBans.getRegistrationLimit()
+  } catch {
+    appStore.showError(t('admin.ipBans.limitLoadFailed'))
+  } finally {
+    loadingLimit.value = false
+  }
+}
+
+function closeRegistrationLimit() {
+  if (!savingLimit.value) limit.value = null
+}
+
+async function saveRegistrationLimit() {
+  if (!limit.value || !validLimit.value || savingLimit.value) return
+  savingLimit.value = true
+  try {
+    await adminAPI.ipBans.updateRegistrationLimit(limit.value)
+    limit.value = null
+    appStore.showSuccess(t('admin.ipBans.limitSaved'))
+  } catch {
+    appStore.showError(t('admin.ipBans.limitSaveFailed'))
+  } finally {
+    savingLimit.value = false
+  }
+}
 
 const filters = reactive({ status: '', rule_type: '' })
 const pagination = reactive({
@@ -355,6 +456,7 @@ const patternFieldHelp = computed(() => {
 
 const filterStatusOptions = computed(() => [
   { value: '', label: t('admin.ipBans.allStatus') },
+  { value: 'effective', label: t('admin.ipBans.statusEffective') },
   { value: 'active', label: t('admin.ipBans.statusActive') },
   { value: 'inactive', label: t('admin.ipBans.statusInactive') }
 ])

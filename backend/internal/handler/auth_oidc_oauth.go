@@ -1278,6 +1278,12 @@ func (h *AuthHandler) tryOIDCVerifiedEmailFastPath(
 		"",
 		readOAuthPromoCode(c),
 	)
+	if errors.Is(err, service.ErrRegistrationUnavailable) {
+		clearOAuthPendingSessionCookie(c, isRequestHTTPS(c))
+		clearOAuthPendingBrowserCookie(c, isRequestHTTPS(c))
+		redirectOAuthError(c, frontendCallback, infraerrors.Reason(err), infraerrors.Message(err), "")
+		return true
+	}
 	if err != nil {
 		log.Printf("[OIDC OAuth] verified-email fast path skipped: reason=%s", infraerrors.Reason(err))
 		return false

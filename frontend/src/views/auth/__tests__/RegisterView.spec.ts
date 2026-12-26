@@ -258,6 +258,19 @@ describe('RegisterView', () => {
     expect(showErrorMock).not.toHaveBeenCalled()
   })
 
+  it('uses only a generic contact-admin prompt for unavailable signups', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, turnstile_enabled: false })
+    registerMock.mockRejectedValueOnce({ reason: 'REGISTRATION_UNAVAILABLE', message: 'internal details' })
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('new@example.org')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+    expect(showErrorMock).toHaveBeenCalledWith('auth.errors.REGISTRATION_UNAVAILABLE')
+  })
+
   it('shows the localized registration domain quota message returned by the backend', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,

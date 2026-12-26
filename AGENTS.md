@@ -51,6 +51,7 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 - **Fork 扩展**：`accessban` 包 — 规则类型 `ip` / `ua` / `ip_ua` / `email_suffix`；迁移 `160`；注册邮箱格式校验 `registration_email_format.go`
 - 管理端批量删用户：`POST /api/v1/admin/users/batch-delete`
 - 登录防护：账号名（邮箱 @ 前）含 `admin` 且凭据错误时，可信公网客户端 IP 自动封禁 24 小时，来源 `admin_login_failure`；创建及拦截均使用可信代理链，跳过内网/回环地址，部署须配置 `server.trusted_proxies`；同 IP 原子去重，尊重手动禁用，不改普通账号/验证码/服务异常行为。
+- `/admin/ip-bans` 的 `effective` 仅为筛选条件（启用且永久或尚未到期）。同 IP 注册限制默认关闭，使用认证路由的可信地址及建号事务锁，邮箱与第三方新用户共用滚动窗口；不拦已有用户登录、管理员建号，不下发限额原因或参数。保留迁移 `265_registration_ip_events.sql` 和管理员专用设置，详见 `docs/FORK_VS_UPSTREAM.md` §8.3。
 
 ### 其他 Fork 定制
 

@@ -101,7 +101,14 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 		}
 	}
 
+	digest, policy, err := registrationPolicy(txCtx, txClient)
+	if err != nil {
+		return err
+	}
 	lockKeys := []string{normalizedEmailUniquenessLockKey(userIn.Email)}
+	if digest != "" {
+		lockKeys = append(lockKeys, "registration-ip:"+digest)
+	}
 	if guardEmailAlias {
 		// 别名变体的字面量不同，唯一索引无法兜底；用收件箱身份锁把同一收件箱的并发注册串行化。
 		lockKeys = append(lockKeys, emailAliasUniquenessLockKey(userIn.Email))
@@ -144,6 +151,12 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 		}
 	}
 
+	if digest != "" {
+		if err := checkRegistrationLimit(txCtx, txClient, digest, policy); err != nil {
+			return err
+		}
+	}
+
 	created, err := txClient.User.Create().
 		SetEmail(userIn.Email).
 		SetUsername(userIn.Username).
@@ -168,6 +181,12 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 	}
 	if err := ensureEmailAuthIdentityWithClient(txCtx, txClient, created.ID, created.Email, "user_repo_create"); err != nil {
 		return err
+	}
+
+	if digest != "" {
+		if err := recordRegistration(txCtx, txClient, created.ID, digest); err != nil {
+			return err
+		}
 	}
 
 	if ownedTx != nil {

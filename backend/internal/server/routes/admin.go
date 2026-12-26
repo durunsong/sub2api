@@ -205,6 +205,8 @@ func registerIPBanRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	ipBans := admin.Group("/ip-bans")
 	{
 		ipBans.GET("", h.Admin.IPBan.List)
+		ipBans.GET("/registration-limit", h.Admin.IPBan.GetRegistrationLimit)
+		ipBans.PUT("/registration-limit", h.Admin.IPBan.UpdateRegistrationLimit)
 		ipBans.GET("/:id", h.Admin.IPBan.GetByID)
 		ipBans.POST("", h.Admin.IPBan.Create)
 		ipBans.PUT("/:id", h.Admin.IPBan.Update)

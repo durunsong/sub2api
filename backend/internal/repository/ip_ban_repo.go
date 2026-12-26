@@ -66,7 +66,11 @@ func (r *ipBanRepository) List(ctx context.Context, params pagination.Pagination
 		args = append(args, "%"+filters.Search+"%")
 		where += fmt.Sprintf(" AND (pattern ILIKE $%d OR ua_pattern ILIKE $%d OR reason ILIKE $%d)", len(args), len(args), len(args))
 	}
-	if filters.Status != "" {
+	if filters.Status == "effective" {
+		// Use the same cutoff for the total and the page, including permanent rules.
+		args = append(args, service.IPBanStatusActive, time.Now())
+		where += fmt.Sprintf(" AND status = $%d AND (expires_at IS NULL OR expires_at > $%d)", len(args)-1, len(args))
+	} else if filters.Status != "" {
 		args = append(args, filters.Status)
 		where += fmt.Sprintf(" AND status = $%d", len(args))
 	}

@@ -3104,10 +3104,14 @@ type oauthPendingFlowUserRepo struct {
 var _ service.RegistrationEmailDomainRepository = (*oauthPendingFlowUserRepo)(nil)
 
 type oauthPendingFlowUserRepoOptions struct {
+	createErr                           error
 	rejectDeleteWhileAuthIdentityExists bool
 }
 
 func (r *oauthPendingFlowUserRepo) Create(ctx context.Context, user *service.User) error {
+	if r.options.createErr != nil {
+		return r.options.createErr
+	}
 	entity, err := r.client.User.Create().
 		SetEmail(user.Email).
 		SetUsername(user.Username).

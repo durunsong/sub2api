@@ -46,7 +46,27 @@ export async function deleteRule(id: number): Promise<{ message: string }> {
   return data
 }
 
+export interface RegistrationLimit {
+  enabled: boolean
+  window_hours: number
+  max_accounts: number
+}
+
+const registrationLimitPath = '/admin/ip-bans/registration-limit'
+
+export async function getRegistrationLimit(): Promise<RegistrationLimit> {
+  const { data } = await apiClient.get<RegistrationLimit>(registrationLimitPath)
+  return data
+}
+
+export async function updateRegistrationLimit(request: RegistrationLimit): Promise<RegistrationLimit> {
+  const { data } = await apiClient.put<RegistrationLimit>(registrationLimitPath, request)
+  return data
+}
+
 const ipBansAPI = {
+  getRegistrationLimit,
+  updateRegistrationLimit,
   list,
   getById,
   create,

@@ -502,6 +502,13 @@ backend/migrations/160_extend_access_ban_rules.sql        # rule_type / ua_patte
 - 中间件注册位置在 `routes` / `middleware` 链 — merge 后确认 `IPBanGuard` 仍在 Gateway 与 Auth 路由上
 - 勿将 `IPBanService` 从 `AuthService` 构造中移除
 
+#### 生效筛选和同 IP 注册限制（2026-12-26）
+
+- `/admin/ip-bans` 的“启用+没过期”传 `status=effective`，计数和分页共享 `active` 且永久或严格未过期的条件。原 `active` 仍包括过期规则，不新增持久化状态。
+- 管理员 `GET/PUT /api/v1/admin/ip-bans/registration-limit` 单独读写 `registration_ip_limit`，默认关闭，预填 24 小时、3 个账号。窗口 1–720 小时，名额 1–10000。保存后后续建号读取新配置，无须重启。只统计启用期间新建且未删除的自助账号，不回填；关闭不记录，重新开启时仍计算窗口内的已有记录。
+- 认证路由用 `GetTrustedClientIP`，IPv4 映射地址归一。启用前确认 `server.trusted_proxies` 和代理转发链，避免整站被识别为同一出口。共享 IP 共用额度。仅邮箱和第三方自助建号受限，已有账号登录、管理员建号和发码不扣名额。保留原有独立请求频率限制。达到名额只返回 `REGISTRATION_UNAVAILABLE` 和联系管理员提示，无阈值、地址、重试时间，不自动封禁。
+- 新迁移 `265_registration_ip_events.sql` 独立建表。按地址摘要复用事务级锁，建号、事件与外层邀请码事务一起提交或回滚；补偿删除的账号不占名额。仅存用户 ID、地址摘要、时间；摘要仍属敏感数据。启用后每次成功建号最多清理 100 条超过 720 小时的事件，停用或无新增时不会主动清理。发布前备份并验证新迁移，回退可先关闭策略，保留表和设置。详见[变更设计](../openspec/changes/limit-registration-by-ip/design.md)。
+
 #### 登录失败自动封禁（2026-09-05）
 
 - `POST /api/v1/auth/login` 在验证码通过后，邮箱账号名（`@` 前，忽略大小写）包含 `admin` 且返回 `INVALID_CREDENTIALS` 时，自动写入现有 `ip_bans` 表，封禁单个公网 IP 24 小时。普通账号、验证码失败、账号已停用但密码正确、数据库/Token 服务异常不触发。
