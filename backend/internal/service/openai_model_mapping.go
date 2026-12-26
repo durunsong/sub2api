@@ -75,6 +75,15 @@ func isKimiK31Model(model string) bool {
 	return kimiK31APIModelID(model) != ""
 }
 
+// kimiK32FlashAPIModelID recognizes both the pay-as-you-go (kimi-k3.2-flash)
+// and Coding Plan (k3.2-flash) IDs, including provider-qualified names.
+func kimiK32FlashAPIModelID(model string) string {
+	if strings.TrimPrefix(strings.ToLower(lastOpenAIModelSegment(model)), "kimi-") == "k3.2-flash" {
+		return "kimi-k3.2-flash"
+	}
+	return ""
+}
+
 // isOpenAIOAuthServableModel 判断「空 model_mapping 的 OpenAI OAuth 账号」能否
 // 服务请求模型。空映射默认仍是「允许」，仅排除明确属于其他厂商家族的模型
 // （deepseek-*/glm-*、以及 Kimi Code 官方 bare ID k3 / k3-256k 等）——这类

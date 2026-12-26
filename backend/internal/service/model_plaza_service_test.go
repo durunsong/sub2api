@@ -281,6 +281,31 @@ func TestListPlazaGroups_OfficialPricingFill(t *testing.T) {
 	require.Nil(t, byName["token-absent"].OfficialPricing)
 }
 
+func TestListPlazaGroups_KimiK32FlashReferenceIgnoresGroupOverride(t *testing.T) {
+	const model = "kimi-k3.2-flash"
+	ch := plazaPricedChannel(1, "ch", []int64{10}, PlatformKimi, model)
+	group := Group{
+		ID: 10, Platform: PlatformKimi, RateMultiplier: 4, DisplayMultiplier: 0.3,
+		ModelPricing: []ChannelModelPricing{{Models: []string{model}, BillingMode: BillingModeToken, InputPrice: testPtrFloat64(5e-6)}},
+	}
+	svc := newPlazaServiceWithBilling([]Channel{ch}, []Group{group}, map[int64]string{10: PlatformKimi}, nil)
+	groups, err := svc.ListGroups(t.Context())
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+	require.Len(t, groups[0].Models, 1)
+	m := &groups[0].Models[0]
+	require.NotNil(t, m.Pricing)
+	require.InDelta(t, 5e-6, *m.Pricing.InputPrice, 1e-15)
+	require.NotNil(t, m.OfficialPricing)
+	require.InDelta(t, 0.30e-6, *m.OfficialPricing.InputPrice, 1e-15)
+	rt := ModelPlazaRuntime{Pricing: PlazaPricingSettings{ExchangeRate: 6}, RechargeMultiplier: 5}
+	ref := rt.SystemReferencePricing(m, &groups[0], nil)
+	require.NotNil(t, ref)
+	require.InDelta(t, 3e-9, *ref.InputPrice, 1e-15)
+	require.InDelta(t, 12e-9, *ref.OutputPrice, 1e-15)
+	require.InDelta(t, 6e-11, *ref.CacheReadPrice, 1e-15)
+}
+
 func TestLookupOfficialPricingIncludesImageTokenRates(t *testing.T) {
 	pricing := newStubPricingServiceFromMap(map[string]*LiteLLMModelPricing{
 		"gpt-image-2": {Mode: "image_generation", InputCostPerImageToken: 8e-6, OutputCostPerImageToken: 30e-6},
