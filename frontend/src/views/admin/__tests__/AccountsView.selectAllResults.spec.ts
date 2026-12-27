@@ -168,6 +168,7 @@ describe('admin AccountsView select all filtered results', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -236,13 +237,17 @@ describe('admin AccountsView select all filtered results', () => {
       include_scheduler_score: '0'
     }))
 
+    vi.useFakeTimers()
+    listAccounts.mockResolvedValueOnce({ items: makeAccounts(1), total: 1, page: 1, page_size: 20, pages: 1 })
     await wrapper.get('[data-test="change-filter"]').trigger('click')
 
     expect(wrapper.get('[data-test="selected-count"]').text()).toBe('0')
     expect(wrapper.get('[data-test="all-results-selected"]').text()).toBe('false')
-    // Finish the filter debounce before the next test resets the API mocks.
-    await vi.waitFor(() => expect(listAccounts).toHaveBeenCalledTimes(3))
+
+    await vi.advanceTimersByTimeAsync(300)
     await flushPromises()
+    expect(wrapper.get('[data-test="total-results"]').text()).toBe('1')
+    expect(listAccounts).toHaveBeenCalledTimes(3)
     wrapper.unmount()
   })
 

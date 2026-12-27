@@ -721,3 +721,25 @@ func TestToUsageFields_ResponseModelSourcePassesThrough(t *testing.T) {
 	require.Equal(t, int64(4), fields.ChannelID)
 	require.Equal(t, BillingModelSourceResponse, fields.BillingModelSource)
 }
+
+func TestGatewayServiceRecordUsage_GeminiGroundingKeepsBaselinePrice(t *testing.T) {
+	logs := &openAIRecordUsageLogRepoStub{inserted: true}
+	users := &openAIRecordUsageUserRepoStub{}
+	svc := newGatewayRecordUsageServiceForTest(logs, users, &openAIRecordUsageSubRepoStub{})
+	cheap, baseline, _, cost := orderedResponseBillingModels(t, svc.billingService, UsageTokens{InputTokens: 100, OutputTokens: 50}, "gemini-3.5-flash-lite", "gemini-4-neon")
+	price := 14.0
+	group := &Group{ID: 12, Platform: PlatformGemini, RateMultiplier: 1.1, SearchPricePer1k: &price}
+	err := svc.RecordUsage(context.Background(), &RecordUsageInput{
+		Result: &ForwardResult{
+			RequestID: "grounded", Model: baseline, UpstreamResponseModel: cheap,
+			Usage: ClaudeUsage{InputTokens: 100, OutputTokens: 50}, geminiGroundingQueryCount: 2,
+		},
+		APIKey: &APIKey{ID: 501, GroupID: &group.ID, Group: group}, User: &User{ID: 601}, Account: &Account{ID: 701, Platform: PlatformGemini},
+		ChannelUsageFields: ChannelUsageFields{ChannelID: 9, OriginalModel: baseline, ChannelMappedModel: baseline, BillingModelSource: BillingModelSourceResponse},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, logs.lastLog)
+	want := cost.ActualCost + 2*price/1000*group.RateMultiplier
+	require.InDelta(t, want, logs.lastLog.ActualCost, 1e-12)
+	require.InDelta(t, want, users.lastAmount, 1e-12)
+}

@@ -14,8 +14,8 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 | 项           | 值                                                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------ |
 | 上游官方     | https://github.com/Wei-Shaw/sub2api                                                                                |
-| 已同步基线   | tag **v0.2.32**                                                                             |
-| 当前 VERSION | `backend/cmd/server/VERSION` = **0.2.32**                                                                          |
+| 已同步基线   | tag **v0.2.33**                                                                             |
+| 当前 VERSION | `backend/cmd/server/VERSION` = **0.2.33**                                                                          |
 | 完整差异文档 | **`docs/FORK_VS_UPSTREAM.md`**（相对历史基线；含 Fork 扩展见文档 §8.2 / §12；快捷清单见 `FORK_CUSTOMIZATIONS.md`） |
 | 快捷索引     | `FORK_CUSTOMIZATIONS.md`                                                                                           |
 
@@ -279,6 +279,8 @@ Access Ban 迁移顺序：`159` 建表 → `160` 扩展 rule_type / ua_pattern�
 
 ## 7. 同步上游
 
+v0.2.33：合入上游拒答风控、流式故障切换、推理与音频兼容、Gemini 搜索计量、支付履约和密码重置域名白名单。保留 Kiro/XorPay/Access Ban、私密工作台隔离、订阅与 UI 定制；私密拒答不得通过增量或终态重新收集原文。两个 `254_*` 迁移按完整文件名并存。见 [同步验证](openspec/changes/sync-upstream-v0-2-33/verification.md)。
+
 v0.2.32：加入 Claude Opus/Sonnet 5.6、Composite 无可用账号错误规则、OpenAI Codex/MiniMax 图像与协议修复、国产模型目录/兜底价格、OAuth PKCE 与会话存储测试、分页下界说明及账号/余额竞态修复。保留 Fork 的 Kiro/XorPay/Access Ban、私密内容隔离、订阅/计费及品牌定制；无新增数据库迁移。见 [同步验证](openspec/changes/sync-upstream-v0-2-32/verification.md)。
 
 v0.2.31：合入进程级热重载、Gemini Interactions、Nano Banana 3 SVG/分层与 8K 定价、OpenAI API Key 显式启用 `video_read` 中继、SearchApi、风控和网关修复。保留私密工作台内容隔离、永久 Token 计费快照、Kiro 粘性时长和订阅全期用量。新增 `253_group_image_price_8k.sql`，与 `253_redeem_email_active_segments.sql` 按完整文件名并存。见 [同步验证](openspec/changes/sync-upstream-v0-2-31/verification.md)。
@@ -297,7 +299,7 @@ v0.2.25 已整合：请求头身份变量及错误详情、上游分组名称/�
 
 见 `docs/FORK_VS_UPSTREAM.md` §14。原则：**Kiro + XorPay + Access Ban + 提示词审计 + 套餐续期 + Ops + UI 品牌等全部定制保留**。
 
-`upstream/main` 可能领先于 v0.2.32；同步时以 release tag 为基线，不带入 tag 后的 `main` 内容，并逐文件保留 Fork 模块。
+`upstream/main` 可能领先于 v0.2.33；同步时以 release tag 为基线，不带入 tag 后的 `main` 内容，并逐文件保留 Fork 模块。
 
 ---
 
