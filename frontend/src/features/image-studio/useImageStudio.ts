@@ -7,6 +7,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { generateImages, imageStudioAPI, imageToDataURL, type StudioModel } from './api'
 import { createImageStudioDB } from './storage'
 import { createTaskOwner } from './taskOwner'
+import { downloadFile } from './download'
 import { prepareImageImport } from './imageImport'
 import { matchesImageStudioUser } from './session'
 import type { ImageAsset, ImageCategory, ImageEdit, ImageHistory, ImagePrompt, ImageSnapshot, ImageTask } from './types'
@@ -387,7 +388,7 @@ function createImageStudioSession() {
   async function deletePrompt(id: string) { await localAction(source => source.deletePrompt(id)) }
   async function exportBackup() {
     if (!db) { localFailure(); return }
-    try { downloadImage(await db.exportBackup(), 'image-studio-backup.json') } catch { localFailure() }
+    try { downloadFile(await db.exportBackup(), 'image-studio-backup.json') } catch { localFailure() }
   }
   async function importBackup(file: Blob) {
     const source = db, currentEpoch = epoch
@@ -463,12 +464,4 @@ function createImageStudioSession() {
     window.removeEventListener('storage', onStorage)
   })
   return { models, enabled, catalogLoading, loading, importing, error, storageError, modelID, prompt, size, quality, count, aspectRatio, resolution, references, layout, history, tasks, completedBatch, externalTasksCount, assets, categories, prompts, categoryID, selectedModel, activeCount, canGenerate, promptTooLong, refresh, submit, cancel, retry, dismissTasks, loadHistory, newDraft, addReferences, removeReference, deleteHistory, favorite, categorize, saveCategory, deleteCategory, saveAsset, deleteAsset, savePrompt, deletePrompt, exportBackup, importBackup, saveUnsaved }
-}
-
-export function downloadImage(image: Blob, name = `image-${Date.now()}.${image.type === 'image/jpeg' ? 'jpg' : image.type === 'image/webp' ? 'webp' : 'png'}`) {
-  const url = URL.createObjectURL(image)
-  const link = document.createElement('a')
-  link.href = url; link.download = name
-  document.body.appendChild(link); link.click(); link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

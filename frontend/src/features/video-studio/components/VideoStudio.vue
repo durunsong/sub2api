@@ -5,6 +5,7 @@ import Icon from '@/components/icons/Icon.vue';
 import PromptLibraryDialog from '@/features/prompt-library/PromptLibraryDialog.vue';
 import BaseDialog from '@/components/common/BaseDialog.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import { downloadImage } from '@/features/image-studio/download';
 import ImagePreview from '@/features/image-studio/components/ImagePreview.vue';
 import { createImageStudioDB } from '@/features/image-studio/storage';
 import { useAuthStore } from '@/stores/auth';
@@ -188,7 +189,7 @@ function pause() { for (const row of studio.entries)
   <BaseDialog :show="!!videoPreview" :title="videoPreview?.name || t('videoStudio.videoTab')" @close="videoPreview=null">
 <VideoMedia v-if="videoPreview" :blob="videoPreview.blob" kind="video" controls class="w-full" />
 </BaseDialog>
-  <ImagePreview v-if="preview" show :images="preview.images" :initial-index="preview.index" :captions="preview.captions" @close="preview=null" @download="download($event,`reference.${$event.type.split('/')[1] || 'png'}`)" />
+  <ImagePreview v-if="preview" show :images="preview.images" :initial-index="preview.index" :captions="preview.captions" @close="preview=null" @download="downloadImage($event,`reference.${$event.type.split('/')[1] || 'png'}`)" />
   <ConfirmDialog :show="!!confirmation" :title="t(confirmation?.deleteRecord ? 'videoStudio.deleteRecord' : 'common.confirm')" :danger="confirmation?.deleteRecord" :confirm-text="confirmation?.deleteRecord ? t('common.delete') : undefined" :message="confirmation?.message || ''" @confirm="confirm" @cancel="confirmation=null" />
  </section>
 </template>

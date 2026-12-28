@@ -1,18 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useAttrs, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ImageLoadingSkeleton from '@/components/common/ImageLoadingSkeleton.vue'
 
 const props = defineProps<{ blob: Blob; alt: string; eager?: boolean }>()
 const emit = defineEmits<{ load: [image: HTMLImageElement]; error: [] }>()
-defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
 const { t } = useI18n()
 const url = ref('')
 const state = ref<'loading' | 'loaded' | 'failed'>('loading')
 const image = ref<HTMLImageElement>()
 const retryKey = ref(0)
-const hasAspectClass = computed(() => /(?:^|\s)aspect-(?:square|video|\[)/.test(String(attrs.class ?? '')))
 
 function release() {
   if (url.value) URL.revokeObjectURL(url.value)
@@ -47,9 +44,7 @@ onBeforeUnmount(release)
 
 <template>
   <span
-    class="blob-image-frame"
-    :class="attrs.class"
-    :style="[attrs.style, state === 'loading' && !hasAspectClass ? { aspectRatio: '4 / 3', minHeight: '6rem' } : undefined]"
+    class="blob-image-frame relative block"
     :data-image-loading="state === 'loading'"
     :data-image-error="state === 'failed'"
     :aria-busy="state === 'loading'"
@@ -58,7 +53,6 @@ onBeforeUnmount(release)
     <img
       :key="retryKey"
       ref="image"
-      v-bind="attrs"
       :src="url"
       :alt="alt"
       :loading="eager ? 'eager' : 'lazy'"
@@ -77,3 +71,15 @@ onBeforeUnmount(release)
     >{{ t('common.retry') }}</button>
   </span>
 </template>
+
+<style scoped>
+/* The frame owns positioning and transforms. Only inherit sizing and cropping. */
+.blob-image-frame > img {
+  width: inherit;
+  height: inherit;
+  max-height: inherit;
+  aspect-ratio: inherit;
+  object-fit: inherit;
+  border-radius: inherit;
+}
+</style>

@@ -89,10 +89,13 @@ function zoomTo(value: number, point?: { x: number; y: number }) {
 function wheel(event: WheelEvent) { zoomTo(zoom.value * Math.exp(-event.deltaY * 0.002), { x: event.clientX, y: event.clientY }) }
 function pointerDown(event: PointerEvent) {
   if (!ready.value || (event.pointerType === 'mouse' && event.button !== 0)) return
-  event.preventDefault()
+  // Keep native image long-press and implicit touch capture for mobile save menus.
+  if (event.pointerType !== 'touch') {
+    event.preventDefault()
+    stage.value?.setPointerCapture(event.pointerId)
+  }
   stage.value?.focus({ preventScroll: true })
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-  stage.value?.setPointerCapture(event.pointerId)
 }
 function pointerMove(event: PointerEvent) {
   const before = pointers.get(event.pointerId)
@@ -212,14 +215,14 @@ onBeforeUnmount(() => {
           <button v-tooltip v-for="(blob, itemIndex) in images" :key="itemIndex" type="button" :aria-label="t('imageStudio.previewNumber', { number: itemIndex + 1 })" :aria-pressed="index === itemIndex" class="preview-thumbnail" :class="{ active: index === itemIndex }" @click="select(itemIndex)"><BlobImage :blob="blob" :alt="''" class="h-full w-full object-contain" /></button>
         </div>
         <details v-if="caption" open class="preview-caption"><summary>{{ t('imageStudio.imageDescription') }}</summary><p>{{ caption }}</p></details>
-        <p class="preview-hint"><span class="hidden md:inline">{{ t('imageStudio.previewKeyboardHint') }}</span><span class="md:hidden">{{ t('imageStudio.previewTouchHint') }}</span></p>
+        <p class="preview-hint"><span class="preview-keyboard-hint">{{ t('imageStudio.previewKeyboardHint') }}</span><span class="preview-touch-hint">{{ t('imageStudio.previewTouchHint') }}</span></p>
       </aside>
     </div>
   </BaseDialog>
 </template>
 
 <style scoped>
-.image-preview { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(180px, 1fr) auto; gap: 12px; height: min(76dvh, 880px); min-height: 280px; }
+.image-preview { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(180px, 1fr) auto; gap: 12px; height: min(76dvh, 880px); max-height: calc(95dvh - 116px); }
 .preview-viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 8px; }
 .preview-sidebar { @apply flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto; max-height: 24dvh; }
 .preview-toolbar, .preview-zoom { @apply flex shrink-0 items-center gap-1 text-gray-700 dark:text-dark-100; }
@@ -228,17 +231,26 @@ onBeforeUnmount(() => {
 .preview-stage { @apply relative min-h-20 flex-1 overflow-hidden rounded-lg border border-gray-200 bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-dark-700 dark:bg-dark-950; touch-action: none; overscroll-behavior: contain; }
 .preview-stage.is-zoomed { cursor: grab; }
 .preview-stage.is-zoomed:active { cursor: grabbing; }
-.preview-image { position: absolute; top: 50%; left: 50%; max-width: none; max-height: none; transform-origin: center; user-select: none; pointer-events: none; }
+.preview-image { position: absolute; top: 50%; left: 50%; max-width: none; max-height: none; transform-origin: center; user-select: none; -webkit-touch-callout: default; }
 .preview-message { @apply absolute inset-0 flex flex-col items-center justify-center p-5 text-center text-sm leading-6 text-gray-600 dark:text-dark-300; }
 .preview-info { @apply shrink-0 text-xs leading-5 text-gray-600 dark:text-dark-300; }
 .preview-hint { @apply mt-auto text-xs leading-6 text-gray-500 dark:text-dark-300; }
+.preview-keyboard-hint { display: none; }
+@media (min-width: 768px) and (pointer: fine) {
+  .preview-keyboard-hint { display: inline; }
+  .preview-touch-hint { display: none; }
+}
 .preview-thumbnails { @apply flex shrink-0 gap-2 overflow-x-auto p-1; }
 .preview-thumbnail { @apply h-12 w-12 shrink-0 overflow-hidden rounded-md border-2 border-transparent bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:bg-dark-950; }
 .preview-thumbnail.active { @apply border-primary-500; }
 .preview-caption { @apply shrink-0 text-xs leading-5 text-gray-600 dark:text-dark-300; }
 .preview-caption summary { @apply cursor-pointer rounded py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500; }
 .preview-caption p { @apply mt-2 whitespace-pre-wrap break-words; overflow-wrap: anywhere; }
-@media (min-width: 768px) {
+/* Reserve the dialog header, body padding and borders at each BaseDialog breakpoint. */
+@media (min-width: 640px) {
+  .image-preview { max-height: calc(90dvh - 132px); }
+}
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
   .image-preview { grid-template-columns: minmax(0, 1fr) 288px; grid-template-rows: auto minmax(0, 1fr); column-gap: 24px; }
   .preview-viewer { grid-column: 1; grid-row: 1 / -1; }
   .preview-toolbar { grid-column: 2; grid-row: 1; }
@@ -247,10 +259,13 @@ onBeforeUnmount(() => {
   .preview-thumbnail { width: 60px; height: 60px; }
 }
 @media (max-height: 500px) {
-  .image-preview { height: calc(100dvh - 130px); min-height: 180px; }
-  .preview-thumbnails { display: none; }
+  .preview-thumbnails, .preview-zoom input { display: none; }
 }
-@media (min-width: 768px) and (max-height: 500px) {
-  .preview-zoom input { display: none; }
+@media (min-width: 560px) and (max-width: 767px) and (max-height: 500px) {
+  .image-preview { grid-template-columns: minmax(0, 1fr) 240px; column-gap: 12px; }
+}
+@media (max-width: 364px), (max-height: 500px) {
+  .preview-zoom .preview-control { padding-inline: 4px; }
+  .preview-zoom output { width: 40px; }
 }
 </style>

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import ResultBatch from '../ResultBatch.vue'
 import { groupResults } from '../../batches'
 import type { ImageHistory } from '../../types'
-vi.mock('../../useImageStudio', () => ({ downloadImage: vi.fn() }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 const record = (id: string, index: number): ImageHistory => ({ id, createdAt: 1, batch: { id: 'batch', index, total: 3 }, snapshot: { groupID: 1, model: 'image', prompt: 'Test', size: 'auto', quality: 'auto', count: 1 }, images: [new Blob(['png'], { type: 'image/png' })], references: [], status: 'success', favorite: false, categoryID: null })
 function render() {

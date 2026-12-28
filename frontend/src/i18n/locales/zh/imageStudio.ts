@@ -137,7 +137,7 @@ export default {
     "previewFailed": "图片无法显示，请重试或下载原文件检查。",
     "retryPreview": "重新读取",
     "previewKeyboardHint": "← → 切图 · + − 缩放 · Shift + 方向键移动 · Esc 关闭",
-    "previewTouchHint": "拖动查看 · 双指缩放",
+    "previewTouchHint": "拖动查看 · 双指缩放 · 长按图片可保存",
     "previewGallery": "图片缩略图",
     "previewNumber": "查看第 {number} 张图片",
     "imageDescription": "图片说明 / 提示词",

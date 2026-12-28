@@ -13,7 +13,7 @@ const fixture = vi.hoisted(() => ({ state: {} as Record<string, any>, auth: { us
 vi.mock('vue-i18n', async (original) => ({ ...(await original<typeof import('vue-i18n')>()), useI18n: () => ({ t: (key: string) => key, te: () => true, locale: { value: 'en' } }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ sidebarCollapsed: false, mobileOpen: false }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => fixture.auth }))
-vi.mock('@/features/image-studio/useImageStudio', () => ({ useImageStudio: () => fixture.state, downloadImage: vi.fn() }))
+vi.mock('@/features/image-studio/useImageStudio', () => ({ useImageStudio: () => fixture.state }))
 
 enableAutoUnmount(afterEach)
 let observeSubmit: (visible: boolean) => void = () => {}

@@ -6,8 +6,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import BlobImage from './BlobImage.vue'
 import GenerationPending from './GenerationPending.vue'
-import { downloadImage } from '../useImageStudio'
-import { prepareImageDownload } from '../download'
+import { downloadImage, prepareImageDownload } from '../download'
 import type { ResultBatch } from '../batches'
 
 const props = defineProps<{ group: ResultBatch; elapsed?: string }>()
@@ -41,7 +40,8 @@ async function download() {
   downloading.value = true
   try {
     const result = await prepareImageDownload(selection.map(image => image.blob))
-    if (alive) { downloadImage(result.blob, result.name); choosing.value = false }
+    if (alive) await downloadImage(result.blob, result.name)
+    if (alive) choosing.value = false
   } catch { if (alive) emit('notice', t('imageStudio.downloadFailed')) }
   finally { if (alive) downloading.value = false }
 }

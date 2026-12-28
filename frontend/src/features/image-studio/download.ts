@@ -4,6 +4,36 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   return value >>> 0
 })
 const extension = (image: Blob) => image.type === 'image/jpeg' ? 'jpg' : image.type === 'image/webp' ? 'webp' : 'png'
+
+export function downloadFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.appendChild(link)
+  try { link.click() } finally {
+    link.remove()
+    // Allow mobile browsers time to hand the Blob to their download manager.
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
+  }
+}
+
+export async function downloadImage(image: Blob, name = `image-${Date.now()}.${extension(image)}`) {
+  if (image.type.startsWith('image/') && window.matchMedia?.('(pointer: coarse)').matches && navigator.share && navigator.canShare) {
+    try {
+      const data = { files: [new File([image], name, { type: image.type })] }
+      if (navigator.canShare(data)) {
+        await navigator.share(data)
+        return
+      }
+    } catch (error) {
+      // Cancelling the system sheet must not trigger a second save.
+      if (error instanceof DOMException && error.name === 'AbortError') return
+    }
+  }
+  downloadFile(image, name)
+}
+
 function readBytes(blob: Blob): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()

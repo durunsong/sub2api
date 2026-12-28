@@ -137,7 +137,7 @@ export default {
     "previewFailed": "This image could not be displayed. Retry or download the original to inspect it.",
     "retryPreview": "Reload image",
     "previewKeyboardHint": "← → navigate · + − zoom · Shift + arrows pan · Esc close",
-    "previewTouchHint": "Drag to pan · Pinch to zoom",
+    "previewTouchHint": "Drag to pan · Pinch to zoom · Hold the image to save",
     "previewGallery": "Image thumbnails",
     "previewNumber": "View image {number}",
     "imageDescription": "Description / prompt",
