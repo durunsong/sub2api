@@ -1,5 +1,5 @@
 // Import formats are wider than the persisted/upstream contract: only rasterized PNG/JPEG leave here.
-export const IMAGE_IMPORT_ACCEPT = 'image/*,.heic,.heif,.avif,.tif,.tiff,.bmp,.gif,.ico'
+export const IMAGE_IMPORT_ACCEPT = 'image/*,.heic,.heif,.avif,.jpg,.jpeg,.png,.webp,.tif,.tiff,.bmp,.gif,.ico'
 const MAX_INPUT_BYTES = 32 * 1024 * 1024
 const MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 const MAX_EDGE = 4096
@@ -45,7 +45,54 @@ function checkDimensions(width: number, height: number) {
     width > 32768 || height > 32768 || width * height > MAX_PIXELS) fail('importDimensions')
 }
 
-type DecodedImage = { source: CanvasImageSource; width: number; height: number; orientation?: number; close: () => void }
+// Best effort on a bounded prefix only. Metadata may be missing or late; always recheck the decoded image.
+function checkHeader(type: string, header: ArrayBuffer) {
+  const v = new DataView(header), n = v.byteLength
+  const text = (i: number) => String.fromCharCode(...new Uint8Array(header, i, 4))
+  if (type === 'image/png' && n >= 24 && text(12) === 'IHDR') checkDimensions(v.getUint32(16), v.getUint32(20))
+  if (type === 'image/gif' && n >= 10) checkDimensions(v.getUint16(6, true), v.getUint16(8, true))
+  if (type === 'image/bmp' && n >= 26 && v.getUint32(14, true) >= 40) checkDimensions(v.getUint32(18, true), Math.abs(v.getInt32(22, true)))
+  if (type === 'image/webp' && n >= 30) {
+    const chunk = text(12)
+    if (chunk === 'VP8X') checkDimensions(1 + (v.getUint32(24, true) & 0xffffff), 1 + (v.getUint32(26, true) >>> 8))
+    if (chunk === 'VP8 ') checkDimensions(v.getUint16(26, true) & 0x3fff, v.getUint16(28, true) & 0x3fff)
+    if (chunk === 'VP8L') {
+      const bits = v.getUint32(21, true)
+      checkDimensions(1 + (bits & 0x3fff), 1 + ((bits >>> 14) & 0x3fff))
+    }
+  }
+  if (type === 'image/jpeg') {
+    for (let i = 2; i + 9 <= n && v.getUint8(i) === 0xff;) {
+      const marker = v.getUint8(i + 1), length = v.getUint16(i + 2)
+      if (marker === 0xff) { i++; continue }
+      if (marker === 0xda || length < 2) break
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+        checkDimensions(v.getUint16(i + 7), v.getUint16(i + 5))
+        break
+      }
+      i += 2 + length
+    }
+  }
+  if (type === 'image/heic' || type === 'image/avif') {
+    // Walk only the ISO image property path, never search arbitrary compressed data for tags.
+    const path = ['meta', 'iprp', 'ipco', 'ispe']
+    const visit = (start: number, end: number, depth: number) => {
+      for (let i = start; i + 8 <= end;) {
+        const size = v.getUint32(i)
+        if (size < 8) break
+        if (text(i + 4) === path[depth]) {
+          const next = Math.min(i + size, end)
+          if (depth < 3) visit(i + (depth === 0 ? 12 : 8), next, depth + 1)
+          else if (i + 20 <= next) checkDimensions(v.getUint32(i + 12), v.getUint32(i + 16))
+        }
+        i += size
+      }
+    }
+    visit(0, n, 0)
+  }
+}
+
+type DecodedImage = { source: CanvasImageSource; png?: Blob; width: number; height: number; orientation?: number; close: () => void }
 
 async function decodeNative(blob: Blob): Promise<DecodedImage> {
   if (typeof createImageBitmap === 'function') {
@@ -137,7 +184,8 @@ async function decode(blob: Blob, type: string): Promise<DecodedImage> {
     if (type !== 'image/heic') fail('importDecode')
     const { heicTo } = await import('heic-to/csp')
     const png = await heicTo({ blob, type: 'image/png' })
-    return decodeNative(png)
+    if (!png.size || png.type !== 'image/png') fail('importDecode')
+    return { ...await decodeNative(png), png }
   }
 }
 
@@ -151,16 +199,19 @@ function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
 async function convert(input: Blob): Promise<Blob> {
   if (!input.size) fail('importDecode')
   if (input.size > MAX_INPUT_BYTES) fail('importTooLarge')
-  const type = imageType(new Uint8Array(await readBytes(input.slice(0, 512))))
+  const header = await readBytes(input.slice(0, 128 * 1024))
+  const type = imageType(new Uint8Array(header, 0, Math.min(512, header.byteLength)))
+  checkHeader(type, header)
   const blob = input.type === type ? input : input.slice(0, input.size, type)
   let decoded: DecodedImage | undefined
   let canvas: HTMLCanvasElement | undefined
   try {
     decoded = await decode(blob, type)
     checkDimensions(decoded.width, decoded.height)
-    if ((type === 'image/png' || type === 'image/jpeg') && blob.size <= MAX_OUTPUT_BYTES && Math.max(decoded.width, decoded.height) <= MAX_EDGE) return blob
+    const compatible = type === 'image/png' || type === 'image/jpeg' ? blob : decoded.png
+    if (compatible && compatible.size <= MAX_OUTPUT_BYTES && Math.max(decoded.width, decoded.height) <= MAX_EDGE) return compatible
     canvas = document.createElement('canvas')
-    const context = canvas.getContext('2d', { willReadFrequently: true })
+    const context = canvas.getContext('2d')
     if (!context) fail('importDecode')
     let scale = Math.min(1, MAX_EDGE / Math.max(decoded.width, decoded.height))
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -174,10 +225,7 @@ async function convert(input: Blob): Promise<Blob> {
       const orientation = decoded.orientation ?? 1
       if (transforms[orientation]) context.transform(...transforms[orientation])
       context.drawImage(decoded.source, 0, 0, orientation >= 5 ? h : w, orientation >= 5 ? w : h)
-      const pixels = context.getImageData(0, 0, w, h).data
-      let transparent = false
-      for (let i = 3; i < pixels.length; i += 4) { if (pixels[i] !== 255) { transparent = true; break } }
-      const output = await encode(canvas, transparent ? 'image/png' : 'image/jpeg')
+      const output = await encode(canvas, type === 'image/jpeg' ? 'image/jpeg' : 'image/png')
       if (output.size <= MAX_OUTPUT_BYTES) return output
       scale *= 0.75
     }

@@ -5,6 +5,7 @@ import Select from '@/components/common/Select.vue';
 import Icon from '@/components/icons/Icon.vue';
 import FrameIcon from '@/components/studio/FrameIcon.vue';
 import { vTooltip } from '@/components/common/tooltip';
+import { IMAGE_IMPORT_ACCEPT, isImageImportFile } from '@/features/image-studio/imageImport';
 import VideoMedia from './VideoMedia.vue';
 import VideoSettings from './VideoSettings.vue';
 import { inferVideoRatio, videoPromptLimit, type VideoOptions } from '../parameters';
@@ -17,6 +18,7 @@ const props = defineProps<{
     parameters: VideoParameters;
     references: VideoReference[];
     canGenerate: boolean;
+    importing?: boolean;
     running: boolean;
     inline: boolean;
     active?: boolean;
@@ -93,7 +95,7 @@ onBeforeUnmount(() => {
 function input(event: Event) { const value = (event.target as HTMLTextAreaElement).value; emit('update:prompt', value); mention.value = value.slice(0, (event.target as HTMLTextAreaElement).selectionStart).endsWith('@') && !!props.references.length; }
 async function insertReference(index: number) { const el = text.value; if (!el)
     return; const pos = el.selectionStart; const before = props.prompt.slice(0, pos); const label = t('videoStudio.referenceNumber', { n: index + 1 }); const value = before.replace(/@$/, '') + label + ' ' + props.prompt.slice(pos); emit('update:prompt', value); mention.value = false; await nextTick(); el.focus(); el.setSelectionRange(before.length + label.length, before.length + label.length); }
-function paste(event: ClipboardEvent) { const files = Array.from(event.clipboardData?.files || []).filter(f => f.type.startsWith('image/')); if (files.length) {
+function paste(event: ClipboardEvent) { const files = Array.from(event.clipboardData?.files || []).filter(isImageImportFile); if (files.length) {
     event.preventDefault();
     emit('files', files);
 } }
@@ -107,16 +109,17 @@ function paste(event: ClipboardEvent) { const files = Array.from(event.clipboard
 </button>
     <div v-for="(item,index) in references" :key="item.id" class="video-reference group">
 <button type="button" :aria-label="t('videoStudio.previewReference',{n:index+1})" @click="emit('preview',index)">
-<VideoMedia :blob="item.blob" kind="image" :alt="item.name" />
+<VideoMedia :blob="item.blob" kind="image" :alt="item.name" class="h-full w-full object-cover" />
 </button>
 <span>{{parameters.mode==='frames' && index<2?t(index===0?'videoStudio.firstFrame':'videoStudio.lastFrame'):index+1}}</span>
 <button v-tooltip="t('videoStudio.removeReference')" type="button" class="reference-remove" :aria-label="t('videoStudio.removeReference')" @click="emit('remove',item.id)">
 <Icon name="x" size="xs" />
 </button>
 </div>
-    <span v-if="options" class="text-xs text-gray-500 dark:text-gray-400">{{t(references.length > options.limit ? 'videoStudio.excessReferences' : 'videoStudio.referenceHint',{count:options.limit})}}</span>
+    <span v-if="importing" role="status" class="text-xs text-primary-600 dark:text-primary-300">{{t('imageStudio.importing')}}</span>
+    <span v-else-if="options" class="text-xs text-gray-500 dark:text-gray-400">{{t(references.length > options.limit ? 'videoStudio.excessReferences' : 'videoStudio.referenceHint',{count:options.limit})}}</span>
    </div>
-   <input ref="upload" hidden type="file" accept="image/png,image/jpeg,image/webp" multiple @change="emit('files',Array.from(($event.target as HTMLInputElement).files || [])); ($event.target as HTMLInputElement).value=''" />
+   <input ref="upload" hidden type="file" :accept="IMAGE_IMPORT_ACCEPT" multiple @change="emit('files',Array.from(($event.target as HTMLInputElement).files || [])); ($event.target as HTMLInputElement).value=''" />
    <div class="relative">
 <textarea ref="text" :value="prompt" :maxlength="videoPromptLimit" :aria-invalid="prompt.length > videoPromptLimit" class="video-prompt" :placeholder="t('videoStudio.promptPlaceholder')" :aria-label="t('videoStudio.prompt')" @input="input" @keydown.ctrl.enter.prevent="emit('generate')" @keydown.meta.enter.prevent="emit('generate')">
 </textarea>
@@ -174,12 +177,14 @@ function paste(event: ClipboardEvent) { const files = Array.from(event.clipboard
   @apply relative h-12 w-11 shrink-0 overflow-hidden rounded-sm border border-gray-200 dark:border-dark-600}
 .video-reference>button:first-child {
   @apply block h-full w-full}
-.video-reference :deep(img) {
-  @apply h-full w-full object-cover}
 .video-reference>span {
-  @apply absolute bottom-0 left-0 bg-black/70 px-1 text-[10px] text-white}
+  @apply pointer-events-none absolute bottom-0 left-0 bg-black/70 px-1 text-[10px] text-white}
 .reference-remove {
   @apply absolute right-0 top-0 rounded-full bg-white/90 p-1 text-gray-900 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100}
+@media (hover: none), (pointer: coarse) {
+  .video-reference { @apply h-16 w-16 }
+  .reference-remove { @apply grid h-7 w-7 place-items-center opacity-100 }
+}
 .video-prompt {
   @apply block min-h-14 max-h-40 w-full resize-y border-0 bg-transparent px-1 py-1 text-[15px] leading-6 outline-none placeholder:text-gray-500 dark:placeholder:text-gray-400}
 .video-composer-tools {

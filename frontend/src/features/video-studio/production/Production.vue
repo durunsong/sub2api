@@ -5,6 +5,7 @@ import { getModelPlaza, type ModelPlazaGroup } from '@/api/modelPlaza'
 import { usageAPI } from '@/api/usage'
 import type { UsageLog } from '@/types'
 import { imageStudioAPI, type StudioModel, type WorkflowModel } from '@/features/image-studio/api'
+import { imageImportError } from '@/features/image-studio/importBatch'
 import { IMAGE_IMPORT_ACCEPT, prepareImageImport } from '@/features/image-studio/imageImport'
 import { createImageStudioDB } from '@/features/image-studio/storage'
 import { createVideoStudioDB } from '../storage'
@@ -137,6 +138,7 @@ let timer: ReturnType<typeof setTimeout> | undefined,
   exporting: AbortController | undefined
 function explain(err: unknown) {
   const reason = err instanceof Error ? err.message : ''
+  if (imageImportError(err)) return t(reason)
   if (reason.startsWith('board:')) return tr('boardError', { n: reason.split(':')[1] })
   if (reason.startsWith('clip:')) return tr('clipError', { n: reason.split(':')[1] })
   return tr(
@@ -663,7 +665,10 @@ function importScript(file: File) {
 }
 function picture(target: Shot | Version, field: 'frame' | 'tail' | 'image', file: File) {
   void run(async () => {
+    busy.value = t('imageStudio.importing')
     const blob = await prepareImageImport(file)
+    signal.throwIfAborted()
+    if (paused.value) return
     if (field === 'image' && 'description' in target) target.image = blob
     else if (field !== 'image' && 'prompt' in target) setFrame(target, field, blob)
   })

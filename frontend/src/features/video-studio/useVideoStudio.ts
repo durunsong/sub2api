@@ -1,6 +1,8 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { extractApiErrorMessage } from '@/utils/apiError';
 import { useAuthStore } from '@/stores/auth';
+import { prepareImageImport } from '@/features/image-studio/imageImport';
+import { importedFilename, useImportBatch } from '@/features/image-studio/importBatch';
 import { imageToDataURL } from '@/features/image-studio/api';
 import { videoStudioAPI } from './api';
 import { createVideoStudioDB, type VideoStudioDB } from './storage';
@@ -24,6 +26,8 @@ export function useVideoStudio() {
     const sessionID = ref<string>(crypto.randomUUID()), modelID = ref(''), prompt = ref(''), parameters = ref<VideoParameters>(normalizeParameters()), references = shallowRef<VideoReference[]>([]);
     const active = ref<string[]>([]), unsaved = shallowRef<Record<string, VideoRecord>>({});
     const ready = ref(false);
+    const { importing, importReport, runImport, resetImports } = useImportBatch(error);
+    let draftRevision = 0;
     let db: VideoStudioDB | undefined, epoch = 0, closed = false, saveTimer: ReturnType<typeof setTimeout> | undefined, noticeTimer: ReturnType<typeof setTimeout> | undefined;
     let loadedUserID: number | undefined;
     let refreshVersion = 0;
@@ -43,7 +47,7 @@ export function useVideoStudio() {
     const sessions = computed(() => groupSessions(records.value));
     const currentRunning = computed(() => records.value.some(r => r.sessionId === sessionID.value && active.value.includes(r.id)));
     const referenceLimit = computed(() => options.value?.limit ?? 0);
-    const canGenerate = computed(() => ready.value && !loading.value && enabled.value && !!options.value?.modes.length && !!options.value.resolutions.length && options.value.maxSeconds >= 4 && !!prompt.value.trim() && prompt.value.length <= videoPromptLimit && !currentRunning.value && references.value.length <= referenceLimit.value);
+    const canGenerate = computed(() => ready.value && !importing.value && !loading.value && enabled.value && !!options.value?.modes.length && !!options.value.resolutions.length && options.value.maxSeconds >= 4 && !!prompt.value.trim() && prompt.value.length <= videoPromptLimit && !currentRunning.value && references.value.length <= referenceLimit.value);
     function notify(message: string) { notice.value = message; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { notice.value = ''; }, 5000); }
     function announce() { channel?.postMessage('refresh'); }
     async function refresh() {
@@ -219,38 +223,21 @@ export function useVideoStudio() {
         }
     }
     async function addReferences(files: File[]) {
-        const version = epoch;
-        try {
-            const prepared: VideoReference[] = [];
-            for (const file of files) {
-                if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024)
-                    throw new Error('invalid');
-                const bitmap = await createImageBitmap(file);
-                if (!bitmap.width || !bitmap.height) {
-                    bitmap.close();
-                    throw new Error('invalid');
-                }
-                bitmap.close();
-                prepared.push({ id: crypto.randomUUID(), name: file.name, blob: file });
-            }
-            if (version !== epoch)
-                return;
-            if (references.value.length + prepared.length > referenceLimit.value || [...references.value, ...prepared].reduce((sum, r) => sum + r.blob.size, 0) > 30 * 1024 * 1024) {
-                error.value = 'videoStudio.referenceLimit';
-                return;
-            }
-            references.value = [...references.value, ...prepared];
-            error.value = '';
-        }
-        catch {
-            if (version === epoch)
-                error.value = 'videoStudio.invalidReference';
-        }
+        const version = epoch, revision = draftRevision, userID = auth.user?.id;
+        const stale = () => version !== epoch || revision !== draftRevision || userID !== auth.user?.id;
+        await runImport(files, stale, async file => {
+            if (references.value.length >= referenceLimit.value) return 'videoStudio.referenceLimit';
+            const blob = await prepareImageImport(file);
+            if (stale()) return;
+            const total = references.value.reduce((sum, r) => sum + r.blob.size, blob.size);
+            if (references.value.length >= referenceLimit.value || total > 30 * 1024 * 1024) return 'videoStudio.referenceLimit';
+            references.value = [...references.value, { id: crypto.randomUUID(), name: importedFilename(file.name, blob), blob }];
+        }, 'videoStudio.invalidReference');
     }
     function removeReference(id: string) { references.value = references.value.filter(r => r.id !== id); }
-    function newSession() { sessionID.value = crypto.randomUUID(); prompt.value = ''; references.value = []; error.value = ''; }
-    function openSession(id: string) { sessionID.value = id; error.value = ''; }
-    function reuse(row: VideoRecord) { prompt.value = row.prompt; modelID.value = row.model.id; parameters.value = { ...row.parameters }; references.value = row.references.map(r => ({ ...r })); }
+    function newSession() { draftRevision++; sessionID.value = crypto.randomUUID(); prompt.value = ''; references.value = []; error.value = ''; }
+    function openSession(id: string) { draftRevision++; sessionID.value = id; error.value = ''; }
+    function reuse(row: VideoRecord) { draftRevision++; prompt.value = row.prompt; modelID.value = row.model.id; parameters.value = { ...row.parameters }; references.value = row.references.map(r => ({ ...r })); }
     function forgetRecord(id: string) {
         stop(id);
         controllers.delete(id);
@@ -327,23 +314,23 @@ export function useVideoStudio() {
             storageError.value = 'videoStudio.storageFailed';
     } }
     async function uploadAssets(files: File[]) {
-        const local = db, version = epoch;
-        if (!local)
-            return;
-        try {
-            for (const file of files) {
-                if (!['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm'].includes(file.type) || !file.size || file.size > (file.type.startsWith('image/') ? 10 : 256) * 1024 * 1024)
-                    throw new Error('invalid');
-                await local.put('assets', { id: crypto.randomUUID(), name: file.name, kind: file.type.startsWith('image/') ? 'image' : 'video', blob: file, createdAt: Date.now() });
-            }
-            if (version === epoch) {
-                await refresh();
-                announce();
-            }
-        }
-        catch {
-            if (version === epoch)
-                storageError.value = 'videoStudio.storageFailed';
+        const local = db, version = epoch, userID = auth.user?.id;
+        if (!local) return;
+        const stale = () => version !== epoch || userID !== auth.user?.id;
+        let saved = false;
+        await runImport(files, stale, async file => {
+            const video = file.type.startsWith('video/');
+            if (video && (!['video/mp4', 'video/webm'].includes(file.type) || !file.size || file.size > 256 * 1024 * 1024))
+                return 'videoStudio.invalidAssetVideo';
+            const blob = video ? file : await prepareImageImport(file);
+            if (stale()) return;
+            const name = video ? file.name : importedFilename(file.name, blob);
+            await local.put('assets', { id: crypto.randomUUID(), name, kind: video ? 'video' : 'image', blob, createdAt: Date.now() });
+            saved = true;
+        }, 'videoStudio.storageFailed');
+        if (saved && !stale()) {
+            await refresh();
+            if (!stale()) announce();
         }
     }
     async function removeLibrary(kind: 'assets' | 'prompts', id: string) { if (!db)
@@ -368,6 +355,7 @@ export function useVideoStudio() {
         const queued = saveQueue;
         ready.value = false;
         epoch++;
+        resetImports();
         const version = epoch;
         for (const c of controllers.values())
             c.abort();
@@ -456,5 +444,5 @@ export function useVideoStudio() {
     watch(() => auth.user?.id, () => { void load(); }, { immediate: true });
     onBeforeUnmount(() => { saveDraft(); closed = true; epoch++; ready.value = false; clearTimeout(saveTimer); clearTimeout(noticeTimer); loadAbort.abort(); for (const c of controllers.values())
         c.abort(); channel?.close(); window.removeEventListener('focus', focus); const local = db; void saveQueue.finally(() => local?.close()); });
-    return { models, enabled, loading, error, storageError, notice, records, assets, prompts, sessionID, modelID, prompt, parameters, references, active, unsaved, entries, sessions, selectedModel, options, currentRunning, canGenerate, referenceLimit, load, submit, resume, stop, saveUnsaved, addReferences, removeReference, newSession, openSession, reuse, deleteRecord, deleteSession, savePrompt, saveAsset, uploadAssets, removeLibrary, refresh };
+    return { models, enabled, loading, importing, importReport, error, storageError, notice, records, assets, prompts, sessionID, modelID, prompt, parameters, references, active, unsaved, entries, sessions, selectedModel, options, currentRunning, canGenerate, referenceLimit, load, submit, resume, stop, saveUnsaved, addReferences, removeReference, newSession, openSession, reuse, deleteRecord, deleteSession, savePrompt, saveAsset, uploadAssets, removeLibrary, refresh };
 }

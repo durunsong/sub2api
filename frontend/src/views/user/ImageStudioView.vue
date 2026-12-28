@@ -12,6 +12,7 @@ import Icon from '@/components/icons/Icon.vue'
 import ImageFramePicker from '@/features/image-studio/components/ImageFramePicker.vue'
 import ImagePreview from '@/features/image-studio/components/ImagePreview.vue'
 import ResultBatch from '@/features/image-studio/components/ResultBatch.vue'
+import { importMessage } from '@/features/image-studio/importBatch'
 import { downloadImage, prepareImageDownload } from '@/features/image-studio/download'
 import { IMAGE_IMPORT_ACCEPT, isImageImportFile } from '@/features/image-studio/imageImport'
 import { groupResults } from '@/features/image-studio/batches'
@@ -189,6 +190,7 @@ const filteredAssets = computed(() => studio.assets.filter(item => item.name.toL
 const allSelected = computed(() => selectableIDs.value.length > 0 && selectableIDs.value.every(id => selected.value.includes(id)))
 const activeCategory = computed(() => studio.categories.find(item => item.id === studio.categoryID))
 const formatError = (value: string) => te(value) ? t(value) : value
+const studioError = computed(() => studio.error === studio.importReport?.reason ? importMessage(studio.importReport, t) : formatError(studio.error))
 const formatDate = (value: number) => new Date(value).toLocaleString(locale.value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 const duration = (task: StudioTask) => {
   const end = task.completedAt ?? (task.status === 'queued' || task.status === 'running' ? now.value : undefined)
@@ -263,9 +265,23 @@ async function pasteImages() {
   const userID = auth.user?.id
   try {
     const items = await navigator.clipboard.read()
-    const blobs = await Promise.all(items.flatMap(item => item.types.filter(type => type.startsWith('image/')).map(type => item.getType(type))))
+    // A clipboard item may offer the same photo as both HEIC and PNG.
+    const blobs: Blob[] = []
+    let unreadable = false
+    for (const item of items) {
+      const types = item.types.filter(type => type.startsWith('image/'))
+      if (!types.length) continue
+      let image: Blob | undefined
+      for (const type of new Set(['image/png', ...types])) {
+        if (!types.includes(type)) continue
+        try { image = await item.getType(type); break } catch { /* Try the next representation. */ }
+      }
+      if (image) blobs.push(image)
+      else unreadable = true
+    }
     if (auth.user?.id !== userID) return
-    if (!blobs.length) { showNotice(t('imageStudio.noClipboardImage')); return }
+    if (unreadable) showNotice(t('imageStudio.clipboardFailed'))
+    if (!blobs.length) { if (!unreadable) showNotice(t('imageStudio.noClipboardImage')); return }
     await studio.addReferences(blobs)
   } catch { showNotice(t('imageStudio.clipboardFailed')) }
 }
@@ -297,17 +313,15 @@ function dragReferences(event: DragEvent, entering = false) {
 async function upload(event: Event, toAssets = false) {
   const input = event.target as HTMLInputElement
   const files = [...(input.files || [])]
-  const userID = auth.user?.id
-  if (toAssets) { for (const file of files) { if (auth.user?.id !== userID) break; await studio.saveAsset(file, file.name) } }
-  else await studio.addReferences(files)
   input.value = ''
+  if (toAssets) await studio.uploadAssets(files)
+  else await studio.addReferences(files)
 }
 async function dropped(event: DragEvent) {
   event.preventDefault()
   referenceDragDepth.value = 0
-  const files = transferImages(event.dataTransfer)
+  const files = event.dataTransfer?.files.length ? Array.from(event.dataTransfer.files) : transferImages(event.dataTransfer)
   if (files.length) await studio.addReferences(files)
-  else if (event.dataTransfer?.files.length) studio.error = 'imageStudio.errors.invalidImage'
 }
 function toggle(id: string) { selected.value = selected.value.includes(id) ? selected.value.filter(value => value !== id) : [...selected.value, id] }
 function toggleAll() { selected.value = allSelected.value ? [] : [...selectableIDs.value] }
@@ -414,7 +428,7 @@ function previewHistory(item: ImageHistory) {
     </header>
     <div id="studio-panel-image" role="tabpanel" aria-labelledby="studio-tab-image" v-show="!inactive" class="image-studio pb-28 text-gray-900 dark:text-gray-100" :class="{ 'is-fullscreen': fullscreen }">
       <div v-if="studio.error || studio.storageError" role="alert" class="mb-4 flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-        <div><p v-if="studio.error">{{ formatError(studio.error) }}</p><p v-if="studio.storageError" class="mt-1">{{ formatError(studio.storageError) }}</p></div>
+        <div><p v-if="studio.error">{{ studioError }}</p><p v-if="studio.storageError" class="mt-1">{{ formatError(studio.storageError) }}</p></div>
         <button class="shrink-0 underline" @click="studio.refresh()">{{ t('imageStudio.refresh') }}</button>
       </div>
       <p v-if="studio.externalTasksCount" role="status" class="mb-4 text-sm text-gray-600 dark:text-dark-300">{{ t('imageStudio.externalTasksHint', { count: studio.externalTasksCount }) }}</p>
@@ -552,7 +566,7 @@ function previewHistory(item: ImageHistory) {
     <BaseDialog close-tooltip :show="assetsOpen" :title="t('imageStudio.assets')" width="wide" @close="assetsOpen = false">
       <div class="mb-4 flex flex-wrap gap-3"><input v-model="assetSearch" class="input min-w-0 flex-1" :aria-label="t('imageStudio.searchAssets')" :placeholder="t('imageStudio.searchAssets')" /><button class="btn btn-primary" @click="assetUploadInput?.click()">{{ t('imageStudio.uploadAsset') }}</button></div>
       <p v-if="studio.importing" role="status" aria-live="polite" class="mb-3 text-sm text-primary-600 dark:text-primary-300">{{ t('imageStudio.importing') }}</p>
-      <p v-if="studio.error" role="alert" class="mb-3 text-sm text-red-600 dark:text-red-300">{{ formatError(studio.error) }}</p>
+      <p v-if="studio.error" role="alert" class="mb-3 text-sm text-red-600 dark:text-red-300">{{ studioError }}</p>
       <div v-if="filteredAssets.length" class="grid grid-cols-2 gap-4 sm:grid-cols-3"><article v-for="asset in filteredAssets" :key="asset.id" class="overflow-hidden rounded-lg border border-gray-200 dark:border-dark-700"><button v-tooltip type="button" data-preview-asset class="preview-trigger" :aria-label="t('imageStudio.previewAsset', { name: asset.name })" @click="setPreview(filteredAssets.map(item => item.image), filteredAssets.map(item => item.name), filteredAssets.findIndex(item => item.id === asset.id))"><BlobImage :blob="asset.image" :alt="asset.name" class="aspect-square w-full object-cover" /><span class="preview-cue"><Icon name="eye" size="xs" />{{ t('imageStudio.previewImage') }}</span></button><div class="flex items-center justify-between gap-2 p-2"><div class="min-w-0"><p class="truncate text-xs">{{ asset.name }}</p><button type="button" class="text-button mt-1 min-h-11" :disabled="!studio.selectedModel?.max_references" @click="studio.addReferences([asset.image]); assetsOpen = false">{{ t('imageStudio.useReference') }}</button></div><button v-tooltip class="icon-button shrink-0" :aria-label="t('imageStudio.deleteAsset')" @click="confirm('imageStudio.deleteAsset', t('imageStudio.deleteAssetConfirm'), () => studio.deleteAsset(asset.id), true)"><Icon name="trash" size="sm" /></button></div></article></div><p v-else class="py-16 text-center text-sm text-gray-500 dark:text-dark-300">{{ assetSearch ? t('imageStudio.noMatches') : t('imageStudio.noAssets') }}</p>
     </BaseDialog>
     <ImagePreview :show="Boolean(preview)" :images="preview?.images || []" :captions="preview?.captions || []" :initial-index="preview?.index || 0" @close="preview = null" @download="downloadImage" />

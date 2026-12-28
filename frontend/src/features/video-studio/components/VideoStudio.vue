@@ -5,6 +5,8 @@ import Icon from '@/components/icons/Icon.vue';
 import PromptLibraryDialog from '@/features/prompt-library/PromptLibraryDialog.vue';
 import BaseDialog from '@/components/common/BaseDialog.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import { importMessage } from '@/features/image-studio/importBatch';
+import { IMAGE_IMPORT_ACCEPT } from '@/features/image-studio/imageImport';
 import { downloadImage } from '@/features/image-studio/download';
 import ImagePreview from '@/features/image-studio/components/ImagePreview.vue';
 import { createImageStudioDB } from '@/features/image-studio/storage';
@@ -35,6 +37,7 @@ const confirmation = ref<{
     deleteRecord?: boolean;
     action: () => void | Promise<void>;
 } | null>(null);
+const studioError = computed(() => studio.error === studio.importReport?.reason ? importMessage(studio.importReport, t) : studio.error && t(studio.error));
 const blank = computed(() => !studio.entries.length);
 const filteredSessions = computed(() => studio.sessions.filter(s => s.title.toLowerCase().includes(search.value.toLowerCase())));
 const presets = ['product', 'landscape', 'story'];
@@ -84,7 +87,7 @@ function pause() { for (const row of studio.entries)
   <div v-if="studio.loading" role="status" class="p-8 text-center">{{t('common.loading')}}</div>
   <template v-else>
    <div v-if="studio.error || studio.storageError" role="alert" class="video-alert">
-<span>{{t(studio.storageError || studio.error)}}</span>
+<div><p v-if="studioError">{{studioError}}</p><p v-if="studio.storageError">{{t(studio.storageError)}}</p></div>
 <button type="button" class="underline" @click="studio.load()">{{t('common.refresh')}}</button>
 </div>
    <div v-if="studio.notice" role="status" class="px-5 py-2 text-sm text-green-700 dark:text-green-300">{{t(studio.notice)}}</div>
@@ -117,7 +120,7 @@ function pause() { for (const row of studio.entries)
 </div>
 </div>
     </template>
-     <VideoComposer v-model:prompt="studio.prompt" v-model:model-i-d="studio.modelID" v-model:parameters="studio.parameters" :models="studio.models" :options="studio.options" :references="studio.references" :can-generate="studio.canGenerate" :running="studio.currentRunning" :inline="blank" :active="active" @generate="studio.submit" @files="studio.addReferences" @remove="studio.removeReference" @preview="showReferences(studio.references,$event)" @prompts="promptsOpen=true" @assets="openAssets" @stop="pause" />
+     <VideoComposer v-model:prompt="studio.prompt" v-model:model-i-d="studio.modelID" v-model:parameters="studio.parameters" :models="studio.models" :options="studio.options" :references="studio.references" :can-generate="studio.canGenerate" :importing="studio.importing" :running="studio.currentRunning" :inline="blank" :active="active" @generate="studio.submit" @files="studio.addReferences" @remove="studio.removeReference" @preview="showReferences(studio.references,$event)" @prompts="promptsOpen=true" @assets="openAssets" @stop="pause" />
    </div>
   </template>
   <BaseDialog :show="historyOpen" :title="t('videoStudio.history')" @close="historyOpen=false">
@@ -166,9 +169,11 @@ function pause() { for (const row of studio.entries)
 </PromptLibraryDialog>
   <BaseDialog :show="assetsOpen" :title="t('videoStudio.assets')" @close="assetsOpen=false">
 <div class="space-y-4">
-<button type="button" class="btn btn-secondary" @click="libraryUpload?.click()">
+<button type="button" class="btn btn-secondary" :disabled="studio.importing" @click="libraryUpload?.click()">
 <Icon name="upload" size="sm" />{{t('videoStudio.uploadAsset')}}</button>
-<input ref="libraryUpload" hidden type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" @change="studio.uploadAssets(Array.from(($event.target as HTMLInputElement).files||[]));($event.target as HTMLInputElement).value=''" />
+<p v-if="studio.importing" role="status" class="text-sm">{{t('imageStudio.importing')}}</p>
+<p v-if="studioError || studio.storageError" role="alert" class="text-sm text-red-700 dark:text-red-300">{{studioError || t(studio.storageError)}}</p>
+<input ref="libraryUpload" hidden type="file" multiple :accept="`${IMAGE_IMPORT_ACCEPT},video/mp4,video/webm`" @change="studio.uploadAssets(Array.from(($event.target as HTMLInputElement).files||[]));($event.target as HTMLInputElement).value=''" />
 <p class="text-xs text-gray-500">{{t('videoStudio.localOnly')}}</p>
 <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
 <div v-for="a in [...studio.assets,...imageAssets]" :key="a.id" class="min-w-0">

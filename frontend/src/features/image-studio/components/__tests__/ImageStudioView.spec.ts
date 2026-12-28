@@ -35,7 +35,7 @@ beforeEach(() => {
     categories: [{ id: 'a', name: 'Design' }, { id: 'b', name: 'Ideas' }],
     history: [{ id: 'one', createdAt: 1, status: 'success', snapshot: { model: 'image-model', prompt: 'A sailboat', size: 'auto', quality: 'auto' }, images: [new Blob(['x'])], references: [], categoryID: 'a', categoryIDs: ['a'], favorite: false }],
     tasks: [{ id: 'one', status: 'success', saved: true }],
-    refresh: vi.fn(), submit: vi.fn(), cancel: vi.fn(), dismissTasks: vi.fn(), retry: vi.fn(), loadHistory: vi.fn(), newDraft: vi.fn(), addReferences: vi.fn(), removeReference: vi.fn(), deleteHistory: vi.fn(), favorite: vi.fn(), categorize: vi.fn(), saveCategory: vi.fn(), deleteCategory: vi.fn(), saveAsset: vi.fn(), deleteAsset: vi.fn(), savePrompt: vi.fn(), deletePrompt: vi.fn(), exportBackup: vi.fn(), importBackup: vi.fn(), saveUnsaved: vi.fn()
+    refresh: vi.fn(), submit: vi.fn(), cancel: vi.fn(), dismissTasks: vi.fn(), retry: vi.fn(), loadHistory: vi.fn(), newDraft: vi.fn(), addReferences: vi.fn(), removeReference: vi.fn(), deleteHistory: vi.fn(), favorite: vi.fn(), categorize: vi.fn(), saveCategory: vi.fn(), deleteCategory: vi.fn(), saveAsset: vi.fn(), uploadAssets: vi.fn(), deleteAsset: vi.fn(), savePrompt: vi.fn(), deletePrompt: vi.fn(), exportBackup: vi.fn(), importBackup: vi.fn(), saveUnsaved: vi.fn()
   }
 })
 
@@ -332,6 +332,26 @@ describe('ImageStudioView', () => {
     await result.trigger('animationend')
     expect(wrapper.find('[data-new-result="true"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('pastes a single photo once even when the clipboard offers several formats', async () => {
+    const wrapper = render()
+    const image = new Blob(['png'], { type: 'image/png' })
+    const getType = vi.fn(async () => image)
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      read: async () => [{ types: ['image/heic', 'image/png'], getType }]
+    } })
+    try {
+      await wrapper.findAll('button').filter(b => b.text() === 'imageStudio.paste').at(-1)!.trigger('click')
+      await flushPromises()
+      expect(fixture.state.addReferences).toHaveBeenCalledWith([image])
+      expect(getType).toHaveBeenCalledTimes(1)
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+      wrapper.unmount()
+    }
   })
 
   it('pastes clipboard image files directly without reading clipboard permissions', async () => {

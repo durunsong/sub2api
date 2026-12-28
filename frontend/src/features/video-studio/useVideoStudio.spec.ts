@@ -5,13 +5,14 @@ import { useVideoStudio } from './useVideoStudio';
 import type { VideoRecord } from './types';
 const mocks = vi.hoisted(() => ({
     auth: { user: { id: 7 } },
-    catalog: vi.fn(), generate: vi.fn(), put: vi.fn(), updateRecord: vi.fn(),
+    prepare: vi.fn(), catalog: vi.fn(), generate: vi.fn(), put: vi.fn(), updateRecord: vi.fn(),
     list: vi.fn(), remove: vi.fn(), close: vi.fn(), follow: vi.fn()
 }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => mocks.auth }));
 vi.mock('./api', () => ({ videoStudioAPI: { catalog: mocks.catalog, generate: mocks.generate } }));
 vi.mock('./tasks', () => ({ followVideo: mocks.follow }));
 vi.mock('./storage', () => ({ createVideoStudioDB: () => mocks }));
+vi.mock('@/features/image-studio/imageImport', () => ({ prepareImageImport: mocks.prepare }));
 vi.mock('@/features/image-studio/api', () => ({ imageToDataURL: vi.fn() }));
 beforeEach(() => {
     vi.resetAllMocks();
@@ -302,5 +303,86 @@ it('updates generation eligibility across loading, model changes and reference r
     await flushPromises();
     expect(studio.parameters.value.size).toBe('auto');
     expect(studio.canGenerate.value).toBe(true);
+    wrapper.unmount();
+});
+
+const phone = new File(['heic'], 'phone.heic');
+const png = new Blob(['png'], { type: 'image/png' });
+it('normalizes phone photos, keeps valid references and rechecks frame capacity', async () => {
+    const { studio, wrapper } = start();
+    await flushPromises();
+    mocks.prepare.mockRejectedValueOnce(new Error('imageStudio.errors.importDecode')).mockResolvedValue(png);
+    await studio.addReferences([new File(['bad'], 'bad.jpg'), phone]);
+    expect(studio.references.value).toEqual([expect.objectContaining({ blob: png, name: 'phone.png' })]);
+    expect(studio.error.value).toBe('imageStudio.errors.importDecode');
+    studio.removeReference(studio.references.value[0].id);
+    await Promise.all([studio.addReferences([phone]), studio.addReferences([phone])]);
+    expect(studio.references.value).toHaveLength(1);
+    expect(studio.error.value).toBe('videoStudio.referenceLimit');
+    wrapper.unmount();
+});
+it.each(['new', 'open', 'reuse', 'account'])('blocks submission and discards pending references on %s', async change => {
+    const { studio, wrapper } = start();
+    await flushPromises();
+    studio.prompt.value = 'test';
+    let finish!: (blob: Blob) => void;
+    mocks.prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = studio.addReferences([phone]);
+    expect(studio.canGenerate.value).toBe(false);
+    await studio.submit();
+    expect(mocks.generate).not.toHaveBeenCalled();
+    if (change === 'new') studio.newSession();
+    if (change === 'open') studio.openSession('other');
+    if (change === 'reuse') studio.reuse({ prompt: 'other', model: {}, parameters: {}, references: [] } as unknown as VideoRecord);
+    if (change === 'account') mocks.auth.user.id++;
+    await flushPromises();
+    finish(png);
+    await pending;
+    expect(studio.references.value).toEqual([]);
+    expect(studio.importing.value).toBe(false);
+    wrapper.unmount();
+});
+it('distinguishes bad images from storage failures in mixed image/video uploads', async () => {
+    const { studio, wrapper } = start();
+    await flushPromises();
+    const movie = new File(['video'], 'film.mp4', { type: 'video/mp4' });
+    mocks.prepare.mockRejectedValueOnce(new Error('imageStudio.errors.importDecode')).mockResolvedValue(png);
+    await studio.uploadAssets([new File(['bad'], 'broken.jpg'), phone, movie]);
+    expect(studio.importReport.value).toEqual({ success: 2, failed: 1, reason: 'imageStudio.errors.importDecode' });
+    expect(studio.storageError.value).toBe('');
+    expect(mocks.put).toHaveBeenCalledWith('assets', expect.objectContaining({ kind: 'image', blob: png, name: 'phone.png' }));
+    expect(mocks.put).toHaveBeenCalledWith('assets', expect.objectContaining({ kind: 'video', blob: movie }));
+    mocks.put.mockRejectedValueOnce(new Error('native error'));
+    await studio.uploadAssets([phone]);
+    expect(studio.error.value).toBe('videoStudio.storageFailed');
+    wrapper.unmount();
+});
+
+it('enforces the 30 MiB total after conversion, independently of source sizes', async () => {
+    mocks.catalog.mockResolvedValue({ enabled: true, models: [{ id: '7:video', model: 'grok-imagine-video-1.5' }] });
+    const { studio, wrapper } = start();
+    await flushPromises();
+    studio.parameters.value.mode = 'reference';
+    const large = new Blob(['png'], { type: 'image/png' });
+    Object.defineProperty(large, 'size', { value: 10 * 1024 * 1024 });
+    mocks.prepare.mockResolvedValue(large);
+    await studio.addReferences([phone, phone, phone, phone]);
+    expect(studio.references.value).toHaveLength(3);
+    expect(studio.error.value).toBe('videoStudio.referenceLimit');
+    wrapper.unmount();
+});
+it('does not write delayed video assets into a different account', async () => {
+    const { studio, wrapper } = start();
+    await flushPromises();
+    let finish!: (blob: Blob) => void;
+    mocks.prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = studio.uploadAssets([phone, phone]);
+    mocks.auth.user.id++;
+    await flushPromises();
+    finish(png);
+    await pending;
+    expect(mocks.put).not.toHaveBeenCalledWith('assets', expect.anything());
+    expect(mocks.prepare).toHaveBeenCalledTimes(1);
+    expect(studio.importing.value).toBe(false);
     wrapper.unmount();
 });

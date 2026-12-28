@@ -60,6 +60,7 @@ export default {
     "references": "参考图",
     "upload": "上传",
     "referenceHint": "上传或拖入照片 · 支持 HEIC、JPEG、PNG 等，自动转换",
+    "importSummary": "已导入 {success} 个，未导入 {failed} 个。首个原因：{reason}",
     "importing": "正在本机处理图片，请稍候…",
     "referencePasteHint": "复制图片后按 Ctrl / ⌘ + V 粘贴，也可直接拖入上方区域。",
     "dropReferences": "松开鼠标，添加为参考图",

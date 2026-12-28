@@ -628,7 +628,7 @@ frontend/src/i18n/locales/en/misc.ts
 
 - Nano Banana、Seedream、Midjourney 共九个模型复用 Images API。网关保留带空格的模型 ID，工作台按型号提供尺寸预设。分组显式设置 Midjourney 按次计费时，一次生成多张候选图仅收一次费用，用量记录保留输出张数。详见[接入设计](../openspec/changes/add-879ai-images/design.md)。工作台区分请求尺寸和首张图片的实际尺寸；兼容有效的带填充 Base64 图片，错误仅展示固定类别或 HTTP 状态码，不透传上游地址或正文；本地失败记录保存结束时间，旧记录无结束时间时不推算耗时。
 
-- 手机图片导入（2026-11-30）：新增 `features/image-studio/imageImport.ts`，按真实签名接收 JPEG/PNG/WebP/GIF/BMP/AVIF/HEIC/HEIF/TIFF/ICO，兼容空 MIME 与错误后缀。浏览器本地串行解码；HEIC/HEIF 优先原生、回退 `heic-to/csp` 1.6.7；TIFF 用 `utif2` 4.1.0，独立按需分包。符合限制的 PNG/JPEG 保留原字节，其余转 JPEG 或透明 PNG；长边≤4096、输出≤10MiB，输入≤32MiB、解码≤64Mi像素。动图取首帧、TIFF 首页、HEIC 主图；校正方向。上传/拖入/粘贴/素材统一接入，处理中禁用生成，重验并发数量与账号/草稿隔离。损坏、超限与 RAW/PSD/SVG 提示明确；无新增后端路由/数据库/服务端内容存储，沿用已有 CSP，不放宽 unsafe-eval。测试及设计见 `openspec/changes/normalize-image-studio-imports/`。
+- 手机图片导入（2026-11-30，2026-12-28 更新）：新增 `features/image-studio/imageImport.ts`，按真实签名接收 JPEG/PNG/WebP/GIF/BMP/AVIF/HEIC/HEIF/TIFF/ICO，兼容空 MIME 与错误后缀。浏览器本地串行解码；HEIC/HEIF 优先原生、回退 `heic-to/csp` 1.6.7；TIFF 用 `utif2` 4.1.0，独立按需分包。符合限制的 PNG/JPEG 保留原字节，超限时按原格式缩小，其余格式转 PNG；长边≤4096、输出≤10MiB，输入≤32MiB、解码≤64Mi像素。动图取首帧、TIFF 首页、HEIC 主图；校正方向。图片、电商、视频快速/专业创作共用转换器。可识别的图片头先检查尺寸，解码后复检。混批保留成功项，报告失败数量及首个原因；视频资产区分格式与存储错误，参考图按转换结果重验模式数量及合计 30MiB 上限。处理中禁止提交生成，账号/草稿切换隔离。视频缩略图外框独占布局和变换，触屏常显删除按钮。损坏、超限与 RAW/PSD/SVG 提示明确；无新增后端路由/数据库/服务端内容存储，沿用已有 CSP，不放宽 unsafe-eval。测试及设计见 `openspec/changes/normalize-image-studio-imports/`。
 
 - 图片/视频统一入口（2026-11-26）：用户与管理员保留原 `/image-studio` 路由，菜单改为“AI图片/视频工作台”，Tab 切换。视频按 basketikun/infinite-canvas 新版统一创作页移植，独立 `video-studio` 模块及用户隔离 IndexedDB，包含首尾帧/全能参考、参数、会话、提示词、资产、下载与任务恢复。管理员视频配置独立保存，实际模型只开放既有 Grok/聚合视频网关；继承分组媒体开关、授权、所有者校验、审核与计费。图片业务模块不变；新增尾帧审核输入，创作内容仍不落服务端。无依赖或迁移；固定上游基线、源码映射、MIT 许可、配置和验证见 `docs/VIDEO_STUDIO_UPSTREAM.md`。
 

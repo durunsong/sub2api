@@ -60,6 +60,7 @@ export default {
     "references": "References",
     "upload": "Upload",
     "referenceHint": "Upload or drop photos · HEIC, JPEG, PNG and more, converted automatically",
+    "importSummary": "Imported: {success}. Skipped: {failed}. First reason: {reason}",
     "importing": "Processing images on this device…",
     "referencePasteHint": "Copy an image and press Ctrl / ⌘ + V, or drag it into the area above.",
     "dropReferences": "Drop to add reference images",

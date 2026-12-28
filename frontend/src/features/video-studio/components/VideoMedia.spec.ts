@@ -11,7 +11,9 @@ describe('VideoMedia image covers', () => {
     const create = vi.fn().mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:retry')
     const revoke = vi.fn()
     vi.stubGlobal('URL', { createObjectURL: create, revokeObjectURL: revoke })
-    const wrapper = mount(VideoMedia, { props: { blob: new Blob(['cover']), kind: 'image', alt: 'Cover' } })
+    const wrapper = mount(VideoMedia, { props: { blob: new Blob(['cover']), kind: 'image', alt: 'Cover' }, attrs: { style: 'transform: scale(0.5)', class: 'object-cover' } })
+    expect(wrapper.get('[data-media-image]').attributes('style')).toContain('scale(0.5)')
+    expect(wrapper.get('img').attributes('style')).toBeUndefined()
 
     expect(wrapper.get('[data-media-image]').attributes('aria-busy')).toBe('true')
     expect(wrapper.get('[data-media-image-skeleton]').exists()).toBe(true)

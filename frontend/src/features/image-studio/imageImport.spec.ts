@@ -38,8 +38,8 @@ describe('local image imports', () => {
     fallback.heicTo.mockResolvedValue(png())
     const result = await prepareImageImport(heic())
     expect(fallback.heicTo).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/png' }))
-    expect(result.type).toBe('image/jpeg')
-    expect(encode).toHaveBeenCalled()
+    expect(result.type).toBe('image/png')
+    expect(encode).not.toHaveBeenCalled()
   })
   it('keeps transparency when rasterizing WebP and limits the longest edge', async () => {
     bitmap.width = 8000; bitmap.height = 4000
@@ -49,7 +49,7 @@ describe('local image imports', () => {
     expect(context.drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 4096, 2048)
   })
   it('shrinks again if the first encoding exceeds the upstream size limit', async () => {
-    const tooLarge = new Blob(['large'], { type: 'image/jpeg' })
+    const tooLarge = new Blob(['large'], { type: 'image/png' })
     Object.defineProperty(tooLarge, 'size', { value: 11 * 1024 * 1024 })
     encode.mockImplementationOnce(callback => callback(tooLarge))
     expect((await prepareImageImport(new Blob(['GIF89a'], { type: 'image/gif' }))).size).toBeLessThanOrEqual(10 * 1024 * 1024)
@@ -60,6 +60,24 @@ describe('local image imports', () => {
     Object.defineProperty(huge, 'size', { value: 33 * 1024 * 1024 })
     await expect(prepareImageImport(huge)).rejects.toThrow('imageStudio.errors.importTooLarge')
     await expect(prepareImageImport(new Blob(['<svg/>'], { type: 'image/png' }))).rejects.toThrow('imageStudio.errors.importUnsupported')
+    expect(createImageBitmap).not.toHaveBeenCalled()
+  })
+  it('exports opaque phone photos as PNG without reading the entire canvas', async () => {
+    for (const source of [heic(), new Blob(['RIFF0000WEBP']), new Blob(['GIF89a'])]) {
+      expect((await prepareImageImport(source)).type).toBe('image/png')
+    }
+    expect(context.getImageData).not.toHaveBeenCalled()
+  })
+  it('checks declared dimensions before allocating a bitmap', async () => {
+    const edge = [0, 0, 39, 16] // 10000
+    const box = (type: string, ...body: number[]) => [0, 0, 0, body.length + 8, ...Array.from(type, c => c.charCodeAt(0)), ...body]
+    for (const file of [
+      new Blob([new Uint8Array(pngBytes), 'IHDR', new Uint8Array([...edge, ...edge])]),
+      new Blob([new Uint8Array([255, 216, 255, 225, 0, 2, 255, 194, 0, 11, 8, 39, 16, 39, 16, 1, 1, 0, 0])]),
+      new Blob(['GIF89a', new Uint8Array([16, 39, 16, 39])]),
+      new Blob(['RIFF0000WEBPVP8X', new Uint8Array([10, 0, 0, 0, 0, 0, 0, 0, 15, 39, 0, 15, 39, 0])]),
+      new Blob([heic(), new Uint8Array(box('meta', 0, 0, 0, 0, ...box('iprp', ...box('ipco', ...box('ispe', 0, 0, 0, 0, ...edge, ...edge)))))])
+    ]) await expect(prepareImageImport(file)).rejects.toThrow('imageStudio.errors.importDimensions')
     expect(createImageBitmap).not.toHaveBeenCalled()
   })
   it('rejects excessive decoded dimensions and releases the bitmap', async () => {

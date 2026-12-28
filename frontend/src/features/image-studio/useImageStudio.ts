@@ -8,6 +8,7 @@ import { generateImages, imageStudioAPI, imageToDataURL, type StudioModel } from
 import { createImageStudioDB } from './storage'
 import { createTaskOwner } from './taskOwner'
 import { downloadFile } from './download'
+import { useImportBatch, importedFilename } from './importBatch'
 import { prepareImageImport } from './imageImport'
 import { matchesImageStudioUser } from './session'
 import type { ImageAsset, ImageCategory, ImageEdit, ImageHistory, ImagePrompt, ImageSnapshot, ImageTask } from './types'
@@ -43,9 +44,8 @@ function createImageStudioSession() {
   const loading = ref(true)
   const catalogLoading = ref(false)
   const error = ref('')
+  const { importing, importReport, runImport, resetImports } = useImportBatch(error)
   const storageError = ref('')
-  const pendingImports = ref(0)
-  const importing = computed(() => pendingImports.value > 0)
   const modelID = ref('')
   const prompt = ref('')
   const size = ref('auto')
@@ -169,7 +169,7 @@ function createImageStudioSession() {
 
   async function initialize(userID: number | null | undefined = auth.user?.id) {
     const currentEpoch = ++epoch
-    pendingImports.value = 0
+    resetImports()
     clearTimeout(draftTimer)
     for (const controller of controllers.values()) controller.abort()
     controllers.clear()
@@ -345,24 +345,14 @@ function createImageStudioSession() {
   async function addReferences(images: Blob[]) {
     const currentEpoch = epoch, currentDraft = draftRevision, userID = auth.user?.id
     const stale = () => currentEpoch !== epoch || currentDraft !== draftRevision || userID !== auth.user?.id
-    const limit = selectedModel.value?.max_references || 0
-    if (!images.length) return
-    if (!limit || images.length + references.value.length > limit) { error.value = 'imageStudio.errors.tooManyReferences'; return }
-    pendingImports.value++
-    error.value = ''
-    try {
-      const normalized: Blob[] = []
-      for (const image of images) {
-        if (stale()) return
-        normalized.push(await prepareImageImport(image))
-      }
+    const full = () => references.value.length >= (selectedModel.value?.max_references || 0)
+    await runImport(images, stale, async image => {
+      if (full()) return 'imageStudio.errors.tooManyReferences'
+      const normalized = await prepareImageImport(image)
       if (stale()) return
-      const currentLimit = selectedModel.value?.max_references || 0
-      if (!currentLimit || images.length + references.value.length > currentLimit) { error.value = 'imageStudio.errors.tooManyReferences'; return }
-      references.value = [...references.value, ...normalized]
-      if (error.value === 'imageStudio.importing') error.value = ''
-    } catch (err) { if (!stale()) error.value = message(err) }
-    finally { if (currentEpoch === epoch) pendingImports.value-- }
+      if (full()) return 'imageStudio.errors.tooManyReferences'
+      references.value = [...references.value, normalized]
+    }, 'imageStudio.errors.importDecode')
   }
   function removeReference(index: number) { references.value = references.value.filter((_, i) => i !== index) }
   async function deleteHistory(ids: string[]) { await localAction(async source => { for (const id of ids) await source.deleteHistory(id) }) }
@@ -372,17 +362,24 @@ function createImageStudioSession() {
   }
   async function saveCategory(name: string, id: string = crypto.randomUUID()) { await localAction(source => source.saveCategory({ id, name: name.trim() })) }
   async function deleteCategory(id: string) { await localAction(source => source.deleteCategory(id)) }
-  async function saveAsset(image: Blob, name = 'Image') {
-    const currentEpoch = epoch, userID = auth.user?.id, category = categoryID.value
-    pendingImports.value++
-    error.value = ''
-    try {
-      const normalized = await prepareImageImport(image)
-      if (currentEpoch !== epoch || userID !== auth.user?.id) return
-      await localAction(source => source.saveAsset({ id: crypto.randomUUID(), name, image: normalized, createdAt: Date.now(), categoryID: category }))
-    } catch (err) { if (currentEpoch === epoch && userID === auth.user?.id) error.value = message(err) }
-    finally { if (currentEpoch === epoch) pendingImports.value-- }
+  async function uploadAssets(images: Blob[], label?: string) {
+    const currentEpoch = epoch, userID = auth.user?.id, category = categoryID.value, source = db
+    if (!source) { localFailure(); return }
+    const stale = () => currentEpoch !== epoch || userID !== auth.user?.id
+    let saved = false
+    await runImport(images, stale, async input => {
+      const image = await prepareImageImport(input)
+      if (stale()) return
+      const name = label ?? importedFilename(typeof File !== 'undefined' && input instanceof File ? input.name : 'Image', image)
+      await source.saveAsset({ id: crypto.randomUUID(), name, image, createdAt: Date.now(), categoryID: category })
+      saved = true
+    }, 'imageStudio.errors.storage')
+    if (saved && !stale()) {
+      await readLocal(currentEpoch)
+      if (!stale()) changed()
+    }
   }
+  function saveAsset(image: Blob, name = 'Image') { return uploadAssets([image], name) }
   async function deleteAsset(id: string) { await localAction(source => source.deleteAsset(id)) }
   async function savePrompt(item: ImagePrompt) { await localAction(source => source.savePrompt(item)) }
   async function deletePrompt(id: string) { await localAction(source => source.deletePrompt(id)) }
@@ -463,5 +460,5 @@ function createImageStudioSession() {
     window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.removeEventListener('beforeunload', beforeUnload)
     window.removeEventListener('storage', onStorage)
   })
-  return { models, enabled, catalogLoading, loading, importing, error, storageError, modelID, prompt, size, quality, count, aspectRatio, resolution, references, layout, history, tasks, completedBatch, externalTasksCount, assets, categories, prompts, categoryID, selectedModel, activeCount, canGenerate, promptTooLong, refresh, submit, cancel, retry, dismissTasks, loadHistory, newDraft, addReferences, removeReference, deleteHistory, favorite, categorize, saveCategory, deleteCategory, saveAsset, deleteAsset, savePrompt, deletePrompt, exportBackup, importBackup, saveUnsaved }
+  return { models, enabled, catalogLoading, loading, importing, importReport, error, storageError, modelID, prompt, size, quality, count, aspectRatio, resolution, references, layout, history, tasks, completedBatch, externalTasksCount, assets, categories, prompts, categoryID, selectedModel, activeCount, canGenerate, promptTooLong, refresh, submit, cancel, retry, dismissTasks, loadHistory, newDraft, addReferences, removeReference, deleteHistory, favorite, categorize, saveCategory, deleteCategory, saveAsset, uploadAssets, deleteAsset, savePrompt, deletePrompt, exportBackup, importBackup, saveUnsaved }
 }

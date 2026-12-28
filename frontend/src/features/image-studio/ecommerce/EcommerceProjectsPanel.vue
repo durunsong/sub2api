@@ -5,6 +5,7 @@ import { onClickOutside } from '@vueuse/core'
 import Icon from '@/components/icons/Icon.vue'
 import BlobImage from '../components/BlobImage.vue'
 import { createImageStudioDB } from '../storage'
+import { importBatch, importedFilename, importMessage } from '../importBatch'
 import { prepareImageImport, IMAGE_IMPORT_ACCEPT } from '../imageImport'
 import type { EcommerceProject, ImageAsset, ImageHistory } from '../types'
 
@@ -14,6 +15,8 @@ const db = createImageStudioDB(props.userID)
 const projects = ref<EcommerceProject[]>([]), assets = ref<ImageAsset[]>([]), history = ref<ImageHistory[]>([])
 const project = ref<EcommerceProject | null>(null), search = ref(''), pendingDelete = ref<string | null>(null)
 const saving = ref(false), error = ref(''), savedAt = ref<number | null>(null), importing = ref(false)
+const importWarning = ref('')
+let closed = false
 let timer: ReturnType<typeof setTimeout> | undefined, writeChain = Promise.resolve()
 const sellingPointsText = computed({ get: () => project.value?.sellingPoints.join('\n') ?? '', set: (value: string) => { if (project.value) project.value.sellingPoints = value.split('\n').map(item => item.trim()).filter(Boolean) } })
 const visibleProjects = computed(() => projects.value.filter(item => `${item.name} ${item.brand} ${item.sku} ${item.category}`.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())))
@@ -68,6 +71,7 @@ function select(item: EcommerceProject) {
   if (pickerOpen.value) dismissPicker()
   expanded.value = true
   if (project.value?.id === item.id) return
+  importWarning.value = ''
   if (timer) void flushSave()
   savedAt.value = null
   project.value = cloneProject(item)
@@ -130,16 +134,24 @@ async function addFiles(event: Event) {
   const files = [...(input.files ?? [])]
   input.value = ''
   if (!project.value || files.length === 0) return
-  const projectID = project.value.id
+  const projectID = project.value.id, userID = props.userID
+  const stale = () => closed || props.userID !== userID
   importing.value = true
+  importWarning.value = ''
   try {
     const added: ImageAsset[] = []
-    for (const file of files) {
+    const report = await importBatch(files, stale, async file => {
       const image = await prepareImageImport(file)
-      const asset = { id: crypto.randomUUID(), name: file.name, image, createdAt: Date.now(), categoryID: null }
+      if (stale()) return
+      const asset = { id: crypto.randomUUID(), name: importedFilename(file.name, image), image, createdAt: Date.now(), categoryID: null }
       await db.saveAsset(asset)
       added.push(asset)
-    }
+    }, 'ecommerceProjects.storageFailed')
+    if (!report || stale()) return
+    if (project.value?.id === projectID) importWarning.value = importMessage(report, t)
+    if (!added.length) return
+    await writeChain
+    if (stale()) return
     assets.value = [...assets.value, ...added]
     const target = project.value?.id === projectID ? project.value : projects.value.find(item => item.id === projectID)
     if (target) {
@@ -148,7 +160,7 @@ async function addFiles(event: Event) {
       if (needsPrimary) target.primaryAssetID = added[0]?.id ?? null
       target.secondaryAssetIDs = [...new Set([...target.secondaryAssetIDs.filter(id => currentAssetIDs.has(id)), ...added.slice(needsPrimary ? 1 : 0).map(item => item.id)])]
       if (project.value?.id === projectID) scheduleSave()
-      else await db.saveEcommerceProject(target)
+      else await queueSave(cloneProject(target))
     }
   } catch (cause) {
     await refresh()
@@ -206,6 +218,7 @@ onMounted(async () => {
   if (!project.value && projects.value.length) select(projects.value[0])
 })
 onBeforeUnmount(() => {
+  closed = true
   if (timer && project.value) void flushSave()
   void writeChain.finally(() => db.close())
 })
@@ -343,6 +356,7 @@ onBeforeUnmount(() => {
             <input class="sr-only" type="file" multiple :accept="IMAGE_IMPORT_ACCEPT" :disabled="importing" @change="addFiles" />
           </label>
         </div>
+        <p v-if="importWarning" role="alert" class="mt-2 text-sm text-red-700 dark:text-red-300">{{ importWarning }}</p>
         <div
           v-if="missingAssetIDs.length"
           role="alert"

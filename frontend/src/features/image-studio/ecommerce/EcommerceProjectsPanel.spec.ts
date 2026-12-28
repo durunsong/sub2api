@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import EcommerceProjectsPanel from './EcommerceProjectsPanel.vue'
 
 const mocks = vi.hoisted(() => ({
+  prepare: vi.fn(),
   db: {
+    saveAsset: vi.fn(),
     listEcommerceProjects: vi.fn(async () => []),
     listAssets: vi.fn(async () => [{ id: 'shared-asset', name: 'Shared', image: new Blob(['asset']), createdAt: 1, categoryID: null }]),
     listHistory: vi.fn(async () => []),
@@ -15,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     close: vi.fn()
   }
 }))
+vi.mock('../imageImport', () => ({ IMAGE_IMPORT_ACCEPT: 'image/*', prepareImageImport: mocks.prepare }))
 vi.mock('../storage', () => ({ createImageStudioDB: () => mocks.db }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
@@ -25,6 +28,25 @@ function render() {
 }
 
 describe('EcommerceProjectsPanel', () => {
+  it('links valid images around a failed upload and retains the report after autosave', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-project-create]').trigger('click')
+    const input = wrapper.get('input[type=file][multiple]')
+    const files = ['one.heic', 'bad.jpg', 'two.avif'].map(name => new File(['data'], name))
+    Object.defineProperty(input.element, 'files', { value: files })
+    const png = new Blob(['png'], { type: 'image/png' })
+    mocks.prepare.mockResolvedValueOnce(png).mockRejectedValueOnce(new Error('imageStudio.errors.importDecode')).mockResolvedValueOnce(png)
+    await input.trigger('change')
+    await flushPromises()
+    await new Promise(resolve => setTimeout(resolve, 420))
+    expect(mocks.db.saveAsset).toHaveBeenCalledTimes(2)
+    const [first, second] = mocks.db.saveAsset.mock.calls.map(([asset]) => asset)
+    expect(mocks.db.saveEcommerceProject).toHaveBeenCalledWith(expect.objectContaining({ primaryAssetID: first.id, secondaryAssetIDs: [second.id] }))
+    expect(wrapper.get('[role=alert]').text()).toContain('imageStudio.importSummary')
+    wrapper.unmount()
+  })
+
   it('creates an image-free concept project and autosaves its product identity', async () => {
     mocks.db.listAssets.mockResolvedValueOnce([])
     const wrapper = render()

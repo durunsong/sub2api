@@ -322,6 +322,22 @@ describe('image studio task lifecycle', () => {
     await studio.saveAsset(source, 'phone.heic')
     expect(mocks.db.saveAsset.mock.calls[0][0].image).toBe(normalized)
   })
+  it('keeps valid references and assets and reports failures even when the last file succeeds', async () => {
+    await setup()
+    const files = [new File(['bad'], 'bad.jpg'), new File(['heic'], 'photo.HEIC')]
+    const png = new Blob(['png'], { type: 'image/png' })
+    const reason = 'imageStudio.errors.importDecode'
+    mocks.prepare.mockRejectedValueOnce(new Error(reason)).mockResolvedValueOnce(png)
+    await studio.addReferences(files)
+    expect(studio.references.value).toEqual([png])
+    expect(studio.importReport.value).toEqual({ success: 1, failed: 1, reason })
+    mocks.prepare.mockRejectedValueOnce(new Error(reason)).mockResolvedValueOnce(png)
+    await studio.uploadAssets(files)
+    expect(mocks.db.saveAsset).toHaveBeenCalledWith(expect.objectContaining({ image: png, name: 'photo.png' }))
+    expect(studio.importReport.value).toEqual({ success: 1, failed: 1, reason })
+    expect(studio.error.value).toBe(reason)
+    expect(studio.storageError.value).toBe('')
+  })
   it('shows import progress and blocks generation until conversion completes', async () => {
     await setup()
     studio.prompt.value = 'portrait'

@@ -66,7 +66,7 @@ const { chromium } = require('playwright')
       } finally { db.close() }
     }, fixtures)
     for (const result of results.images) {
-      assert.ok(['image/png', 'image/jpeg'].includes(result.type), result.name)
+      assert.equal(result.type, /\.jpe?g$/i.test(result.name) ? 'image/jpeg' : 'image/png', result.name)
       assert.ok(result.bytes > 0 && result.bytes <= 10 * 1024 * 1024, result.name)
       assert.ok(result.dataURL.startsWith(`data:${result.type};base64,`), result.name)
       assert.equal(result.width, result.name.startsWith('rotated') ? 16 : 24, result.name)

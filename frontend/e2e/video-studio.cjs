@@ -2,6 +2,7 @@
 // Local browser fixture: never calls a provider or production backend.
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
+const path=require('node:path')
 const {chromium}=require('playwright')
 const base=process.env.STUDIO_TEST_URL||'http://127.0.0.1:5179'
 const output=process.env.STUDIO_SCREENSHOT_DIR||'/tmp/sub2api-video-studio-ui'
@@ -22,9 +23,9 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
 ;(async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'})
  try{
-  const context=await browser.newContext({viewport:{width:1512,height:1000},locale:'zh-CN'})
+  const context=await browser.newContext({viewport:{width:1512,height:1000},hasTouch:true,locale:'zh-CN'})
   await context.addInitScript(user=>{
-   localStorage.setItem('auth_token','video-fixture-token');localStorage.setItem('auth_user',JSON.stringify(user));localStorage.setItem('sub2api_locale','zh')
+   localStorage.setItem('auth_token',`fixture.${btoa(JSON.stringify({user_id:user.id}))}.fixture`);localStorage.setItem('auth_user',JSON.stringify(user));localStorage.setItem('sub2api_locale','zh')
    localStorage.setItem('admin_guide_900021_admin_v4_interactive','true')
   },user)
   let generates=0,polls=0,completed=false,savedConfig={enabled:true,models:[]}
@@ -54,9 +55,24 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   await page.getByRole('tab',{name:'视频创作',exact:true}).click()
   await page.locator('[data-video-studio] textarea').waitFor().catch(async e=>{console.error(await page.locator('body').innerText());throw e})
   await page.locator('[data-video-studio] textarea').fill('A camera glides across a mountain lake')
-  const png=Buffer.from(await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;canvas.getContext('2d').fillRect(0,0,16,16);return canvas.toDataURL('image/png').split(',')[1]}),'base64')
-  await page.locator('[data-video-studio] input[type=file]').first().setInputFiles([{name:'first.png',mimeType:'image/png',buffer:png},{name:'last.png',mimeType:'image/png',buffer:png}])
-  await page.waitForFunction(()=>document.querySelectorAll('.video-reference').length===2)
+  const photo = {name:'phone.HEIF',mimeType:'',buffer:fs.readFileSync(path.join(__dirname,'fixtures/image-import/color-halves.heic'))}
+  const broken = {name:'broken.jpg',mimeType:'image/jpeg',buffer:Buffer.from('broken')}
+  const portrait = {name:'portrait.jpg',mimeType:'image/jpeg',buffer:fs.readFileSync(path.join(__dirname,'fixtures/image-import/rotated.jpg'))}
+  const input = page.locator('[data-video-studio] input[accept*=".heic"]').first()
+  await input.setInputFiles([photo,broken,portrait])
+  await page.locator('.video-alert').filter({hasText:'已导入 2 个，未导入 1 个'}).waitFor()
+  const references = page.locator('.video-reference img')
+  assert.deepEqual(await references.evaluateAll(images=>Promise.all(images.map(async img=>{
+    await img.decode()
+    const card=img.closest('.video-reference'), remove=card.querySelector('.reference-remove')
+    if (img.offsetWidth!==card.clientWidth || img.offsetHeight!==card.clientHeight || getComputedStyle(remove).opacity!=='1') throw Error('touch reference layout')
+    return (await (await fetch(img.src)).blob()).type
+  }))),['image/png','image/jpeg'])
+  await page.locator('.reference-remove').last().tap()
+  assert.equal(await references.count(),1)
+  await input.setInputFiles([portrait])
+  await references.nth(1).waitFor()
+  assert.equal(generates,0)
   await page.getByRole('button',{name:'全屏工作台',exact:true}).click()
   await page.locator('[data-video-studio] textarea').focus();await page.keyboard.press('Escape')
   await page.getByRole('button',{name:'全屏工作台',exact:true}).waitFor()
@@ -85,7 +101,13 @@ const imageModel={id:'7:gpt-image-2',group_id:7,group_name:'Images',model:'gpt-i
   assert(polls>before)
   const rows=await records();assert.equal(rows[0].status,'success');assert.equal(rows[0].video.type,'video/mp4');assert(rows[0].video.size>0);assert.equal(rows[0].width,320);assert.equal(rows[0].height,180);assert.equal(rows[0].videoDurationMs,1000)
   await page.getByRole('button',{name:'加入资产',exact:true}).click()
-  await page.getByRole('button',{name:'我的资产',exact:true}).click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:'我的资产',exact:true}).click();await page.getByRole('dialog').waitFor()
+  const library = page.getByRole('dialog')
+  await library.locator('input[accept*="video/mp4"]').setInputFiles([broken,photo])
+  await library.getByRole('alert').filter({hasText:'已导入 1 个，未导入 1 个'}).waitFor()
+  await library.getByText('phone.png',{exact:true}).waitFor()
+  assert.equal(await library.locator('img[alt="phone.png"]').evaluate(async img=>(await (await fetch(img.src)).blob()).type),'image/png')
+  await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({state:'hidden'})
   await page.screenshot({path:`${output}/desktop-result.png`,fullPage:true})
   await page.evaluate(()=>document.documentElement.classList.add('dark'));assert((await page.locator('.video-workspace').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('0.16'));await page.screenshot({path:`${output}/desktop-dark.png`,fullPage:true})
