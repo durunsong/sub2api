@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"log/slog"
 	"math"
 	"strconv"
@@ -490,6 +491,7 @@ type AliyunCaptchaConfig struct {
 }
 
 type CaptchaProviderConfig struct {
+	Signup             signupguard.Policy
 	TurnstileEnabled   bool
 	TurnstileSecretKey string
 	Tencent            TencentCaptchaConfig
@@ -497,7 +499,7 @@ type CaptchaProviderConfig struct {
 }
 
 func (s *SettingService) GetCaptchaProviderConfig(ctx context.Context) (CaptchaProviderConfig, error) {
-	values, err := s.settingRepo.GetMultiple(ctx, []string{
+	values, err := s.settingRepo.GetMultiple(ctx, []string{signupguard.Key,
 		SettingKeyTurnstileEnabled,
 		SettingKeyTurnstileSecretKey,
 		SettingKeyTencentCaptchaEnabled,
@@ -516,6 +518,7 @@ func (s *SettingService) GetCaptchaProviderConfig(ctx context.Context) (CaptchaP
 		return CaptchaProviderConfig{}, fmt.Errorf("read captcha provider settings: %w", err)
 	}
 	return CaptchaProviderConfig{
+		Signup:             signupguard.Parse(values[signupguard.Key]),
 		TurnstileEnabled:   values[SettingKeyTurnstileEnabled] == "true",
 		TurnstileSecretKey: values[SettingKeyTurnstileSecretKey],
 		Tencent: TencentCaptchaConfig{

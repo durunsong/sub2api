@@ -1,6 +1,10 @@
 package service
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
+)
 
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {
@@ -40,6 +44,7 @@ type SystemSettings struct {
 	SMTPFromName           string
 	SMTPUseTLS             bool
 
+	RegistrationRisk                       *signupguard.Policy
 	TurnstileEnabled                       bool
 	TurnstileSiteKey                       string
 	TurnstileSecretKey                     string
@@ -222,6 +227,7 @@ type SystemSettings struct {
 	SubscriptionEnabled bool `json:"subscription_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
+	IPBansMenuEnabled       bool                 `json:"ip_bans_menu_enabled"`
 	ModelPlazaEnabled       bool                 `json:"model_plaza_enabled"`
 	ModelPlazaRequireAuth   bool                 `json:"model_plaza_require_auth"`
 	ModelPlazaDescription   string               `json:"model_plaza_description"`
@@ -346,6 +352,8 @@ type PublicSettings struct {
 	LoginAgreementUpdatedAt             string
 	LoginAgreementRevision              string
 	LoginAgreementDocuments             []LoginAgreementDocument
+	LoginCaptcha                        bool
+	RegistrationCaptcha                 string
 	TurnstileEnabled                    bool
 	TurnstileSiteKey                    string
 	TencentCaptchaEnabled               bool
@@ -415,6 +423,7 @@ type PublicSettings struct {
 	SubscriptionEnabled bool `json:"subscription_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
+	IPBansMenuEnabled       bool `json:"ip_bans_menu_enabled"`
 	ModelPlazaEnabled       bool `json:"model_plaza_enabled"`
 	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`

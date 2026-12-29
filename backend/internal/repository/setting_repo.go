@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/ent"
@@ -146,3 +147,5 @@ func (r *settingRepository) Delete(ctx context.Context, key string) error {
 	_, err := r.client.Setting.Delete().Where(setting.KeyEQ(key)).Exec(ctx)
 	return err
 }
+
+func (r *settingRepository) SignupDB() signupguard.DB { return r.client }

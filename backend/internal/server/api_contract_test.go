@@ -741,6 +741,7 @@ func TestAPIContracts(t *testing.T) {
 				"message": "success",
 				"data": {
 					"registration_enabled": true,
+					"registration_risk": {"enabled": true, "mode": "observe", "login_captcha": true, "captcha": "all", "missing": true, "unusual": true, "fast_key": true, "hold_minutes": 60, "ip": {"enabled": true, "minutes": 1440, "limit": 20, "action": "verify"}, "browser": {"enabled": true, "minutes": 1440, "limit": 3, "action": "verify"}, "device": {"enabled": true, "minutes": 1440, "limit": 5, "action": "verify"}, "pair": {"enabled": true, "minutes": 1440, "limit": 3, "action": "verify"}, "networks": {"enabled": true, "minutes": 60, "limit": 5, "action": "verify"}, "burst": {"enabled": true, "minutes": 1, "limit": 10, "action": "verify"}},
 					"email_verify_enabled": false,
 					"registration_email_suffix_whitelist": [],
 					"registration_email_domain_quota_enabled": false,
@@ -1031,6 +1032,7 @@ func TestAPIContracts(t *testing.T) {
 					"channel_monitor_default_interval_seconds": 60,
 					"available_channels_enabled": false,
 					"subscription_enabled": true,
+					"ip_bans_menu_enabled": true,
 					"model_plaza_enabled": false,
 					"model_plaza_require_auth": false,
 					"model_plaza_description": "",
@@ -1103,6 +1105,7 @@ func TestAPIContracts(t *testing.T) {
 				"message": "success",
 				"data": {
 					"registration_enabled": true,
+					"registration_risk": {"enabled": true, "mode": "observe", "login_captcha": true, "captcha": "all", "missing": true, "unusual": true, "fast_key": true, "hold_minutes": 60, "ip": {"enabled": true, "minutes": 1440, "limit": 20, "action": "verify"}, "browser": {"enabled": true, "minutes": 1440, "limit": 3, "action": "verify"}, "device": {"enabled": true, "minutes": 1440, "limit": 5, "action": "verify"}, "pair": {"enabled": true, "minutes": 1440, "limit": 3, "action": "verify"}, "networks": {"enabled": true, "minutes": 60, "limit": 5, "action": "verify"}, "burst": {"enabled": true, "minutes": 1, "limit": 10, "action": "verify"}},
 					"email_verify_enabled": false,
 					"registration_email_suffix_whitelist": [],
 					"registration_email_domain_quota_enabled": false,
@@ -1357,6 +1360,7 @@ func TestAPIContracts(t *testing.T) {
 					"channel_monitor_default_interval_seconds": 60,
 					"available_channels_enabled": false,
 					"subscription_enabled": true,
+					"ip_bans_menu_enabled": true,
 					"model_plaza_enabled": false,
 					"model_plaza_require_auth": false,
 					"model_plaza_description": "",

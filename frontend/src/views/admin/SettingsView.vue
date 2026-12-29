@@ -2044,6 +2044,25 @@
                 v-if="captchaMasterEnabled"
                 class="border-t border-gray-100 pt-4 dark:border-dark-700"
               >
+                <div class="mb-5 space-y-4">
+                  <div class="flex items-center justify-between gap-4">
+                    <label for="signup-login-check" class="input-label">{{ t('admin.signup.login') }}</label>
+                    <Toggle id="signup-login-check" v-model="form.registration_risk.login_captcha" />
+                  </div>
+                  <div class="flex items-center justify-between gap-4">
+                    <label for="signup-register-check" class="input-label">{{ t('admin.signup.register') }}</label>
+                    <Toggle id="signup-register-check" :model-value="form.registration_risk.captcha !== 'off'"
+                      @update:model-value="form.registration_risk.captcha = $event ? 'all' : 'off'" />
+                  </div>
+                  <label v-if="form.registration_risk.captcha !== 'off'" class="block max-w-sm">
+                    <span class="input-label">{{ t('admin.signup.verification') }}</span>
+                    <select id="signup-registration-mode" v-model="form.registration_risk.captcha" class="input">
+                      <option value="all">{{ t('admin.signup.all') }}</option>
+                      <option value="smart">{{ t('admin.signup.smart') }}</option>
+                    </select>
+                  </label>
+                  <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">{{ t('admin.signup.recovery') }}</p>
+                </div>
                 <!-- Provider Selector -->
                 <div class="mb-6">
                   <label
@@ -7427,6 +7446,20 @@
           </div>
         </div>
 
+        <div class="card flex items-center justify-between gap-4 p-6">
+          <div>
+            <label for="ip-bans-menu" class="text-sm font-medium text-gray-700 dark:text-gray-300">
+              {{ t('admin.signup.menu') }}
+            </label>
+            <p id="ip-bans-menu-hint" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.signup.menuHint') }}
+            </p>
+          </div>
+          <Toggle id="ip-bans-menu" v-model="form.ip_bans_menu_enabled" aria-describedby="ip-bans-menu-hint" />
+        </div>
+
+        <SignupPolicyCard v-model="form.registration_risk" :provider="captchaMasterEnabled" />
+
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
             <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
@@ -9051,6 +9084,8 @@ import PaymentProviderList from "@/components/payment/PaymentProviderList.vue";
 import PaymentProviderDialog from "@/components/payment/PaymentProviderDialog.vue";
 import GroupBadge from "@/components/common/GroupBadge.vue";
 import GroupOptionItem from "@/components/common/GroupOptionItem.vue";
+import { defaultPolicy, type SignupPolicy } from "@/utils/signupProtection";
+import SignupPolicyCard from "@/components/admin/SignupPolicyCard.vue";
 import Toggle from "@/components/common/Toggle.vue";
 import ProxySelector from "@/components/common/ProxySelector.vue";
 import ImageUpload from "@/components/common/ImageUpload.vue";
@@ -9767,6 +9802,7 @@ type SettingsForm = Omit<
   | "wechat_connect_mobile_enabled"
   | "openai_oauth_scheduling_rate_multiplier"
 > & {
+  registration_risk: SignupPolicy;
   /** Form always binds a concrete boolean (SystemSettings marks this optional). */
   channel_monitor_hide_throughput: boolean;
   channel_monitor_show_quota: boolean;
@@ -9922,6 +9958,7 @@ const form = reactive<SettingsForm>({
   smtp_from_name: "",
   smtp_use_tls: true,
   // Cloudflare Turnstile
+  registration_risk: defaultPolicy(),
   turnstile_enabled: false,
   turnstile_site_key: "",
   turnstile_secret_key: "",
@@ -10111,6 +10148,7 @@ const form = reactive<SettingsForm>({
   // Subscription feature switch (user sidebar "My Subscriptions" entry)
   subscription_enabled: true,
   // Model Plaza feature switches + description
+  ip_bans_menu_enabled: true,
   model_plaza_enabled: false,
   model_plaza_require_auth: false,
   model_plaza_description: '',
@@ -10153,8 +10191,12 @@ const captchaMasterEnabled = computed({
     form.turnstile_enabled ||
     form.tencent_captcha_enabled ||
     form.aliyun_captcha_enabled,
-  set: (enabled: boolean) =>
-    applyCaptchaSelection(enabled ? captchaProviderSelection.value : null),
+  set: (enabled: boolean) => {
+    applyCaptchaSelection(enabled ? captchaProviderSelection.value : null);
+    if (!enabled && form.registration_risk.captcha === "smart") {
+      form.registration_risk.captcha = "off";
+    }
+  },
 });
 
 function selectCaptchaProvider(provider: CaptchaProviderSelection): void {
@@ -11165,6 +11207,7 @@ const claudeSyncedVersionLabel = computed(() => {
 // Other tabs can save this form too. Only send a security switch if the
 // operator changed it since the last successful load or save in this view.
 const securitySwitchKeys = [
+  "ip_bans_menu_enabled",
   "totp_enabled",
   "passkey_enabled",
   "session_binding_enabled",
@@ -11172,7 +11215,9 @@ const securitySwitchKeys = [
 ] as const;
 const savedSecuritySwitches = new Map<(typeof securitySwitchKeys)[number], boolean>();
 
+let savedRisk = "";
 function rememberSecuritySwitches() {
+  savedRisk = JSON.stringify(form.registration_risk);
   for (const key of securitySwitchKeys) {
     savedSecuritySwitches.set(key, form[key]);
   }
@@ -12006,6 +12051,13 @@ async function saveSettings() {
       }
     }
 
+    if (savedRisk !== JSON.stringify(form.registration_risk)) {
+      payload.registration_risk = form.registration_risk;
+    }
+    if (!captchaMasterEnabled.value && form.registration_risk.captcha === "smart") {
+      appStore.showError(t("admin.signup.providerRequired"));
+      return;
+    }
     const updated = await settingsStepUp.run(() =>
       adminAPI.settings.updateSettings(payload),
     );

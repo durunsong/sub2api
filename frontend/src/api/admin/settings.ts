@@ -543,6 +543,7 @@ export interface SystemSettings {
   smtp_from_name: string;
   smtp_use_tls: boolean;
   // Cloudflare Turnstile settings
+  registration_risk?: import("@/utils/signupProtection").SignupPolicy;
   turnstile_enabled: boolean;
   turnstile_site_key: string;
   turnstile_secret_key_configured: boolean;
@@ -786,6 +787,7 @@ export interface SystemSettings {
   subscription_enabled: boolean;
 
   // Model Plaza feature switches + description
+  ip_bans_menu_enabled: boolean;
   model_plaza_enabled: boolean;
   model_plaza_require_auth: boolean;
   model_plaza_description: string;
@@ -897,6 +899,7 @@ export interface UpdateSettingsRequest {
   smtp_from_email?: string;
   smtp_from_name?: string;
   smtp_use_tls?: boolean;
+  registration_risk?: import("@/utils/signupProtection").SignupPolicy;
   turnstile_enabled?: boolean;
   turnstile_site_key?: string;
   turnstile_secret_key?: string;
@@ -1102,6 +1105,7 @@ export interface UpdateSettingsRequest {
   subscription_enabled?: boolean;
 
   // Model Plaza feature switches + description
+  ip_bans_menu_enabled?: boolean;
   model_plaza_enabled?: boolean;
   model_plaza_require_auth?: boolean;
   model_plaza_description?: string;

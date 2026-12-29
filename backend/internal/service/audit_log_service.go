@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -217,6 +218,9 @@ func (s *AuditLogService) runRetentionOnce() {
 
 	days := 0
 	if s.settingService != nil {
+		if db := s.settingService.SignupDB(); db != nil {
+			signupguard.Cleanup(ctx, db)
+		}
 		days = s.settingService.GetAuditLogRetentionDays(ctx)
 	}
 	if days <= 0 {

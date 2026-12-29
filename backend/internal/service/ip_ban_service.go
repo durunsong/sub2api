@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"net/netip"
 	"strings"
 	"sync"
@@ -97,31 +98,30 @@ func NewIPBanService(repo IPBanRepository) *IPBanService {
 	return &IPBanService{repo: repo, cacheTTL: 5 * time.Second}
 }
 
-// BanFailedAdminLogin only accepts a trusted public client address, never a proxy subnet.
-func (s *IPBanService) BanFailedAdminLogin(ctx context.Context, email, clientIP string) error {
-	account, _, ok := strings.Cut(strings.ToLower(strings.TrimSpace(email)), "@")
-	if !ok || !strings.Contains(account, "admin") || s == nil || s.repo == nil {
-		return nil
+// Login limits are scoped to one normalized account and trusted public address.
+// They are intentionally not part of ListActive or any gateway middleware.
+func (s *IPBanService) loginSubject(ctx context.Context, email, clientIP string) string {
+	email = strings.ToLower(strings.TrimSpace(email))
+	account, _, ok := strings.Cut(email, "@")
+	if s == nil || s.repo == nil || !ok || !strings.Contains(account, "admin") {
+		return ""
 	}
 	addr, err := netip.ParseAddr(strings.TrimSpace(clientIP))
 	if err != nil {
-		return nil
+		return ""
 	}
 	addr = addr.Unmap()
 	if !addr.IsGlobalUnicast() || addr.IsPrivate() || addr.Zone() != "" {
+		return ""
+	}
+	return signupguard.Digest(email + "\x00" + addr.String())
+}
+func (s *IPBanService) BanFailedAdminLogin(ctx context.Context, email, clientIP string) error {
+	subject := s.loginSubject(ctx, email, clientIP)
+	if subject == "" {
 		return nil
 	}
-	expiresAt := time.Now().Add(24 * time.Hour)
-	ban := &IPBan{
-		RuleType: accessban.RuleTypeIP, Pattern: addr.String(), Status: IPBanStatusActive,
-		Source: IPBanSourceAdminLogin, ExpiresAt: &expiresAt,
-		Reason: "Automatic ban: invalid credentials for an account containing admin",
-	}
-	if err := s.repo.UpsertAutomatic(ctx, ban); err != nil {
-		return err
-	}
-	s.invalidateCache()
-	return nil
+	return signupguard.FailLogin(ctx, signupguard.Database(s.repo), subject)
 }
 
 func (s *IPBanService) Create(ctx context.Context, input CreateIPBanInput) (*IPBan, error) {

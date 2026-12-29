@@ -1,6 +1,7 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
+    <SignupRecords v-model="signupTab" />
+    <TablePageLayout v-if="signupTab === 'rules'">
       <template #filters>
         <div class="flex flex-wrap items-center gap-3">
           <div class="w-full sm:min-w-48 sm:max-w-80 sm:flex-1">
@@ -311,6 +312,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { RegistrationLimit } from '@/api/admin/ipBans'
+import SignupRecords from '@/components/admin/SignupRecords.vue'
 import Toggle from '@/components/common/Toggle.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useAppStore } from '@/stores/app'
@@ -326,6 +328,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 
+const signupTab = ref('rules')
 const { t } = useI18n()
 const appStore = useAppStore()
 

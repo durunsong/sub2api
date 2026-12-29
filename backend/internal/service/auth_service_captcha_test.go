@@ -4,7 +4,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -185,4 +187,50 @@ func TestVerifyActionCaptchaIfEnabledFailsClosedOnSettingReadError(t *testing.T)
 	err := svc.VerifyActionCaptchaIfEnabled(context.Background(), CaptchaProof{}, "203.0.113.10")
 
 	require.ErrorIs(t, err, ErrServiceUnavailable)
+}
+
+func TestSignupCaptchaScenes(t *testing.T) {
+	ctx := context.Background()
+	p := signupguard.Default()
+	p.LoginCaptcha = false
+	verify := func(scene string) error {
+		settings := tencentCaptchaSettings()
+		raw, e := json.Marshal(p)
+		require.NoError(t, e)
+		settings[signupguard.Key] = string(raw)
+		svc := newAuthServiceForCaptchaTest(settings, false, nil, nil)
+		return svc.VerifySceneCaptcha(ctx, CaptchaProof{}, "192.0.2.5", scene)
+	}
+	require.NoError(t, verify("login"))
+	require.ErrorIs(t, verify("issue"), ErrTencentCaptchaNotConfigured)
+	require.ErrorIs(t, verify("register"), ErrTencentCaptchaNotConfigured)
+	p.LoginCaptcha = true
+	p.Captcha = "off"
+	require.ErrorIs(t, verify("login"), ErrTencentCaptchaNotConfigured)
+	require.NoError(t, verify("register"))
+	require.NoError(t, verify("issue"))
+	require.ErrorIs(t, verify("recovery"), ErrTencentCaptchaNotConfigured)
+	p.Captcha = "smart"
+	require.NoError(t, verify("register"))
+	p.Mode = "gentle"
+	require.ErrorIs(t, verify("register"), ErrRegistrationUnavailable)
+}
+
+func TestSmartOAuthSignupProofDoesNotRequireLoginCaptcha(t *testing.T) {
+	p := signupguard.Default()
+	p.LoginCaptcha, p.Captcha, p.Mode = false, "smart", "gentle"
+	raw, err := json.Marshal(p)
+	require.NoError(t, err)
+	settings := tencentCaptchaSettings()
+	settings[signupguard.Key] = string(raw)
+	verifier := &tencentCaptchaVerifierStub{response: &TencentCaptchaVerifyResponse{CaptchaCode: 1}}
+	svc := newAuthServiceForCaptchaTest(settings, false, nil, verifier)
+	session := &signupguard.Session{Policy: p}
+	ctx := signupguard.With(context.Background(), session)
+	require.NoError(t, svc.VerifyActionCaptchaIfEnabled(ctx, CaptchaProof{}, "192.0.2.1"))
+	require.Zero(t, verifier.calls)
+	require.False(t, session.Verified)
+	require.NoError(t, svc.VerifyActionCaptchaIfEnabled(ctx, CaptchaProof{TencentTicket: "ticket", TencentRandstr: "@rand"}, "192.0.2.1"))
+	require.Equal(t, 1, verifier.calls)
+	require.True(t, session.Verified)
 }

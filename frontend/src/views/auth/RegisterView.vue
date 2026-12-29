@@ -240,15 +240,15 @@
         </div>
 
         <!-- Turnstile Widget -->
-        <div v-if="captchaEnabled" data-testid="registration-turnstile">
+        <div v-if="captchaEnabled || oauthActionCaptcha" data-testid="registration-turnstile">
           <TurnstileWidget
             ref="turnstileRef"
             :turnstile-enabled="turnstileEnabled"
             :turnstile-site-key="turnstileSiteKey"
-            :tencent-enabled="tencentCaptchaEnabled"
+            :tencent-enabled="tencentCaptchaEnabled || oauthTencent"
             :tencent-app-id="tencentCaptchaAppId"
             :tencent-region="tencentCaptchaRegion"
-            :aliyun-enabled="aliyunCaptchaEnabled"
+            :aliyun-enabled="aliyunCaptchaEnabled || oauthAliyun"
             :aliyun-scene-id="aliyunCaptchaSceneId"
             :aliyun-prefix="aliyunCaptchaPrefix"
             :aliyun-region="aliyunCaptchaRegion"
@@ -369,6 +369,7 @@
 </template>
 
 <script setup lang="ts">
+import { registrationChallenge } from '@/utils/signupProtection'
 import { computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -473,6 +474,10 @@ const aliyunCaptchaReady = computed(
     Boolean(aliyunCaptchaPrefix.value)
 )
 // 动作触发式验证码（腾讯/阿里云）：提交、OAuth 启动时弹窗验证
+const smartOAuthChallenge = ref(false)
+const oauthTencent = ref(false)
+const oauthAliyun = ref(false)
+const oauthActionCaptcha = computed(() => oauthTencent.value || oauthAliyun.value)
 const actionCaptchaEnabled = computed(
   () =>
     (tencentCaptchaEnabled.value && Boolean(tencentCaptchaAppId.value)) ||
@@ -572,12 +577,16 @@ onMounted(async () => {
     promoCodeEnabled.value = settings.promo_code_enabled
     invitationCodeEnabled.value = settings.invitation_code_enabled
     affiliateEnabled.value = settings.affiliate_enabled
-    turnstileEnabled.value = settings.turnstile_enabled
+    oauthTencent.value = settings.login_captcha !== false && settings.tencent_captcha_enabled === true
+    oauthAliyun.value = settings.login_captcha !== false && settings.aliyun_captcha_enabled === true
+    const requireCaptcha = await registrationChallenge(settings.registration_captcha, 'issue')
+    smartOAuthChallenge.value = settings.registration_captcha === 'smart' && requireCaptcha
+    turnstileEnabled.value = requireCaptcha && settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
-    tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
+    tencentCaptchaEnabled.value = requireCaptcha && settings.tencent_captcha_enabled === true
     tencentCaptchaAppId.value = settings.tencent_captcha_app_id || ''
     tencentCaptchaRegion.value = settings.tencent_captcha_region || 'cn'
-    aliyunCaptchaEnabled.value = settings.aliyun_captcha_enabled === true
+    aliyunCaptchaEnabled.value = requireCaptcha && settings.aliyun_captcha_enabled === true
     aliyunCaptchaSceneId.value = settings.aliyun_captcha_scene_id || ''
     aliyunCaptchaPrefix.value = settings.aliyun_captcha_prefix || ''
     aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
@@ -869,19 +878,26 @@ async function acquireActionProof(): Promise<boolean> {
 async function handleOAuthStart(request: OAuthLoginStart): Promise<void> {
   if (registrationActionDisabled.value) return
 
-  if (!actionCaptchaEnabled.value) {
+  const smart = smartOAuthChallenge.value && captchaEnabled.value
+  if (!oauthActionCaptcha.value && !smart) {
     window.location.href = buildOAuthLoginStartURL(request)
     return
   }
 
+  if (smart && turnstileEnabled.value && !turnstileToken.value) {
+    errors.turnstile = t('auth.completeVerification')
+    return
+  }
   isLoading.value = true
   try {
-    const proof = await turnstileRef.value?.verifyAction()
+    const proof = smart && turnstileEnabled.value
+      ? { token: turnstileToken.value, randstr: '' }
+      : await turnstileRef.value?.verifyAction()
     if (!proof) return
 
     const result = await startOAuthLogin(
       request,
-      tencentCaptchaEnabled.value
+      oauthTencent.value || (smart && tencentCaptchaEnabled.value)
         ? {
             tencent_captcha_ticket: proof.token,
             tencent_captcha_randstr: proof.randstr

@@ -1,7 +1,10 @@
 package middleware
 
 import (
+	"net/http"
+
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	limits "github.com/Wei-Shaw/sub2api/internal/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/accessban"
 	ippkg "github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
@@ -20,6 +23,9 @@ func IPBanGuard(ipBanService *service.IPBanService, cfg *config.Config) gin.Hand
 		}
 		if !blocked {
 			c.Next()
+			return
+		}
+		if limits.AbortSignupRejection(c, http.StatusForbidden) {
 			return
 		}
 		c.Abort()

@@ -3,9 +3,12 @@
 package admin
 
 import (
+	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/stretchr/testify/require"
@@ -224,4 +227,50 @@ func TestUpdateSettingsPlazaPricingRoundTrip(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, put())
 	require.Equal(t, runtime, h.settingService.GetModelPlazaRuntime(t.Context()))
 	require.Equal(t, "5", repo.values[service.SettingBalanceRechargeMult])
+}
+
+func TestSignupPolicyPartialSave(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{})
+	p := signupguard.Default()
+	p.LoginCaptcha = false
+	p.Mode = "gentle"
+	p.Captcha = "smart"
+	save := func() int { return doUpdateSettings(t, h, map[string]any{signupguard.Key: p}, nil).Code }
+	require.Equal(t, 400, save())
+	p.Captcha = "off"
+	require.Equal(t, 200, save())
+	require.Contains(t, repo.values[signupguard.Key], `"login_captcha":false`)
+	original := repo.values[signupguard.Key]
+	p.IP.Action = "deny"
+	require.Equal(t, 400, save())
+	require.Equal(t, 200, doUpdateSettings(t, h, map[string]any{"site_name": "Example"}, nil).Code)
+	require.Equal(t, original, repo.values[signupguard.Key])
+}
+
+func TestIPBansMenuIndependentToggle(t *testing.T) {
+	const key = "ip_bans_menu_enabled"
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{signupguard.Key: `{"enabled":true,"mode":"observe"}`})
+	check := func(want bool) {
+		t.Helper()
+		info, err := h.settingService.GetPublicSettingsForInjection(t.Context())
+		require.NoError(t, err)
+		raw, err := json.Marshal(info)
+		require.NoError(t, err)
+		var fields map[string]any
+		require.NoError(t, json.Unmarshal(raw, &fields))
+		require.Equal(t, want, fields[key])
+		require.NotContains(t, fields, signupguard.Key)
+	}
+	check(true)
+	for _, value := range []bool{false, true} {
+		rec := doUpdateSettings(t, h, map[string]any{key: value}, nil)
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Contains(t, rec.Body.String(), `"ip_bans_menu_enabled":`+strconv.FormatBool(value))
+		require.Equal(t, http.StatusOK, doUpdateSettings(t, h, map[string]any{"site_name": "Example"}, nil).Code)
+		require.Equal(t, strconv.FormatBool(value), repo.values[key])
+		require.Equal(t, `{"enabled":true,"mode":"observe"}`, repo.values[signupguard.Key])
+		check(value)
+	}
+	require.Equal(t, http.StatusBadRequest, doUpdateSettings(t, h, map[string]any{key: nil}, nil).Code)
+	check(true)
 }

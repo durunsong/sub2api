@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"math"
 	"sort"
 	"strings"
@@ -105,7 +106,18 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 	if err != nil {
 		return err
 	}
+	signup := signupguard.From(txCtx)
+	if signup != nil {
+		values, e := NewSettingRepository(txClient).GetMultiple(txCtx, []string{signupguard.Key})
+		if e != nil {
+			return service.ErrRegistrationUnavailable
+		}
+		signup.Policy = signupguard.Parse(values[signupguard.Key])
+	}
 	lockKeys := []string{normalizedEmailUniquenessLockKey(userIn.Email)}
+	if signup != nil {
+		lockKeys = append(lockKeys, signup.Locks()...)
+	}
 	if digest != "" {
 		lockKeys = append(lockKeys, "registration-ip:"+digest)
 	}
@@ -153,10 +165,17 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 
 	if digest != "" {
 		if err := checkRegistrationLimit(txCtx, txClient, digest, policy); err != nil {
+			if signup != nil && errors.Is(err, service.ErrRegistrationUnavailable) {
+				signup.Denied = &signupguard.Decision{Action: "limit", Hits: []string{"quota"}}
+			}
 			return err
 		}
 	}
 
+	decision, err := checkSignup(txCtx, txClient, signup)
+	if err != nil {
+		return err
+	}
 	created, err := txClient.User.Create().
 		SetEmail(userIn.Email).
 		SetUsername(userIn.Username).
@@ -183,6 +202,11 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 		return err
 	}
 
+	if signup != nil && signup.Policy.Enabled {
+		if err := writeSignup(txCtx, txClient, signup, created.ID, decision); err != nil {
+			return err
+		}
+	}
 	if digest != "" {
 		if err := recordRegistration(txCtx, txClient, created.ID, digest); err != nil {
 			return err

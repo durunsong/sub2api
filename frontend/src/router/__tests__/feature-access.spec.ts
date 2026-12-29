@@ -24,6 +24,7 @@ const appStore = vi.hoisted(() => ({
   publicSettingsLoaded: false,
   cachedPublicSettings: null as null | {
     payment_enabled?: boolean
+    ip_bans_menu_enabled?: boolean
     risk_control_enabled?: boolean
     subscription_enabled?: boolean
     custom_menu_items?: []
@@ -118,6 +119,22 @@ describe('feature route guard', () => {
     appStore.publicSettingsLoaded = false
     appStore.cachedPublicSettings = null
     appStore.fetchPublicSettings.mockReset()
+  })
+
+  it('checks the access ban menu before allowing direct navigation', async () => {
+    authStore.isAdmin = true
+    appStore.fetchPublicSettings.mockImplementation(async () => {
+      appStore.cachedPublicSettings = { ip_bans_menu_enabled: false }
+      appStore.publicSettingsLoaded = true
+    })
+    const meta = { requiresAdmin: true, requiresIPBansMenu: true }
+    const hidden = runGuard(meta, '/admin/ip-bans')
+    await hidden.navigation
+    expect(hidden.next).toHaveBeenCalledWith('/admin/settings')
+    appStore.cachedPublicSettings = { ip_bans_menu_enabled: true }
+    const shown = runGuard(meta, '/admin/ip-bans')
+    await shown.navigation
+    expect(shown.next).toHaveBeenCalledWith()
   })
 
   it('waits for the first public-settings request before deciding payment access', async () => {

@@ -376,6 +376,7 @@ export const useAppStore = defineStore('app', () => {
         available_channels_enabled: false,
         subscription_enabled: true,
         payment_balance_disabled: false,
+        ip_bans_menu_enabled: true,
         model_plaza_enabled: false,
         model_plaza_require_auth: false,
         plugin_management_enabled: false,

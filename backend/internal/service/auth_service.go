@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"net/mail"
 	"strconv"
 	"strings"
@@ -416,10 +417,13 @@ func (s *AuthService) VerifyCaptchaForRegister(ctx context.Context, proof Captch
 		logger.LegacyPrintf("service.auth", "%s", "[Auth] Email verify flow detected, skip duplicate captcha check on register")
 		return nil
 	}
-	return s.VerifyCaptcha(ctx, proof, remoteIP)
+	return s.VerifySceneCaptcha(ctx, proof, remoteIP, "register")
 }
 
 func (s *AuthService) VerifyCaptcha(ctx context.Context, proof CaptchaProof, remoteIP string) error {
+	return s.VerifySceneCaptcha(ctx, proof, remoteIP, "recovery")
+}
+func (s *AuthService) VerifySceneCaptcha(ctx context.Context, proof CaptchaProof, remoteIP, scene string) error {
 	required := s.cfg != nil && s.cfg.Server.Mode == "release" && s.cfg.Turnstile.Required
 	if s.settingService == nil {
 		if required {
@@ -433,6 +437,60 @@ func (s *AuthService) VerifyCaptcha(ctx context.Context, proof CaptchaProof, rem
 		logger.LegacyPrintf("service.auth", "%s", "[Auth] Failed to read captcha provider settings")
 		return ErrServiceUnavailable
 	}
+	policy := providerConfig.Signup
+	if scene == "login" && !policy.LoginCaptcha {
+		return nil
+	}
+	if scene == "register" || scene == "issue" {
+		if policy.Captcha == "off" {
+			return nil
+		}
+		session := signupguard.From(ctx)
+		if policy.Captcha == "smart" {
+			if !policy.Enabled || policy.Mode == "observe" {
+				return nil
+			}
+			if session == nil || session.Store == nil {
+				return ErrRegistrationUnavailable
+			}
+			d, e := session.Evaluate(ctx, session.Store)
+			if e != nil {
+				return ErrRegistrationUnavailable
+			}
+			if d.Action == "deny" {
+				session.Denied = &d
+				return ErrRegistrationUnavailable
+			}
+			if scene == "register" && d.Action == "verify" && session.Approved(ctx) {
+				return nil
+			}
+			if d.Action != "verify" && proof.TurnstileToken == "" && proof.TencentTicket == "" {
+				return nil
+			}
+			if !providerConfig.TurnstileEnabled && !providerConfig.Tencent.Enabled && !providerConfig.Aliyun.Enabled {
+				return ErrRegistrationUnavailable
+			}
+		}
+		if err := s.verifyConfiguredCaptcha(ctx, proof, remoteIP, required, providerConfig); err != nil {
+			if session != nil && policy.Captcha == "smart" {
+				session.Denied = &signupguard.Decision{Action: "verify", Hits: []string{"challenge"}}
+				return ErrRegistrationUnavailable
+			}
+			return err
+		}
+		if session != nil && (providerConfig.TurnstileEnabled || providerConfig.Tencent.Enabled || providerConfig.Aliyun.Enabled) {
+			session.Verified = true
+			if policy.Captcha == "smart" && scene == "issue" {
+				if err := session.Approve(ctx); err != nil {
+					return ErrRegistrationUnavailable
+				}
+			}
+		}
+		return nil
+	}
+	return s.verifyConfiguredCaptcha(ctx, proof, remoteIP, required, providerConfig)
+}
+func (s *AuthService) verifyConfiguredCaptcha(ctx context.Context, proof CaptchaProof, remoteIP string, required bool, providerConfig CaptchaProviderConfig) error {
 	turnstileEnabled := providerConfig.TurnstileEnabled
 	tencentEnabled := providerConfig.Tencent.Enabled
 	aliyunEnabled := providerConfig.Aliyun.Enabled
@@ -488,6 +546,24 @@ func (s *AuthService) VerifyActionCaptchaIfEnabled(ctx context.Context, proof Ca
 	}
 	tencentEnabled := providerConfig.Tencent.Enabled
 	aliyunEnabled := providerConfig.Aliyun.Enabled
+	// A signup-page OAuth start can carry a smart challenge independently of
+	// login protection. Do not charge a quota until the callback creates a user.
+	if session := signupguard.From(ctx); session != nil && providerConfig.Signup.Captcha == "smart" &&
+		providerConfig.Signup.Enabled && providerConfig.Signup.Mode != "observe" &&
+		(proof.TencentTicket != "" || proof.TurnstileToken != "") {
+		if err := s.verifyConfiguredCaptcha(ctx, proof, remoteIP, true, providerConfig); err != nil {
+			return ErrRegistrationUnavailable
+		}
+		// A failed proof write must not block an existing OAuth account. New
+		// registrations recheck and consume the proof under the creation lock.
+		if err := session.Approve(ctx); err != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to save OAuth signup verification")
+		}
+		return nil
+	}
+	if !providerConfig.Signup.LoginCaptcha {
+		return nil
+	}
 	if !tencentEnabled && !aliyunEnabled {
 		return nil
 	}
@@ -546,15 +622,26 @@ func (s *AuthService) IsEmailVerifyEnabled(ctx context.Context) bool {
 	return s.settingService.IsEmailVerifyEnabled(ctx)
 }
 
-// LoginWithClientIP applies automatic IP protection after a failed local login.
+// Only a failed local password attempt can affect this account/address window.
 func (s *AuthService) LoginWithClientIP(ctx context.Context, email, password, clientIP string) (string, *User, error) {
+	subject := s.accessBanService.loginSubject(ctx, email, clientIP)
+	if subject == "" {
+		return s.Login(ctx, email, password)
+	}
+	db := signupguard.Database(s.accessBanService.repo)
+	if signupguard.LoginHeld(ctx, db, subject) {
+		return "", nil, ErrInvalidCredentials
+	}
 	token, user, err := s.Login(ctx, email, password)
-	if errors.Is(err, ErrInvalidCredentials) && s.accessBanService != nil {
-		// Persist protection even if the attacking client disconnects after password verification.
-		banCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	if db != nil {
+		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
-		if banErr := s.accessBanService.BanFailedAdminLogin(banCtx, email, clientIP); banErr != nil {
-			logger.LegacyPrintf("service.auth", "[Auth] Failed to persist automatic login IP ban: %v", banErr)
+		if errors.Is(err, ErrInvalidCredentials) {
+			if e := signupguard.FailLogin(writeCtx, db, subject); e != nil {
+				logger.LegacyPrintf("service.auth", "[Auth] failed to update login window")
+			}
+		} else if err == nil {
+			_, _ = db.ExecContext(writeCtx, "DELETE FROM login_failure_windows WHERE subject=$1", subject)
 		}
 	}
 	return token, user, err

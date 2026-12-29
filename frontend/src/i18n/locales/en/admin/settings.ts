@@ -278,7 +278,7 @@ export default {
         title: 'CAPTCHA',
         description: 'Bot protection for login and registration',
         enable: 'Enable CAPTCHA',
-        enableHint: 'Require human verification on login, registration and related flows',
+        enableHint: 'Configure a provider and choose when to verify sign-ins and signups.',
         provider: 'Provider',
         providerTurnstile: 'Cloudflare Turnstile',
         providerTencent: 'Tencent Captcha',

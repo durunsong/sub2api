@@ -40,11 +40,12 @@ func RegisterAuthRoutes(
 	})
 	// 认证事件（登录/注册/2FA/token 刷新失败）入审计
 	auth.Use(gin.HandlerFunc(auditLog))
+	auth.POST("/registration-check", rateLimiter.LimitWithOptions("auth-registration-check", 60, time.Minute, middleware.RateLimitOptions{FailureMode: middleware.RateLimitFailClose}), h.Auth.SignupContext, h.Auth.RegistrationCheck)
 	{
 		// 注册/登录/2FA/验证码发送均属于高风险入口，增加服务端兜底限流（Redis 故障时 fail-close）
 		auth.POST("/register", rateLimiter.LimitWithOptions("auth-register", 5, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
-		}), h.Auth.Register)
+		}), h.Auth.SignupContext, h.Auth.Register)
 		auth.POST("/login", rateLimiter.LimitWithOptions("auth-login", 20, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
 		}), h.Auth.Login)
@@ -59,7 +60,7 @@ func RegisterAuthRoutes(
 		}), h.Passkey.FinishLogin)
 		auth.POST("/send-verify-code", rateLimiter.LimitWithOptions("auth-send-verify-code", 5, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
-		}), h.Auth.SendVerifyCode)
+		}), h.Auth.SignupContext, h.Auth.SendVerifyCode)
 		// Token刷新接口添加速率限制：每分钟最多 30 次（Redis 故障时 fail-close）
 		auth.POST("/refresh", rateLimiter.LimitWithOptions("refresh-token", 30, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
@@ -82,31 +83,31 @@ func RegisterAuthRoutes(
 		auth.POST("/reset-password", rateLimiter.LimitWithOptions("reset-password", 10, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
 		}), h.Auth.ResetPassword)
-		auth.GET("/oauth/linuxdo/start", h.Auth.LinuxDoOAuthStart)
+		auth.GET("/oauth/linuxdo/start", h.Auth.SignupContext, h.Auth.LinuxDoOAuthStart)
 		auth.POST("/oauth/linuxdo/start", rateLimiter.LimitWithOptions("oauth-linuxdo-start", 20, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
-		}), h.Auth.LinuxDoOAuthStart)
-		auth.GET("/oauth/github/start", h.Auth.GitHubOAuthStart)
+		}), h.Auth.SignupContext, h.Auth.LinuxDoOAuthStart)
+		auth.GET("/oauth/github/start", h.Auth.SignupContext, h.Auth.GitHubOAuthStart)
 		auth.POST("/oauth/github/start", rateLimiter.LimitWithOptions("oauth-github-start", 20, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
-		}), h.Auth.GitHubOAuthStart)
-		auth.GET("/oauth/github/callback", h.Auth.GitHubOAuthCallback)
+		}), h.Auth.SignupContext, h.Auth.GitHubOAuthStart)
+		auth.GET("/oauth/github/callback", h.Auth.SignupContext, h.Auth.GitHubOAuthCallback)
 		auth.POST("/oauth/github/complete-registration",
 			rateLimiter.LimitWithOptions("oauth-github-complete", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CompleteGitHubOAuthRegistration,
+			h.Auth.SignupContext, h.Auth.CompleteGitHubOAuthRegistration,
 		)
-		auth.GET("/oauth/google/start", h.Auth.GoogleOAuthStart)
+		auth.GET("/oauth/google/start", h.Auth.SignupContext, h.Auth.GoogleOAuthStart)
 		auth.POST("/oauth/google/start", rateLimiter.LimitWithOptions("oauth-google-start", 20, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
-		}), h.Auth.GoogleOAuthStart)
-		auth.GET("/oauth/google/callback", h.Auth.GoogleOAuthCallback)
+		}), h.Auth.SignupContext, h.Auth.GoogleOAuthStart)
+		auth.GET("/oauth/google/callback", h.Auth.SignupContext, h.Auth.GoogleOAuthCallback)
 		auth.POST("/oauth/google/complete-registration",
 			rateLimiter.LimitWithOptions("oauth-google-complete", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CompleteGoogleOAuthRegistration,
+			h.Auth.SignupContext, h.Auth.CompleteGoogleOAuthRegistration,
 		)
 		auth.GET("/oauth/linuxdo/bind/start", func(c *gin.Context) {
 			query := c.Request.URL.Query()
@@ -114,37 +115,37 @@ func RegisterAuthRoutes(
 			c.Request.URL.RawQuery = query.Encode()
 			h.Auth.LinuxDoOAuthStart(c)
 		})
-		auth.GET("/oauth/linuxdo/callback", h.Auth.LinuxDoOAuthCallback)
-		auth.GET("/oauth/wechat/start", h.Auth.WeChatOAuthStart)
+		auth.GET("/oauth/linuxdo/callback", h.Auth.SignupContext, h.Auth.LinuxDoOAuthCallback)
+		auth.GET("/oauth/wechat/start", h.Auth.SignupContext, h.Auth.WeChatOAuthStart)
 		auth.POST("/oauth/wechat/start", rateLimiter.LimitWithOptions("oauth-wechat-start", 20, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
-		}), h.Auth.WeChatOAuthStart)
+		}), h.Auth.SignupContext, h.Auth.WeChatOAuthStart)
 		auth.GET("/oauth/wechat/bind/start", func(c *gin.Context) {
 			query := c.Request.URL.Query()
 			query.Set("intent", "bind_current_user")
 			c.Request.URL.RawQuery = query.Encode()
 			h.Auth.WeChatOAuthStart(c)
 		})
-		auth.GET("/oauth/wechat/callback", h.Auth.WeChatOAuthCallback)
+		auth.GET("/oauth/wechat/callback", h.Auth.SignupContext, h.Auth.WeChatOAuthCallback)
 		auth.GET("/oauth/wechat/payment/start", h.Auth.WeChatPaymentOAuthStart)
 		auth.GET("/oauth/wechat/payment/callback", h.Auth.WeChatPaymentOAuthCallback)
 		auth.POST("/oauth/pending/exchange",
 			rateLimiter.LimitWithOptions("oauth-pending-exchange", 20, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.ExchangePendingOAuthCompletion,
+			h.Auth.SignupContext, h.Auth.ExchangePendingOAuthCompletion,
 		)
 		auth.POST("/oauth/pending/send-verify-code",
 			rateLimiter.LimitWithOptions("oauth-pending-send-verify-code", 5, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.SendPendingOAuthVerifyCode,
+			h.Auth.SignupContext, h.Auth.SendPendingOAuthVerifyCode,
 		)
 		auth.POST("/oauth/pending/create-account",
 			rateLimiter.LimitWithOptions("oauth-pending-create-account", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CreatePendingOAuthAccount,
+			h.Auth.SignupContext, h.Auth.CreatePendingOAuthAccount,
 		)
 		auth.POST("/oauth/pending/bind-login",
 			rateLimiter.LimitWithOptions("oauth-pending-bind-login", 10, time.Minute, middleware.RateLimitOptions{
@@ -156,7 +157,7 @@ func RegisterAuthRoutes(
 			rateLimiter.LimitWithOptions("oauth-linuxdo-complete", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CompleteLinuxDoOAuthRegistration,
+			h.Auth.SignupContext, h.Auth.CompleteLinuxDoOAuthRegistration,
 		)
 		auth.POST("/oauth/linuxdo/bind-login",
 			rateLimiter.LimitWithOptions("oauth-linuxdo-bind-login", 20, time.Minute, middleware.RateLimitOptions{
@@ -168,13 +169,13 @@ func RegisterAuthRoutes(
 			rateLimiter.LimitWithOptions("oauth-linuxdo-create-account", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CreateLinuxDoOAuthAccount,
+			h.Auth.SignupContext, h.Auth.CreateLinuxDoOAuthAccount,
 		)
 		auth.POST("/oauth/wechat/complete-registration",
 			rateLimiter.LimitWithOptions("oauth-wechat-complete", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CompleteWeChatOAuthRegistration,
+			h.Auth.SignupContext, h.Auth.CompleteWeChatOAuthRegistration,
 		)
 		auth.POST("/oauth/wechat/bind-login",
 			rateLimiter.LimitWithOptions("oauth-wechat-bind-login", 20, time.Minute, middleware.RateLimitOptions{
@@ -186,24 +187,24 @@ func RegisterAuthRoutes(
 			rateLimiter.LimitWithOptions("oauth-wechat-create-account", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CreateWeChatOAuthAccount,
+			h.Auth.SignupContext, h.Auth.CreateWeChatOAuthAccount,
 		)
-		auth.GET("/oauth/oidc/start", h.Auth.OIDCOAuthStart)
+		auth.GET("/oauth/oidc/start", h.Auth.SignupContext, h.Auth.OIDCOAuthStart)
 		auth.POST("/oauth/oidc/start", rateLimiter.LimitWithOptions("oauth-oidc-start", 20, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
-		}), h.Auth.OIDCOAuthStart)
+		}), h.Auth.SignupContext, h.Auth.OIDCOAuthStart)
 		auth.GET("/oauth/oidc/bind/start", func(c *gin.Context) {
 			query := c.Request.URL.Query()
 			query.Set("intent", "bind_current_user")
 			c.Request.URL.RawQuery = query.Encode()
 			h.Auth.OIDCOAuthStart(c)
 		})
-		auth.GET("/oauth/oidc/callback", h.Auth.OIDCOAuthCallback)
+		auth.GET("/oauth/oidc/callback", h.Auth.SignupContext, h.Auth.OIDCOAuthCallback)
 		auth.POST("/oauth/oidc/complete-registration",
 			rateLimiter.LimitWithOptions("oauth-oidc-complete", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CompleteOIDCOAuthRegistration,
+			h.Auth.SignupContext, h.Auth.CompleteOIDCOAuthRegistration,
 		)
 		auth.POST("/oauth/oidc/bind-login",
 			rateLimiter.LimitWithOptions("oauth-oidc-bind-login", 20, time.Minute, middleware.RateLimitOptions{
@@ -215,24 +216,24 @@ func RegisterAuthRoutes(
 			rateLimiter.LimitWithOptions("oauth-oidc-create-account", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CreateOIDCOAuthAccount,
+			h.Auth.SignupContext, h.Auth.CreateOIDCOAuthAccount,
 		)
-		auth.GET("/oauth/dingtalk/start", h.Auth.DingTalkOAuthStart)
+		auth.GET("/oauth/dingtalk/start", h.Auth.SignupContext, h.Auth.DingTalkOAuthStart)
 		auth.POST("/oauth/dingtalk/start", rateLimiter.LimitWithOptions("oauth-dingtalk-start", 20, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
-		}), h.Auth.DingTalkOAuthStart)
+		}), h.Auth.SignupContext, h.Auth.DingTalkOAuthStart)
 		auth.GET("/oauth/dingtalk/bind/start", func(c *gin.Context) {
 			query := c.Request.URL.Query()
 			query.Set("intent", "bind_current_user")
 			c.Request.URL.RawQuery = query.Encode()
 			h.Auth.DingTalkOAuthStart(c)
 		})
-		auth.GET("/oauth/dingtalk/callback", h.Auth.DingTalkOAuthCallback)
+		auth.GET("/oauth/dingtalk/callback", h.Auth.SignupContext, h.Auth.DingTalkOAuthCallback)
 		auth.POST("/oauth/dingtalk/complete-registration",
 			rateLimiter.LimitWithOptions("oauth-dingtalk-complete", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CompleteDingTalkOAuthRegistration,
+			h.Auth.SignupContext, h.Auth.CompleteDingTalkOAuthRegistration,
 		)
 		auth.POST("/oauth/dingtalk/bind-login",
 			rateLimiter.LimitWithOptions("oauth-dingtalk-bind-login", 20, time.Minute, middleware.RateLimitOptions{
@@ -244,7 +245,7 @@ func RegisterAuthRoutes(
 			rateLimiter.LimitWithOptions("oauth-dingtalk-create-account", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,
 			}),
-			h.Auth.CreateDingTalkOAuthAccount,
+			h.Auth.SignupContext, h.Auth.CreateDingTalkOAuthAccount,
 		)
 	}
 

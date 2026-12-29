@@ -1102,7 +1102,7 @@ func TestTryOIDCVerifiedEmailFastPathStopsOnRegistrationUnavailable(t *testing.T
 	handled := h.tryOIDCVerifiedEmailFastPath(c, "/auth/oidc/callback", "/dashboard", identity, "blocked@example.com", "blocked", nil)
 	require.True(t, handled, "a final registration rejection must not open the account choice page")
 	require.Equal(t, http.StatusFound, recorder.Code)
-	assertOAuthRedirectError(t, recorder.Header().Get("Location"), "REGISTRATION_UNAVAILABLE", "Unable to register. Please contact the administrator.")
+	assertOAuthRedirectError(t, recorder.Header().Get("Location"), "REGISTRATION_UNAVAILABLE", "暂时无法注册，请联系管理员。")
 	requireCookieCleared(t, recorder, oauthPendingSessionCookieName)
 	requireCookieCleared(t, recorder, oauthPendingBrowserCookieName)
 }

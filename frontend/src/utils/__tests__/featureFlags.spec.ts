@@ -45,6 +45,15 @@ describe('resolveFeatureFlag', () => {
     setActivePinia(createPinia())
   })
 
+  it('only hides access bans when explicitly disabled', () => {
+    const flag = makeSidebarFlag(FeatureFlags.ipBans)
+    expect(flag()).toBe(true)
+    useAppStore().cachedPublicSettings = { ip_bans_menu_enabled: false } as PublicSettings
+    expect(flag()).toBe(false)
+    useAppStore().cachedPublicSettings = { ip_bans_menu_enabled: true } as PublicSettings
+    expect(flag()).toBe(true)
+  })
+
   it('reads an explicit boolean from the given settings object', () => {
     expect(resolveFeatureFlag({ subscription_enabled: false } as PublicSettings, FeatureFlags.subscription)).toBe(false)
     expect(resolveFeatureFlag({ subscription_enabled: true } as PublicSettings, FeatureFlags.subscription)).toBe(true)

@@ -264,3 +264,13 @@ func TestRateLimiterIPv6PrefixSharesOneBudget(t *testing.T) {
 		require.Equal(t, tc.status, rec.Code, tc.addr)
 	}
 }
+
+func TestSignupThrottleIsGeneric(t *testing.T) {
+	router := gin.New()
+	router.POST("/api/v1/auth/register", func(c *gin.Context) { abortRateLimit(c, time.Minute) })
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", nil))
+	require.Equal(t, http.StatusTooManyRequests, w.Code)
+	require.JSONEq(t, `{"code":429,"reason":"REGISTRATION_UNAVAILABLE","message":"暂时无法注册，请联系管理员。"}`, w.Body.String())
+	require.Empty(t, w.Header().Get("Retry-After"))
+}

@@ -948,6 +948,39 @@ describe("admin SettingsView payment visible method controls", () => {
     );
   });
 
+  it("hides the IP bans menu without changing signup or IP limits", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.findAll("button").find(node => node.text().includes("admin.settings.tabs.features"))!.trigger("click");
+    await flushPromises();
+    await wrapper.get("#ip-bans-menu").setValue(false);
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    const payload = updateSettings.mock.calls[0][0];
+    expect(payload.ip_bans_menu_enabled).toBe(false);
+    expect(payload).not.toHaveProperty("registration_risk");
+    expect(payload).not.toHaveProperty("registration_ip_limit");
+    wrapper.unmount();
+  });
+
+  it("saves independent login and registration captcha preferences without changing quotas", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openSecurityTab(wrapper);
+    await wrapper.get('[data-testid="captcha-enabled-toggle"]').setValue(true);
+    await wrapper.get('#signup-login-check').setValue(false);
+    await wrapper.get('#signup-register-check').setValue(false);
+    await wrapper.get('#signup-register-check').setValue(true);
+    await wrapper.get('#signup-registration-mode').setValue('smart');
+    await wrapper.get('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
+      registration_risk: expect.objectContaining({ login_captcha: false, captcha: 'smart', mode: 'observe' }),
+    }));
+    expect(updateSettings.mock.calls[0][0]).not.toHaveProperty('registration_ip_limit');
+    wrapper.unmount();
+  });
+
   it("人机验证切换到腾讯天御并保存四项配置", async () => {
     const wrapper = mountView();
     await flushPromises();

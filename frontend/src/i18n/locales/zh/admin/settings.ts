@@ -278,7 +278,7 @@ export default {
         title: '人机验证',
         description: '登录和注册的机器人防护',
         enable: '启用人机验证',
-        enableHint: '开启后登录、注册等入口需要通过人机验证',
+        enableHint: '配置验证服务商后，可独立控制登录与注册验证。',
         provider: '验证服务商',
         providerTurnstile: 'Cloudflare Turnstile',
         providerTencent: '腾讯天御验证码',

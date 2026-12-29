@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -52,9 +53,10 @@ type UpdateSettingsRequest struct {
 	SMTPUseTLS   bool   `json:"smtp_use_tls"`
 
 	// Cloudflare Turnstile 设置
-	TurnstileEnabled   bool   `json:"turnstile_enabled"`
-	TurnstileSiteKey   string `json:"turnstile_site_key"`
-	TurnstileSecretKey string `json:"turnstile_secret_key"`
+	RegistrationRisk   *signupguard.Policy `json:"registration_risk"`
+	TurnstileEnabled   bool                `json:"turnstile_enabled"`
+	TurnstileSiteKey   string              `json:"turnstile_site_key"`
+	TurnstileSecretKey string              `json:"turnstile_secret_key"`
 
 	// 腾讯天御验证码设置
 	TencentCaptchaEnabled        bool   `json:"tencent_captcha_enabled"`
@@ -357,6 +359,7 @@ type UpdateSettingsRequest struct {
 	SubscriptionEnabled *bool `json:"subscription_enabled"`
 
 	// Model Plaza feature switches + description
+	IPBansMenuEnabled     bool                          `json:"ip_bans_menu_enabled"`
 	ModelPlazaEnabled     *bool                         `json:"model_plaza_enabled"`
 	ModelPlazaRequireAuth *bool                         `json:"model_plaza_require_auth"`
 	ModelPlazaDescription *string                       `json:"model_plaza_description"`
@@ -512,6 +515,13 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
+	}
+	if string(sentFields[service.SettingKeyIPBansMenuEnabled]) == "null" {
+		response.BadRequest(c, "Invalid IP bans menu setting")
+		return
+	}
+	if _, keep := omitted[service.SettingKeyIPBansMenuEnabled]; keep {
+		req.IPBansMenuEnabled = previousSettings.IPBansMenuEnabled
 	}
 	plazaPricing := previousSettings.ModelPlazaPricing
 	if req.ModelPlazaPricing != nil {
@@ -682,6 +692,18 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		if enabled {
 			enabledCaptchaProviders++
 		}
+	}
+	if string(sentFields[signupguard.Key]) == "null" || (req.RegistrationRisk != nil && !req.RegistrationRisk.Valid()) {
+		response.BadRequest(c, "Invalid registration settings")
+		return
+	}
+	riskPolicy := req.RegistrationRisk
+	if riskPolicy == nil {
+		riskPolicy = previousSettings.RegistrationRisk
+	}
+	if enabledCaptchaProviders == 0 && riskPolicy != nil && riskPolicy.Captcha == "smart" {
+		response.BadRequest(c, "Smart verification requires an enabled captcha provider")
+		return
 	}
 	if enabledCaptchaProviders > 1 {
 		response.BadRequest(c, "Multiple captcha providers (Cloudflare Turnstile / Tencent Captcha / Aliyun Captcha) cannot be enabled at the same time")
@@ -1580,6 +1602,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SMTPFrom:                            req.SMTPFrom,
 		SMTPFromName:                        req.SMTPFromName,
 		SMTPUseTLS:                          req.SMTPUseTLS,
+		RegistrationRisk:                    req.RegistrationRisk,
 		TurnstileEnabled:                    req.TurnstileEnabled,
 		TurnstileSiteKey:                    req.TurnstileSiteKey,
 		TurnstileSecretKey:                  req.TurnstileSecretKey,
@@ -2021,6 +2044,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.SubscriptionEnabled
 		}(),
+		IPBansMenuEnabled: req.IPBansMenuEnabled,
 		ModelPlazaEnabled: func() bool {
 			if req.ModelPlazaEnabled != nil {
 				return *req.ModelPlazaEnabled
@@ -2258,6 +2282,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SMTPFrom:                                               updatedSettings.SMTPFrom,
 		SMTPFromName:                                           updatedSettings.SMTPFromName,
 		SMTPUseTLS:                                             updatedSettings.SMTPUseTLS,
+		RegistrationRisk:                                       updatedSettings.RegistrationRisk,
 		TurnstileEnabled:                                       updatedSettings.TurnstileEnabled,
 		TurnstileSiteKey:                                       updatedSettings.TurnstileSiteKey,
 		TurnstileSecretKeyConfigured:                           updatedSettings.TurnstileSecretKeyConfigured,
@@ -2484,6 +2509,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		AvailableChannelsEnabled: updatedSettings.AvailableChannelsEnabled,
 		SubscriptionEnabled:      updatedSettings.SubscriptionEnabled,
 
+		IPBansMenuEnabled:       updatedSettings.IPBansMenuEnabled,
 		ModelPlazaEnabled:       updatedSettings.ModelPlazaEnabled,
 		ModelPlazaRequireAuth:   updatedSettings.ModelPlazaRequireAuth,
 		ModelPlazaDescription:   updatedSettings.ModelPlazaDescription,

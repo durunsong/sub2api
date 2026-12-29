@@ -55,6 +55,9 @@ declare module 'vue-router' {
      */
     requiresRiskControl?: boolean
 
+    /** IP 封禁管理页面仅在菜单未被显式隐藏时可直达。 */
+    requiresIPBansMenu?: boolean
+
     /**
      * 是否要求订阅功能开关（subscription_enabled，opt-out）未被显式关闭
      * @default false

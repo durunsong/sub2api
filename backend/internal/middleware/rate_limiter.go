@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	ippkg "github.com/Wei-Shaw/sub2api/internal/pkg/ip"
@@ -185,7 +186,31 @@ func windowTTLMillis(window time.Duration) int64 {
 	return ttl
 }
 
+// AbortSignupRejection masks registration-only denials. Do not change the
+// error contracts of login, shared OAuth callbacks or model API calls.
+func AbortSignupRejection(c *gin.Context, status int) bool {
+	if c.Request.Method != http.MethodPost {
+		return false
+	}
+	_, path, ok := strings.Cut(c.FullPath(), "/auth/")
+	if !ok {
+		return false
+	}
+	switch "/" + path {
+	case "/register", "/registration-check", "/send-verify-code":
+	default:
+		if !strings.HasPrefix(path, "oauth/") || !(strings.HasSuffix(path, "/create-account") || strings.HasSuffix(path, "/complete-registration") || strings.HasSuffix(path, "/send-verify-code")) {
+			return false
+		}
+	}
+	c.AbortWithStatusJSON(status, gin.H{"code": status, "reason": "REGISTRATION_UNAVAILABLE", "message": "暂时无法注册，请联系管理员。"})
+	return true
+}
+
 func abortRateLimit(c *gin.Context, retryAfter time.Duration) {
+	if AbortSignupRejection(c, http.StatusTooManyRequests) {
+		return
+	}
 	if retryAfter > 0 {
 		seconds := int64(retryAfter / time.Second)
 		if retryAfter%time.Second > 0 {

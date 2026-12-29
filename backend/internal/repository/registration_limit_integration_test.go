@@ -5,6 +5,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -60,6 +61,7 @@ func TestRegistrationLimit(t *testing.T) {
 	require.NoError(t, create(service.WithRegistrationIP(ctx, "2001:db8::2"), "other"))
 	require.NoError(t, create(ctx, "admin"))
 	cfg := &config.Config{}
+	cfg.JWT.Secret = "test-signup-only"
 	svc := service.NewSettingService(settings, cfg)
 	auth := service.NewAuthService(client, users, nil, NewRefreshTokenCache(integrationRedis), cfg, svc, nil, nil, nil, nil, nil, nil, nil, nil)
 	require.NoError(t, settings.Set(ctx, service.SettingKeyRegistrationEnabled, "true"))
@@ -73,6 +75,16 @@ func TestRegistrationLimit(t *testing.T) {
 	require.NoError(t, router.SetTrustedProxies(nil))
 	h := &handler.Handlers{Auth: handler.NewAuthHandler(cfg, auth, nil, svc, nil, nil, nil, nil), Setting: &handler.SettingHandler{}}
 	routes.RegisterAuthRoutes(router.Group("/api/v1"), h, func(c *gin.Context) { c.Next() }, func(c *gin.Context) { c.Next() }, integrationRedis, svc, nil, cfg, nil)
+	preflight := httptest.NewRequest("POST", "/api/v1/auth/registration-check", strings.NewReader(`{"hint":"`+signupguard.Digest("test")+`"}`))
+	preflight.Header.Set("Content-Type", "application/json")
+	preflight.RemoteAddr = "192.0.2.55:1234"
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, preflight)
+	require.Equal(t, 200, out.Code)
+	require.NotContains(t, out.Body.String(), "browser")
+	require.NotContains(t, out.Body.String(), "limit")
+	require.Len(t, out.Result().Cookies(), 2)
+	require.True(t, out.Result().Cookies()[0].HttpOnly)
 	req := httptest.NewRequest("POST", "/api/v1/auth/register", strings.NewReader(`{"email":"signup-limit-test-local@example.org","password":"example-password"}`))
 	req.RemoteAddr = "192.0.2.55:1234"
 	req.Header.Set("Content-Type", "application/json")
@@ -80,7 +92,7 @@ func TestRegistrationLimit(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, 403, w.Code, w.Body.String())
-	require.JSONEq(t, `{"code":403,"reason":"REGISTRATION_UNAVAILABLE","message":"Unable to register. Please contact the administrator."}`, w.Body.String())
+	require.JSONEq(t, `{"code":403,"reason":"REGISTRATION_UNAVAILABLE","message":"暂时无法注册，请联系管理员。"}`, w.Body.String())
 	require.Empty(t, w.Header().Get("Retry-After"))
 	_, _, err = auth.RegisterVerifiedOAuthEmailAccount(ip, "signup-limit-test-verified@example.org", "example-password", "", "github")
 	require.ErrorIs(t, err, service.ErrRegistrationUnavailable)

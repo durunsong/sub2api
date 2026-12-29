@@ -42,6 +42,12 @@ func newAuthRoutesTestRouter(redisClient *redis.Client) *gin.Engine {
 	return router
 }
 
+func requireGenericSignupThrottle(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	require.JSONEq(t, `{"code":429,"reason":"REGISTRATION_UNAVAILABLE","message":"暂时无法注册，请联系管理员。"}`, w.Body.String())
+	require.Empty(t, w.Header().Get("Retry-After"))
+}
+
 func TestAuthRoutesRateLimitFailCloseWhenRedisUnavailable(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{
 		Addr:         "127.0.0.1:1",
@@ -55,6 +61,7 @@ func TestAuthRoutesRateLimitFailCloseWhenRedisUnavailable(t *testing.T) {
 
 	router := newAuthRoutesTestRouter(rdb)
 	paths := []string{
+		"/api/v1/auth/registration-check",
 		"/api/v1/auth/register",
 		"/api/v1/auth/login",
 		"/api/v1/auth/login/2fa",
@@ -71,6 +78,11 @@ func TestAuthRoutesRateLimitFailCloseWhenRedisUnavailable(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusTooManyRequests, w.Code, "path=%s", path)
+		switch strings.TrimPrefix(path, "/api/v1/auth/") {
+		case "register", "registration-check", "send-verify-code", "oauth/pending/send-verify-code":
+			requireGenericSignupThrottle(t, w)
+			continue
+		}
 		require.Contains(t, w.Body.String(), "rate limit exceeded", "path=%s", path)
 	}
 }

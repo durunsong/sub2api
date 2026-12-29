@@ -181,6 +181,7 @@
 </template>
 
 <script setup lang="ts">
+import { registrationChallenge } from '@/utils/signupProtection'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -311,11 +312,13 @@ const errors = ref({
 const validationToastMessage = computed(
   () => errors.value.code || errors.value.turnstile || ''
 )
-const pendingOAuthCreateTurnstileRequired = computed(
-  () => isPendingOAuthFlow() && turnstileEnabled.value
-)
+const smartRegistration = ref(false)
+// With smart verification, issuing the email code already provided a single-use proof.
 const pendingOAuthCreateCaptchaEnabled = computed(
-  () => isPendingOAuthFlow() && captchaEnabled.value
+  () => isPendingOAuthFlow() && captchaEnabled.value && !(smartRegistration.value && codeSent.value)
+)
+const pendingOAuthCreateTurnstileRequired = computed(
+  () => pendingOAuthCreateCaptchaEnabled.value && turnstileEnabled.value
 )
 
 watch(validationToastMessage, (value, previousValue) => {
@@ -366,12 +369,14 @@ onMounted(async () => {
   // Load public settings
   try {
     const settings = await getPublicSettings()
-    turnstileEnabled.value = settings.turnstile_enabled
+    smartRegistration.value = settings.registration_captcha === 'smart'
+    const requireCaptcha = await registrationChallenge(settings.registration_captcha, 'issue')
+    turnstileEnabled.value = requireCaptcha && settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
-    tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
+    tencentCaptchaEnabled.value = requireCaptcha && settings.tencent_captcha_enabled === true
     tencentCaptchaAppId.value = settings.tencent_captcha_app_id || ''
     tencentCaptchaRegion.value = settings.tencent_captcha_region || 'cn'
-    aliyunCaptchaEnabled.value = settings.aliyun_captcha_enabled === true
+    aliyunCaptchaEnabled.value = requireCaptcha && settings.aliyun_captcha_enabled === true
     aliyunCaptchaSceneId.value = settings.aliyun_captcha_scene_id || ''
     aliyunCaptchaPrefix.value = settings.aliyun_captcha_prefix || ''
     aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
@@ -386,7 +391,11 @@ onMounted(async () => {
 
   // Auto-send verification code if we have valid data
   if (hasRegisterData.value) {
-    await sendCode()
+    if (smartRegistration.value && captchaEnabled.value && !initialTurnstileToken.value) {
+      showResendTurnstile.value = turnstileEnabled.value
+    } else {
+      await sendCode()
+    }
   }
 })
 
@@ -474,7 +483,7 @@ async function acquireResendActionProof(): Promise<boolean> {
 }
 
 async function acquireCreateAccountActionProof(): Promise<boolean> {
-  if (!isPendingOAuthFlow() || !actionCaptchaEnabled.value) return true
+  if (!pendingOAuthCreateCaptchaEnabled.value || !actionCaptchaEnabled.value) return true
 
   const proof = await createAccountTurnstileRef.value?.verifyAction()
   if (!proof) return false

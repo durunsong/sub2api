@@ -109,6 +109,11 @@ export const FeatureFlags = {
     mode: 'opt-out',
     label: 'Subscription',
   }),
+  ipBans: defineFlag({
+    key: 'ip_bans_menu_enabled',
+    mode: 'opt-out',
+    label: 'IP bans menu',
+  }),
   modelPlaza: defineFlag({
     key: 'model_plaza_enabled',
     mode: 'opt-in',

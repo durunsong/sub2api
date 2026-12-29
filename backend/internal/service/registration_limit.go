@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
@@ -14,7 +15,7 @@ const (
 )
 
 // This error is also used in OAuth redirects. Never include the signal or policy.
-var ErrRegistrationUnavailable = infraerrors.Forbidden("REGISTRATION_UNAVAILABLE", "Unable to register. Please contact the administrator.")
+var ErrRegistrationUnavailable = infraerrors.Forbidden("REGISTRATION_UNAVAILABLE", "暂时无法注册，请联系管理员。")
 
 type RegistrationLimit struct {
 	Enabled     bool `json:"enabled"`
@@ -81,4 +82,15 @@ func WithRegistrationIP(ctx context.Context, ip string) context.Context {
 func RegistrationIP(ctx context.Context) (string, bool) {
 	ip, ok := ctx.Value(registrationIPKey{}).(string)
 	return ip, ok
+}
+
+func (s *SettingService) SignupDB() signupguard.DB {
+	if s == nil {
+		return nil
+	}
+	return signupguard.Database(s.settingRepo)
+}
+func (s *SettingService) SignupPolicy(ctx context.Context) (signupguard.Policy, error) {
+	v, err := s.settingRepo.GetMultiple(ctx, []string{signupguard.Key})
+	return signupguard.Parse(v[signupguard.Key]), err
 }

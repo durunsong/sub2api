@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/accessban"
@@ -257,3 +258,5 @@ func nullableTime(value *time.Time) any {
 	}
 	return *value
 }
+
+func (r *ipBanRepository) SignupDB() signupguard.DB { return r.db }

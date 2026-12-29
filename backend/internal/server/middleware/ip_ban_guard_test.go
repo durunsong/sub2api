@@ -58,6 +58,14 @@ func TestIPBanGuardStopsBlockedRequestsBeforeHandler(t *testing.T) {
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, req)
 			require.Equal(t, http.StatusForbidden, w.Code)
+			router.POST("/api/v1/auth/register", func(c *gin.Context) { called = true })
+			req = httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", nil)
+			req.RemoteAddr = "43.255.119.7:1234"
+			req.Header.Set("User-Agent", "blocked-agent")
+			w = httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			require.Equal(t, http.StatusForbidden, w.Code)
+			require.JSONEq(t, `{"code":403,"reason":"REGISTRATION_UNAVAILABLE","message":"暂时无法注册，请联系管理员。"}`, w.Body.String())
 			require.False(t, called, "blocked requests must not execute downstream operations")
 		})
 	}

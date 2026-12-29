@@ -168,6 +168,8 @@ var auditBodyOmittedRoutes = map[string]struct{}{
 	"POST /api/v1/image-studio/workflow":                        {},
 	"POST /api/v1/auth/passkey/login/finish":                    {},
 	"POST /api/v1/user/passkeys/register/finish":                {},
+	"POST /api/v1/auth/registration-check":                      {},
+	"POST /api/v1/admin/ip-bans/signup-exceptions":              {},
 	"POST /api/v1/admin/accounts/import/codex-session":          {},
 	"PUT /api/v1/admin/accounts/:id/ollama-cloud-usage/session": {},
 	"PUT /api/v1/admin/prompt-audit/config":                     {},
