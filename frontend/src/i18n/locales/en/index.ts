@@ -1,3 +1,4 @@
+import annualReport from './annualReport'
 import invoice from './invoice'
 import guideManager from './guideManager'
 import guideSearch from './guideSearch'
@@ -35,6 +36,7 @@ import production from './production'
 import videoStudio from './videoStudio'
 import ecommerceCatalog from './ecommerceCatalog'
 export default mergeMessages({
+  annualReport,
   invoice,
   guideManager,
   guideReader,

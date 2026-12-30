@@ -13,6 +13,8 @@ const app = reactive({
   }
 })
 
+const annual = reactive({ status: { available: false, new: false } })
+vi.mock('@/stores/annualReport', () => ({ useAnnualReportStore: () => annual }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => app }))
 vi.mock('@/stores', () => ({
   useAppStore: () => app,
@@ -87,4 +89,15 @@ it('exposes one upstream page only after admin accounts', () => {
   expect(links[links.indexOf('/admin/accounts') + 1]).toBe('/admin/upstreams')
   auth.isAdmin = false
   expect(renderLinks()()).not.toContain('/admin/upstreams')
+})
+
+it('places the annual report after usage only for eligible accounts', async () => {
+  auth.isAdmin = false
+  auth.isSimpleMode = false
+  const links = renderLinks()
+  expect(links()).not.toContain('/annual-report')
+  annual.status.available = true
+  await nextTick()
+  expect(links()[links().indexOf('/usage') + 1]).toBe('/annual-report')
+  annual.status.available = false
 })

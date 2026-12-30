@@ -91,7 +91,7 @@ watch(subscriptionFeatureEnabled, (enabled) => {
 
 watch(
   () => authStore.isAuthenticated,
-  (isAuthenticated, oldValue) => {
+  (isAuthenticated, oldValue, cleanup) => {
     if (isAuthenticated) {
       if (authStore.isAdmin) {
         adminComplianceStore.fetchStatus().catch((error) => {
@@ -108,7 +108,12 @@ watch(
       // Announcements: new login vs page refresh restore
       if (oldValue === false) {
         // New login: delay 3s then force fetch
-        setTimeout(() => announcementStore.fetchAnnouncements(true), 3000)
+        announcementStore.loginPending = true
+        const timer = setTimeout(() => {
+          void announcementStore.fetchAnnouncements(true)
+          announcementStore.loginPending = false
+        }, 3000)
+        cleanup(() => clearTimeout(timer))
       } else {
         // Page refresh restore (oldValue was undefined)
         announcementStore.fetchAnnouncements()

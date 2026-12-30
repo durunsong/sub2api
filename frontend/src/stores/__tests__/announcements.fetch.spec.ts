@@ -104,3 +104,23 @@ describe('announcement fetch ownership', () => {
     expect(store.loading).toBe(false)
   })
 })
+
+it('allows annual invitations only after a successful quiet login check', async () => {
+  const store = useAnnouncementStore()
+  expect(store.readyForInvite).toBe(false)
+  store.loginPending = true
+  list.mockResolvedValueOnce([])
+  await store.fetchAnnouncements()
+  expect(store.readyForInvite).toBe(false)
+  store.loginPending = false
+  expect(store.readyForInvite).toBe(true)
+  list.mockResolvedValueOnce([notice(3)])
+  await store.fetchAnnouncements(true)
+  store.currentPopup = null
+  expect(store.readyForInvite).toBe(false)
+  store.reset()
+  expect(store.presentedPopup).toBe(false)
+  list.mockRejectedValueOnce(new Error('offline'))
+  await store.fetchAnnouncements()
+  expect(store.readyForInvite).toBe(false)
+})

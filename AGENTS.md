@@ -376,3 +376,7 @@ Token 配置支持从候选列表选择或直接输入准确模型 ID，解决�
 明细按上游、账号或实际模型分组；父视角、展开查询和全量合计必须共用过滤条件。禁止将当前页或分块小计算作全部用量。
 
 上游采购价仅通过专用管理员接口维护，与版本和账号关联原子保存。只为管理员确认同单位且确有 Kiro credits 的日志估算，缺点不按 Token 或用户实付倒推。保留定点精度、覆盖原因、审计正文排除、回退和[真实链路验收](openspec/changes/add-upstream-purchase-estimates/verification.md)。
+
+## 2026 个人年度报告
+
+`/annual-report` 为 B 版四段竖向年报，邀请仅在仪表盘展示。保留站点时区、严格超过 72 小时、本人留存用量、公告优先、正式快照和每人每年原子领取的约束。迁移 `267_user_annual_reports.sql`，详见[年报设计](openspec/changes/add-annual-report/design.md)。

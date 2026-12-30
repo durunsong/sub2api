@@ -7,6 +7,7 @@
       </div>
 
       <template v-else-if="stats">
+        <AnnualInvite />
         <!-- Row 1: Core Stats -->
         <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <!-- Total API Keys -->
@@ -348,6 +349,7 @@
 </template>
 
 <script setup lang="ts">
+import AnnualInvite from '@/components/annual/AnnualInvite.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'

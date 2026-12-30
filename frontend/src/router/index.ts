@@ -251,6 +251,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/annual-report',
+    name: 'AnnualReport',
+    component: () => import('@/views/user/AnnualReportView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: 'Annual Report', titleKey: 'annualReport.title' }
+  },
+  {
     path: '/redeem',
     name: 'Redeem',
     component: () => import('@/views/user/RedeemView.vue'),

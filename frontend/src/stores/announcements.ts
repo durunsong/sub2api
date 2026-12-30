@@ -9,7 +9,10 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   // State
   const announcements = ref<UserAnnouncement[]>([])
   const loading = ref(false)
+  const loginPending = ref(false)
+  const presentedPopup = ref(false)
   const lastFetchTime = ref(0)
+  const readyForInvite = computed(() => !loginPending.value && !loading.value && lastFetchTime.value > 0 && !presentedPopup.value)
   const popupQueue = ref<UserAnnouncement[]>([])
   const currentPopup = ref<UserAnnouncement | null>(null)
 
@@ -72,6 +75,7 @@ export const useAnnouncementStore = defineStore('announcements', () => {
       return
     }
     currentPopup.value = popupQueue.value.shift()!
+    presentedPopup.value = true
     shownPopupIds.add(currentPopup.value.id)
   }
 
@@ -124,6 +128,8 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   }
 
   function reset() {
+    loginPending.value = false
+    presentedPopup.value = false
     fetchGeneration++
     announcements.value = []
     lastFetchTime.value = 0
@@ -136,6 +142,9 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   return {
     // State
     announcements,
+    loginPending,
+    readyForInvite,
+    presentedPopup,
     loading,
     currentPopup,
     // Getters
