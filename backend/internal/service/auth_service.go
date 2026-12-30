@@ -622,9 +622,9 @@ func (s *AuthService) IsEmailVerifyEnabled(ctx context.Context) bool {
 	return s.settingService.IsEmailVerifyEnabled(ctx)
 }
 
-// Only a failed local password attempt can affect this account/address window.
+// LoginWithClientIP applies the IP ban and account window only to invalid local credentials.
 func (s *AuthService) LoginWithClientIP(ctx context.Context, email, password, clientIP string) (string, *User, error) {
-	subject := s.accessBanService.loginSubject(ctx, email, clientIP)
+	subject, ip := s.accessBanService.adminLoginTarget(ctx, email, clientIP)
 	if subject == "" {
 		return s.Login(ctx, email, password)
 	}
@@ -633,16 +633,17 @@ func (s *AuthService) LoginWithClientIP(ctx context.Context, email, password, cl
 		return "", nil, ErrInvalidCredentials
 	}
 	token, user, err := s.Login(ctx, email, password)
-	if db != nil {
-		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		if errors.Is(err, ErrInvalidCredentials) {
-			if e := signupguard.FailLogin(writeCtx, db, subject); e != nil {
-				logger.LegacyPrintf("service.auth", "[Auth] failed to update login window")
-			}
-		} else if err == nil {
-			_, _ = db.ExecContext(writeCtx, "DELETE FROM login_failure_windows WHERE subject=$1", subject)
+	if err != nil && !errors.Is(err, ErrInvalidCredentials) {
+		return token, user, err
+	}
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err != nil {
+		if e := s.accessBanService.recordAdminLoginFailure(writeCtx, subject, ip); e != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] failed to record admin login protection")
 		}
+	} else if db != nil {
+		_, _ = db.ExecContext(writeCtx, "DELETE FROM login_failure_windows WHERE subject=$1", subject)
 	}
 	return token, user, err
 }

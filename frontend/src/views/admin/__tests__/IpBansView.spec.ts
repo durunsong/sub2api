@@ -18,7 +18,16 @@ function renderView() {
     global: {
       stubs: {
         AppLayout: { template: '<main><slot /></main>' },
-        TablePageLayout: { template: '<section><slot name="filters" /></section>' },
+        TablePageLayout: { template: '<section><slot name="filters" /><slot name="table" /></section>' },
+        DataTable: {
+          inheritAttrs: false,
+          props: ['data'],
+          template: `<div v-for="row in data" :key="row.id">
+            <slot name="cell-source" :value="row.source" />
+            <slot name="cell-reason" :row="row" :value="row.reason" />
+            <slot name="cell-actions" :row="row" />
+          </div>`
+        },
         BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
         ConfirmDialog: true,
         Select: {
@@ -37,6 +46,20 @@ describe('IpBansView', () => {
     vi.clearAllMocks()
     api.list.mockResolvedValue({ items: [], total: 0 })
     api.getRegistrationLimit.mockResolvedValue({ enabled: false, window_hours: 24, max_accounts: 3 })
+  })
+
+  it('shows the localized source and reason for an automatic admin login ban', async () => {
+    api.list.mockResolvedValueOnce({
+      items: [{
+        id: 1, rule_type: 'ip', pattern: '203.0.113.70', status: 'active', source: 'admin_login_failure',
+        reason: 'Automatic ban: invalid credentials for an account containing admin'
+      }],
+      total: 1
+    })
+    const wrapper = renderView()
+    await flushPromises()
+    expect(wrapper.get('.badge-warning').text()).toBe('admin.ipBans.autoAdminLogin')
+    expect(wrapper.text()).toContain('admin.ipBans.autoAdminLoginReason')
   })
 
   it('requests effective rules from the first page and keeps active separate', async () => {

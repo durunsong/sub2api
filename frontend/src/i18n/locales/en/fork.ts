@@ -333,7 +333,7 @@ export default {
       limitSaved: 'Signup limits saved',
       autoAdminLogin: 'Automatic login protection',
       manualSource: 'Manual',
-      autoAdminLoginReason: 'Invalid login credentials for an account containing admin; IP automatically banned',
+      autoAdminLoginReason: 'Source IP automatically banned after one invalid login for an email prefix containing admin (24 hours by default).',
       title: 'Access Bans',
       description: 'Globally block registration and API key usage by IP, UA, IP+UA, email suffix, or email regex',
       createRule: 'Create Ban',

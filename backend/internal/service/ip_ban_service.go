@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
+	"errors"
 	"net/netip"
 	"strings"
 	"sync"
@@ -12,6 +12,7 @@ import (
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	ippkg "github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 )
 
 const (
@@ -98,30 +99,45 @@ func NewIPBanService(repo IPBanRepository) *IPBanService {
 	return &IPBanService{repo: repo, cacheTTL: 5 * time.Second}
 }
 
-// Login limits are scoped to one normalized account and trusted public address.
-// They are intentionally not part of ListActive or any gateway middleware.
-func (s *IPBanService) loginSubject(ctx context.Context, email, clientIP string) string {
+// Both defenses use the same trusted public client address and policy.
+func (s *IPBanService) adminLoginTarget(ctx context.Context, email, clientIP string) (subject, ip string) {
 	email = strings.ToLower(strings.TrimSpace(email))
-	account, _, ok := strings.Cut(email, "@")
-	if s == nil || s.repo == nil || !ok || !strings.Contains(account, "admin") {
-		return ""
+	account, domain, ok := strings.Cut(email, "@")
+	if s == nil || s.repo == nil || !ok || domain == "" || !strings.Contains(account, "admin") {
+		return "", ""
 	}
 	addr, err := netip.ParseAddr(strings.TrimSpace(clientIP))
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	addr = addr.Unmap()
 	if !addr.IsGlobalUnicast() || addr.IsPrivate() || addr.Zone() != "" {
-		return ""
+		return "", ""
 	}
-	return signupguard.Digest(email + "\x00" + addr.String())
+	ip = addr.String()
+	return signupguard.Digest(email + "\x00" + ip), ip
 }
+
 func (s *IPBanService) BanFailedAdminLogin(ctx context.Context, email, clientIP string) error {
-	subject := s.loginSubject(ctx, email, clientIP)
+	subject, ip := s.adminLoginTarget(ctx, email, clientIP)
 	if subject == "" {
 		return nil
 	}
-	return signupguard.FailLogin(ctx, signupguard.Database(s.repo), subject)
+	return s.recordAdminLoginFailure(ctx, subject, ip)
+}
+
+func (s *IPBanService) recordAdminLoginFailure(ctx context.Context, subject, ip string) error {
+	expiresAt := time.Now().Add(24 * time.Hour)
+	banErr := s.repo.UpsertAutomatic(ctx, &IPBan{
+		RuleType: accessban.RuleTypeIP, Pattern: ip, Status: IPBanStatusActive,
+		Source: IPBanSourceAdminLogin, ExpiresAt: &expiresAt,
+		Reason: "Automatic ban: invalid credentials for an account containing admin",
+	})
+	if banErr == nil {
+		s.invalidateCache()
+	}
+	// Keep counting even when a manual override prevents a global ban.
+	return errors.Join(banErr, signupguard.FailLogin(ctx, signupguard.Database(s.repo), subject))
 }
 
 func (s *IPBanService) Create(ctx context.Context, input CreateIPBanInput) (*IPBan, error) {

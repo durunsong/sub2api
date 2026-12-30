@@ -6,10 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"testing"
+	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/signupguard"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestSignupProtection(t *testing.T) {
@@ -95,13 +98,51 @@ func TestSignupProtection(t *testing.T) {
 	require.NotEmpty(t, items)
 	require.Error(t, signupguard.SetException(ctx, client, signupguard.Exception{Kind: "hold", Digest: browser}, false))
 	require.NoError(t, signupguard.SetException(ctx, client, signupguard.Exception{Kind: "browser", Digest: browser}, true))
+}
+
+func TestIPBanAdminLoginProtection(t *testing.T) {
+	ctx := context.Background()
+	client := testEntClient(t)
 	svc := service.NewIPBanService(NewIPBanRepository(integrationDB))
-	for i := 0; i < 6; i++ {
-		require.NoError(t, svc.BanFailedAdminLogin(ctx, "admin@example.org", "203.0.113.70"))
+	const addr = "203.0.113.70"
+	const first, other = "admin@example.org", "admin2@example.org"
+	subject := signupguard.Digest(first + "\x00" + addr)
+	otherSubject := signupguard.Digest(other + "\x00" + addr)
+	t.Cleanup(func() {
+		_, err := integrationDB.Exec(`DELETE FROM login_failure_windows WHERE subject IN ($1, $2)`, subject, otherSubject)
+		require.NoError(t, err)
+	})
+
+	require.NoError(t, svc.BanFailedAdminLogin(ctx, first, addr))
+	rows, _, err := svc.List(ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.IPBanListFilters{Search: addr, RuleType: "ip", Status: "effective"})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	ban := rows[0]
+	t.Cleanup(func() { require.NoError(t, svc.Delete(ctx, ban.ID)) })
+	require.Equal(t, addr, ban.Pattern)
+	require.Equal(t, service.IPBanSourceAdminLogin, ban.Source)
+	require.NotNil(t, ban.ExpiresAt)
+	require.WithinDuration(t, time.Now().Add(24*time.Hour), *ban.ExpiresAt, 5*time.Second)
+	require.False(t, signupguard.LoginHeld(ctx, client, subject))
+
+	// An overlapping attempt for another account must not extend the IP ban.
+	require.NoError(t, svc.BanFailedAdminLogin(ctx, other, addr))
+	matched, blocked, err := svc.CheckClient(ctx, addr, "Mozilla")
+	require.NoError(t, err)
+	require.True(t, blocked)
+	require.Equal(t, ban.ID, matched.ID)
+	require.Equal(t, ban.ExpiresAt, matched.ExpiresAt)
+
+	// A manual disable takes precedence, but the account window still counts.
+	disabled := service.IPBanStatusInactive
+	_, err = svc.Update(ctx, ban.ID, service.UpdateIPBanInput{Status: &disabled})
+	require.NoError(t, err)
+	for i := 0; i < 4; i++ {
+		require.NoError(t, svc.BanFailedAdminLogin(ctx, first, addr))
 	}
-	_, blocked, e := svc.CheckClient(ctx, "203.0.113.70", "Mozilla")
-	require.NoError(t, e)
+	_, blocked, err = svc.CheckClient(ctx, addr, "Mozilla")
+	require.NoError(t, err)
 	require.False(t, blocked)
-	require.True(t, signupguard.LoginHeld(ctx, client, signupguard.Digest("admin@example.org\x00203.0.113.70")))
-	require.False(t, signupguard.LoginHeld(ctx, client, signupguard.Digest("admin2@example.org\x00203.0.113.70")))
+	require.True(t, signupguard.LoginHeld(ctx, client, subject))
+	require.False(t, signupguard.LoginHeld(ctx, client, otherSubject))
 }

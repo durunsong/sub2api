@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/stretchr/testify/require"
@@ -32,7 +33,7 @@ func (r *loginBanRepo) UpsertAutomatic(ctx context.Context, ban *IPBan) error {
 	return nil
 }
 
-func TestLoginWithClientIP_ScopedGuard(t *testing.T) {
+func TestLoginWithClientIP_AutomaticIPBan(t *testing.T) {
 	hash, err := (&AuthService{}).HashPassword("correct-password")
 	require.NoError(t, err)
 	for _, tc := range []struct {
@@ -67,11 +68,17 @@ func TestLoginWithClientIP_ScopedGuard(t *testing.T) {
 				return
 			}
 			require.ErrorIs(t, loginErr, ErrInvalidCredentials)
-			require.Nil(t, repo.created)
-			require.NotEmpty(t, bans.loginSubject(context.Background(), tc.email, tc.ip))
+			require.NotNil(t, repo.created)
+			require.Equal(t, IPBanSourceAdminLogin, repo.created.Source)
+			require.Equal(t, IPBanStatusActive, repo.created.Status)
+			require.Equal(t, "ip", repo.created.RuleType)
+			require.Equal(t, tc.ip, repo.created.Pattern)
+			require.Equal(t, "Automatic ban: invalid credentials for an account containing admin", repo.created.Reason)
+			require.NotNil(t, repo.created.ExpiresAt)
+			require.WithinDuration(t, time.Now().Add(24*time.Hour), *repo.created.ExpiresAt, 5*time.Second)
 			_, blocked, err := bans.CheckClient(context.Background(), tc.ip, "browser")
 			require.NoError(t, err)
-			require.False(t, blocked, "a login failure must never ban a shared network")
+			require.True(t, blocked, "the next request from this IP must be blocked")
 		})
 	}
 }

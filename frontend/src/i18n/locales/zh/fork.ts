@@ -332,7 +332,7 @@ export default {
       limitSaved: '注册限制已保存',
       autoAdminLogin: '登录防护自动封禁',
       manualSource: '手动添加',
-      autoAdminLoginReason: '含 admin 的账号登录凭据错误，自动封禁 IP',
+      autoAdminLoginReason: '邮箱前缀含 admin，登录凭据错误一次，自动封禁来源 IP（默认 24 小时）',
       title: '访问封禁',
       description: '按 IP、UA、IP+UA、邮箱后缀或邮箱正则全局封禁注册和 API Key 调用',
       createRule: '创建封禁',
