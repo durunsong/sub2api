@@ -73,6 +73,7 @@ type AnnualReport struct {
 	From       time.Time       `json:"from"`
 	Until      time.Time       `json:"until"`
 	Days       int             `json:"days"`
+	MemberDays int             `json:"member_days,omitempty"`
 	Streak     int             `json:"streak"`
 	Requests   int64           `json:"requests"`
 	Months     [12]AnnualMonth `json:"months"`
@@ -210,6 +211,24 @@ func runAnnual(ctx context.Context, repo annualRepository, id int64, action stri
 		result.New = false
 		result.Banner = false
 	}
+	// Derive membership after loading the snapshot so old reports need no backfill.
+	report.MemberDays = report.memberDays(state.Registered, w.Now.Location())
 	result.Report = report
 	return result, nil
+}
+
+func (r *AnnualReport) memberDays(registered time.Time, site *time.Location) int {
+	if registered.IsZero() || r.Until.IsZero() || registered.After(r.Until) {
+		return 0
+	}
+	// Compare local dates on a UTC calendar; a site day may last 23 or 25 hours.
+	date := func(t time.Time) time.Time {
+		y, m, d := t.In(site).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	last := r.Until
+	if !r.Preview {
+		last = last.Add(-time.Nanosecond) // Final reports end at exclusive next-year midnight.
+	}
+	return int(date(last).Sub(date(registered))/(24*time.Hour)) + 1
 }

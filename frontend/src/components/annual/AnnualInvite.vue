@@ -16,6 +16,7 @@ const tour = useOnboardingStore()
 const { t } = useI18n()
 const dialog = ref<HTMLDialogElement>()
 const report = ref<AnnualReport>()
+const days = computed(() => report.value?.member_days ?? report.value?.days ?? 0)
 const saving = ref(false)
 const blocked = computed(() => announcements.presentedPopup || compliance.shouldShow || !!tour.getDriverInstance())
 const ready = computed(() => annual.status?.invite && announcements.readyForInvite && !blocked.value &&
@@ -94,8 +95,9 @@ async function save(action: 'later' | 'dismiss') {
       <div v-if="report" class="copy">
         <h2 id="annual-heading">{{ t('annualReport.invite') }}</h2>
         <p id="annual-description">
-          <i18n-t keypath="annualReport.intro" tag="span" scope="global">
-            <template #days><strong>{{ report.days }} {{ t('annualReport.day', report.days) }}</strong></template>
+          <i18n-t :keypath="report.member_days ? 'annualReport.intro' : 'annualReport.activeIntro'" tag="span" scope="global">
+            <template #site>{{ app.siteName }}</template>
+            <template #days><strong>{{ days.toLocaleString('en-US') }} {{ t('annualReport.day', days) }}</strong></template>
           </i18n-t><br>{{ t('annualReport.question') }}
         </p>
         <RouterLink class="view" to="/annual-report" autofocus @click="close">{{ t('annualReport.open') }} →</RouterLink>
@@ -163,8 +165,8 @@ dialog::backdrop { background: rgba(19,33,38,.45); backdrop-filter: blur(4px); }
 }
 .copy { padding: 12px 34px 22px; }
 h2 { font-size: clamp(21px,6.4vw,29px); letter-spacing: -.04em; margin: 2px 0 12px; font-weight: 750; }
-.copy p { margin: 0 0 25px; color: #705540; font-size: 15px; line-height: 1.7; }
-.copy p strong { color: #bf4515; font-weight: 720; }
+.copy p { overflow-wrap: anywhere; text-wrap: pretty; margin: 0 0 25px; color: #705540; font-size: 15px; line-height: 1.7; }
+.copy p strong { white-space: nowrap; color: #bf4515; font-weight: 720; }
 .view, .secondary { width: 100%; justify-content: center; gap: 12px; font-weight: 610; }
 .view {
   height: 53px;

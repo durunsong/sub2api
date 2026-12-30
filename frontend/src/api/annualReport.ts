@@ -5,6 +5,7 @@ export interface AnnualReport {
   preview: boolean
   from: string
   until: string
+  member_days?: number
   days: number
   streak: number
   requests: number

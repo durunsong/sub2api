@@ -10,6 +10,8 @@
 - `open` 总是标记已读；有正式快照直接回看，否则实时聚合。`claim` 不算查看。Esc、遮罩和关闭按钮仅关闭已领取邀请；`later` 设置仪表盘提醒，`dismiss` 关闭横幅。已读优先。按用户切换清空状态并丢弃迟到响应。
 - 日历日基于站点时区；同一天多模型只累计一天，跨月连续。按请求数降序、同数按模型名升序。`tokens` 顺序为输入、输出、缓存读取、缓存创建。Token 为零不影响活跃。最高月份的日均只按该月活跃日计算。
 
+- 首屏与邀请使用实时站点品牌。响应 `member_days` 是从注册日（含）到报告截止自然日（含）的相伴天数，按站点时区算，跨年注册不截断；正式报告的 `until` 为下一年年初，不计入。读出快照后计算，兼容旧快照，不改变 `days`（活跃天数）、月度、连续活跃、日均 Token 或邀请资格。
+
 ## Verification
 
 - `backend`: `go test ./internal/handler ./internal/service -run AnnualReport`，`go test -tags=integration ./internal/repository -run '^TestAnnualReportPostgres$' -count=1 -v`（一次性 PostgreSQL/Redis 容器，含迁移、站点年界、拒绝过滤、并发领取、不可覆盖快照和已读保护）。

@@ -8,19 +8,20 @@ import AnnualReportView from '@/views/user/AnnualReportView.vue'
 import AnnualStory from '../AnnualStory.vue'
 import AnnualInvite from '../AnnualInvite.vue'
 
+const app = reactive({ siteName: '星河云' })
 const announcements = reactive({ readyForInvite: false, presentedPopup: false })
 const annual = reactive({ status: { invite: true, banner: false }, act: vi.fn() })
 vi.mock('@/stores/annualReport', () => ({ useAnnualReportStore: () => annual }))
 vi.mock('@/stores', () => ({
   useAnnouncementStore: () => announcements,
   useAuthStore: () => ({ user: { id: 1 } }),
-  useAppStore: () => ({}),
+  useAppStore: () => app,
   useOnboardingStore: () => ({ getDriverInstance: () => null }),
   useAdminComplianceStore: () => ({ shouldShow: false })
 }))
 const report: AnnualReport = {
   year: 2026, preview: true, from: '2026-12-01T00:00:00+08:00', until: '2026-12-30T19:12:41+08:00',
-  requests: 2, days: 1, streak: 1, model_count: 1, models: [{ name: '<em>model</em>', requests: 2 }],
+  requests: 2, days: 1, member_days: 127, streak: 1, model_count: 1, models: [{ name: '<em>model</em>', requests: 2 }],
   months: Array.from({ length: 12 }, (_, i) => ({ days: i === 11 ? 1 : 0, requests: i === 11 ? 2 : 0, retained: i === 11 })),
   tokens: [0, 0, 0, 0]
 }
@@ -31,6 +32,7 @@ const global = {
 enableAutoUnmount(afterEach)
 beforeEach(() => {
   vi.useFakeTimers()
+  app.siteName = '星河云'
   announcements.readyForInvite = false
   announcements.presentedPopup = false
   annual.status = { invite: true, banner: false }
@@ -64,6 +66,7 @@ it('keeps a dismissible banner only on later', async () => {
   const { wrapper, dialog } = invite()
   await vi.advanceTimersByTimeAsync(1600)
   expect(dialog.open).toBe(true)
+  expect(dialog.querySelector('#annual-description')?.textContent).toContain('你和 星河云 已相伴 127 天')
   dialog.querySelector('button.secondary')!.dispatchEvent(new MouseEvent('click'))
   await nextTick()
   await nextTick()
@@ -99,6 +102,25 @@ it('uses four inline sections, distinguishes missing months, escapes names and h
   expect(story.get('.models span').text()).toBe('<em>model</em>')
   expect(story.find('.models em').exists()).toBe(false)
   expect(story.html()).not.toMatch(/NaN|Infinity/)
+})
+
+it('keeps membership separate from active days and follows the configured brand', async () => {
+  const story = mount(AnnualStory, { props: { report: { ...report, tokens: [18, 2, 0, 0] } }, global })
+  expect(story.get('#year p').text()).toBe('你和 星河云 已相伴')
+  expect(story.get('#year h2').attributes('aria-label')).toBe('127 天')
+  expect(story.get('#year output').text()).toContain('活跃 1 天')
+  expect(story.get('#tokens output').text()).toContain('20 Tokens')
+  app.siteName = '<b>新品牌</b>'
+  await nextTick()
+  expect(story.get('#year').attributes('aria-label')).toContain(app.siteName)
+  expect(story.get('#year p').text()).toContain(app.siteName)
+  expect(story.find('#year p b').exists()).toBe(false)
+})
+
+it('does not mislabel activity as membership when talking to an older server', () => {
+  const story = mount(AnnualStory, { props: { report: { ...report, member_days: undefined } }, global })
+  expect(story.get('#year p').text()).toContain('星河云 活跃了')
+  expect(story.get('#year h2').attributes('aria-label')).toBe('1 天')
 })
 
 it('renders a full citrus wedge and selects token categories in place', async () => {

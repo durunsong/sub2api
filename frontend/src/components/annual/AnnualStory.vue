@@ -2,9 +2,11 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AnnualReport } from '@/api/annualReport'
+import { useAppStore } from '@/stores'
 import AnnualArt from './AnnualArt.vue'
 
 const { report } = defineProps<{ report: AnnualReport }>()
+const app = useAppStore()
 const { t, locale } = useI18n()
 const scenes = ['year', 'requests', 'tokens', 'models'] as const
 type Scene = typeof scenes[number]
@@ -40,9 +42,13 @@ const values = {
 const peak = values.requests.indexOf(Math.max(...values.requests))
 const peakAverage = fmt(Math.round(values.requests[peak] / Math.max(1, report.months[peak].days)))
 const selected = ref({ year: -1, requests: peak, tokens: -1, models: 0 })
-const numbers = { year: report.days, requests: report.requests, tokens: total, models: report.model_count }
+function heading(scene: Scene) {
+  if (scene !== 'year') return t(`annualReport.${scene}`)
+  return t(report.member_days ? 'annualReport.year' : 'annualReport.activeYear', { site: app.siteName })
+}
+const numbers = { year: report.member_days ?? report.days, requests: report.requests, tokens: total, models: report.model_count }
 const units = computed(() => ({
-  year: t('annualReport.day', report.days),
+  year: t('annualReport.day', numbers.year),
   requests: t('annualReport.count', report.requests),
   tokens: 'Tokens',
   models: t('annualReport.types', report.model_count)
@@ -60,7 +66,7 @@ function select(scene: Scene, event: MouseEvent) {
 function detail(scene: Scene) {
   const i = selected.value[scene]
   if (scene === 'year' || scene === 'requests') {
-    if (i < 0) return t('annualReport.streak', { n: report.streak })
+    if (i < 0) return t('annualReport.streak', { days: report.days, n: report.streak })
     const m = report.months[i]
     if (!m.retained) return t('annualReport.missing', { month: month(i) })
     return t(scene === 'year' ? 'annualReport.activity' : 'annualReport.monthly', { month: month(i), days: m.days, n: fmt(m.requests) })
@@ -75,7 +81,7 @@ function detail(scene: Scene) {
 
 <template>
   <main>
-    <section v-for="scene in scenes" :id="scene" :key="scene" :aria-label="t(`annualReport.${scene}`)">
+    <section v-for="scene in scenes" :id="scene" :key="scene" :aria-label="heading(scene)">
       <svg v-if="scene !== 'year'" class="wave" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 28Q180 -11 360 26T720 27T1080 28T1440 26V60H0Z" /></svg>
       <div class="story">
         <div class="picture">
@@ -88,7 +94,7 @@ function detail(scene: Scene) {
             <span v-if="report.preview">{{ t('annualReport.preview', { date: stamp(report.until) }) }}</span>
             <span v-if="partial">{{ t('annualReport.range', { from: stamp(report.from) }) }}</span>
           </div>
-          <p>{{ t(`annualReport.${scene}`) }}</p>
+          <p>{{ heading(scene) }}</p>
           <h2 :title="fmt(numbers[scene])" :aria-label="`${fmt(numbers[scene])} ${units[scene]}`">
             {{ scene === 'tokens' || numbers[scene] >= 100000 ? short(numbers[scene]) : fmt(numbers[scene]) }}<em>{{ units[scene] }}</em>
           </h2>
@@ -101,7 +107,7 @@ function detail(scene: Scene) {
               <button v-for="(m,i) in report.months" :key="i" :class="{ missing: !m.retained }" :aria-pressed="selected.requests === i" @click="selected.requests = i">{{ month(i) }}</button>
             </div>
           </template>
-          <output aria-live="polite">{{ detail(scene) }}</output>
+          <output aria-live="polite">{{ detail(scene) }}<span v-if="scene === 'year' && selected.year < 0" class="petal-tip">{{ t('annualReport.petalTip') }}</span></output>
           <div v-if="scene === 'year'" class="summary">
             <a href="#requests"><b>{{ report.requests >= 100000 ? short(report.requests) : fmt(report.requests) }}</b> {{ t('annualReport.calls', report.requests) }} ↓</a>
             <a href="#tokens"><b>{{ short(total) }}</b> Tokens ↓</a>
@@ -140,6 +146,13 @@ footer { display: flex; }
 }
 article { container-type: inline-size; width: 100%; grid-row: 1; grid-column: 1; min-width: 0; }
 article>* { animation: rise .48s both; }
+.petal-tip { display: inline-block; }
+.petal-tip::before { content: '·'; margin: 0 .35em; }
+@media (max-width: 380px) {
+  .petal-tip { display: block; }
+  .petal-tip::before { content: none; }
+}
+#year p { overflow-wrap: anywhere; text-wrap: balance; }
 p { font-size: clamp(22px,2.4vw,40px); margin: 0; letter-spacing: -.025em; font-weight: 620; }
 h2 {
   font: 750 min(9.5vw,22cqw,144px)/1.02 'Helvetica Neue',Arial,sans-serif;

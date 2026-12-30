@@ -160,3 +160,36 @@ func TestAnnualReportManualOpenBeforeInvite(t *testing.T) {
 	require.True(t, reopened.Report.Preview)
 	require.Equal(t, w.Now, reopened.Report.Until)
 }
+
+func TestAnnualReportMemberDays(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name, registered, now, action string
+		want                          int
+	}{
+		{"registration day", "2026-12-30T05:10:00Z", "2026-12-30T07:00:00Z", "open", 1},
+		{"site midnight", "2026-12-30T04:59:00Z", "2026-12-30T05:00:00Z", "open", 2},
+		{"spring daylight saving", "2026-03-08T05:00:00Z", "2026-03-09T04:00:00Z", "open", 2},
+		{"invitation before retained logs", "2025-12-31T05:00:00Z", "2026-12-30T17:00:00Z", "claim", 365},
+		{"final report excludes next year", "2025-12-31T05:00:00Z", "2027-05-01T17:00:00Z", "open", 366},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			registered, err := time.Parse(time.RFC3339, tc.registered)
+			require.NoError(t, err)
+			now, err := time.Parse(time.RFC3339, tc.now)
+			require.NoError(t, err)
+			w := annualWindow(now.In(loc))
+			f := &annualFake{state: AnnualState{Available: true, Registered: registered}}
+			if !w.Preview {
+				f.state.Saved = true
+				f.saved = &AnnualReport{Year: 2026, Until: w.End.UTC(), Days: 1}
+			}
+			got, err := runAnnual(context.Background(), f, 1, tc.action, w)
+			require.NoError(t, err)
+			require.NotNil(t, got.Report)
+			require.Equal(t, tc.want, got.Report.MemberDays)
+			require.Equal(t, 1, got.Report.Days)
+		})
+	}
+}
