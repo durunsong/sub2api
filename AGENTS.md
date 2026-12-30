@@ -379,4 +379,4 @@ Token 配置支持从候选列表选择或直接输入准确模型 ID，解决�
 
 ## 2026 个人年度报告
 
-`/annual-report` 为 B 版四段竖向年报，邀请仅在仪表盘展示。保留站点时区、严格超过 72 小时、本人留存用量、公告优先、正式快照和每人每年原子领取的约束。迁移 `267_user_annual_reports.sql`，详见[年报设计](openspec/changes/add-annual-report/design.md)。
+`/annual-report` 为 B 版四段竖向年报，邀请仅在仪表盘展示，不设活动日期，年内查看同样记为已读。保留站点时区、严格超过 72 小时、本人留存用量、公告优先、正式快照和每人每年原子领取的约束。迁移 `267_user_annual_reports.sql`，详见[年报设计](openspec/changes/add-annual-report/design.md)。

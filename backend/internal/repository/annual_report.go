@@ -17,14 +17,15 @@ const annualFilter = `user_id=$1 AND created_at >= ` + annualFrom + ` AND create
 func (r *usageLogRepository) AnnualState(ctx context.Context, id int64, w service.AnnualWindow) (service.AnnualState, error) {
 	var s service.AnnualState
 	err := scanSingleRow(ctx, r.sql, `
-  SELECT u.created_at, a.user_id IS NOT NULL, a.shown_at IS NOT NULL,
+  SELECT u.created_at, a.user_id IS NOT NULL,
+         COALESCE(a.snapshot->>'preview' = 'true', false), a.shown_at IS NOT NULL,
          a.viewed_at IS NOT NULL, COALESCE(a.remind_later, false),
          CASE WHEN a.user_id IS NOT NULL THEN true
               ELSE EXISTS(SELECT 1 FROM usage_logs WHERE `+annualFilter+`) END
   FROM users u
   LEFT JOIN user_annual_reports a ON a.user_id=u.id AND a.report_year=$5
   WHERE u.id=$1`,
-		[]any{id, w.Start, w.End, service.RequestTypeCyberBlocked, service.AnnualReportYear}, &s.Registered, &s.Saved, &s.Shown, &s.Viewed, &s.Later, &s.Available)
+		[]any{id, w.Start, w.End, service.RequestTypeCyberBlocked, service.AnnualReportYear}, &s.Registered, &s.Saved, &s.SavedPreview, &s.Shown, &s.Viewed, &s.Later, &s.Available)
 	return s, err
 }
 
@@ -52,7 +53,7 @@ func (r *usageLogRepository) AnnualRows(ctx context.Context, id int64, w service
 	return data, from.In(w.Start.Location()), rows.Err()
 }
 
-// The unique key serializes concurrent first opens. Never replace an existing snapshot.
+// Only advance a preview. A late request must never overwrite a newer preview or a final report.
 func (r *usageLogRepository) SaveAnnual(ctx context.Context, id int64, action string, report *service.AnnualReport) (*service.AnnualReport, error) {
 	args := []any{id, service.AnnualReportYear}
 	if report != nil {
@@ -60,7 +61,13 @@ func (r *usageLogRepository) SaveAnnual(ctx context.Context, id int64, action st
 		if err != nil {
 			return nil, err
 		}
-		_, err = r.sql.ExecContext(ctx, `INSERT INTO user_annual_reports(user_id,report_year,snapshot) VALUES($1,$2,$3::jsonb) ON CONFLICT DO NOTHING`, id, service.AnnualReportYear, string(raw))
+		_, err = r.sql.ExecContext(ctx, `
+  INSERT INTO user_annual_reports AS a (user_id,report_year,snapshot) VALUES($1,$2,$3::jsonb)
+  ON CONFLICT (user_id,report_year) DO UPDATE SET snapshot=EXCLUDED.snapshot
+  WHERE a.snapshot->>'preview' = 'true'
+    AND (EXCLUDED.snapshot->>'preview' = 'false'
+         OR (EXCLUDED.snapshot->>'until')::timestamptz > (a.snapshot->>'until')::timestamptz)`,
+			id, service.AnnualReportYear, string(raw))
 		if err != nil {
 			return nil, err
 		}

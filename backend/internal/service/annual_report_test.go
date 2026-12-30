@@ -10,19 +10,23 @@ import (
 
 func TestAnnualReportWindow(t *testing.T) {
 	loc := time.FixedZone("site", 8*3600)
-	for _, tc := range []struct{ date, phase string }{{"2026-12-29", ""}, {"2026-12-30", "preview"}, {"2026-12-31", "preview"}, {"2027-01-01", "invite"}, {"2027-01-15", "invite"}, {"2027-01-16", "archive"}} {
-		now, err := time.ParseInLocation(time.DateOnly, tc.date, loc)
+	for _, date := range []string{"2026-06-01", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-16", "2027-05-01"} {
+		now, err := time.ParseInLocation(time.DateOnly, date, loc)
 		require.NoError(t, err)
 		w := annualWindow(now)
-		require.Equal(t, tc.phase, w.Phase)
+		end := time.Date(2027, 1, 1, 0, 0, 0, 0, loc)
+		if now.Before(end) {
+			end = now
+		}
+		require.Equal(t, end, w.End)
 		s := AnnualState{Available: true, Registered: now.Add(-72 * time.Hour)}
 		require.False(t, s.status(w).Invite)
 		s.Registered = s.Registered.Add(-time.Second)
-		require.Equal(t, tc.phase == "invite", s.status(w).Invite)
+		require.True(t, s.status(w).Invite, date)
 		s.Shown = true
 		s.Later = true
 		require.False(t, s.status(w).Invite)
-		require.Equal(t, tc.phase == "invite", s.status(w).Banner)
+		require.True(t, s.status(w).Banner, date)
 		s.Viewed = true
 		require.False(t, s.status(w).New)
 		require.False(t, s.status(w).Banner)
@@ -54,8 +58,10 @@ func TestAnnualReportAggregate(t *testing.T) {
 
 type annualFake struct {
 	annualRepository
-	state AnnualState
-	rows  int
+	state   AnnualState
+	rows    int
+	saved   *AnnualReport
+	cleared bool
 }
 
 func (f *annualFake) AnnualState(context.Context, int64, AnnualWindow) (AnnualState, error) {
@@ -64,28 +70,65 @@ func (f *annualFake) AnnualState(context.Context, int64, AnnualWindow) (AnnualSt
 
 func (f *annualFake) AnnualRows(_ context.Context, _ int64, w AnnualWindow) ([]AnnualRow, time.Time, error) {
 	f.rows++
+	if f.cleared {
+		return nil, time.Time{}, nil
+	}
 	return []AnnualRow{{Day: "2026-12-12", Model: "one", Requests: 1}}, w.Start.AddDate(0, 10, 0), nil
+}
+
+func (f *annualFake) SaveAnnual(_ context.Context, _ int64, action string, r *AnnualReport) (*AnnualReport, error) {
+	if r != nil {
+		f.saved = r
+		f.state.Saved = true
+		f.state.SavedPreview = r.Preview
+	}
+	if action == "claim" {
+		f.state.Shown = true
+	} else {
+		f.state.Viewed = true
+	}
+	return f.saved, nil
 }
 
 func TestAnnualReportPreviewAndEligibility(t *testing.T) {
 	ctx := context.Background()
 	w := annualWindow(time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC))
 	f := &annualFake{state: AnnualState{Available: true}}
-	for _, action := range []string{"status", "claim", "later", "dismiss"} {
-		result, err := runAnnual(ctx, f, 1, action, w)
-		require.NoError(t, err)
-		require.Nil(t, result.Report)
-		require.False(t, result.New)
-	}
-	require.Zero(t, f.rows)
-	result, err := runAnnual(ctx, f, 1, "open", w)
+	result, err := runAnnual(ctx, f, 1, "status", w)
 	require.NoError(t, err)
+	require.True(t, result.Invite)
+	require.Zero(t, f.rows)
+	result, err = runAnnual(ctx, f, 1, "claim", w)
+	require.NoError(t, err)
+	require.NotNil(t, result.Report)
+	require.False(t, result.Invite)
+	require.True(t, result.New)
+	result, err = runAnnual(ctx, f, 1, "claim", w)
+	require.NoError(t, err)
+	require.Nil(t, result.Report)
+	require.Equal(t, 1, f.rows)
+	w = annualWindow(w.Now.Add(time.Hour))
+	result, err = runAnnual(ctx, f, 1, "open", w)
+	require.NoError(t, err)
+	require.False(t, result.New)
 	require.True(t, result.Report.Preview)
+	require.Equal(t, w.Now, result.Report.Until)
 	require.False(t, result.Report.Months[9].Retained)
 	require.True(t, result.Report.Months[10].Retained)
 	require.Equal(t, [4]int64{}, result.Report.Tokens)
 	w = annualWindow(w.Now.AddDate(0, 0, 3))
-	f.state.Registered = w.Now.Add(-72 * time.Hour)
+	result, err = runAnnual(ctx, f, 1, "status", w)
+	require.NoError(t, err)
+	require.False(t, result.Invite)
+	require.False(t, result.New)
+	result, err = runAnnual(ctx, f, 1, "open", w)
+	require.NoError(t, err)
+	require.False(t, result.Report.Preview)
+	require.Equal(t, w.End, result.Report.Until)
+	_, err = runAnnual(ctx, f, 1, "open", w)
+	require.NoError(t, err)
+	require.Equal(t, 3, f.rows, "reopening a final report must not aggregate again")
+	f = &annualFake{state: AnnualState{Available: true, Registered: w.Now.Add(-72 * time.Hour)}}
 	result, err = runAnnual(ctx, f, 1, "claim", w)
 	require.NoError(t, err)
 	require.Nil(t, result.Report)
@@ -93,7 +136,27 @@ func TestAnnualReportPreviewAndEligibility(t *testing.T) {
 	result, err = runAnnual(ctx, f, 1, "open", w)
 	require.NoError(t, err)
 	require.Nil(t, result.Report)
-	require.Equal(t, 1, f.rows)
+	require.Zero(t, f.rows)
 	_, err = runAnnual(ctx, f, 1, "invalid", w)
 	require.Error(t, err)
+}
+
+func TestAnnualReportManualOpenBeforeInvite(t *testing.T) {
+	ctx := context.Background()
+	w := annualWindow(time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC))
+	f := &annualFake{state: AnnualState{Available: true, Registered: w.Now.Add(-time.Hour)}}
+	opened, err := runAnnual(ctx, f, 1, "open", w)
+	require.NoError(t, err)
+	require.NotNil(t, opened.Report)
+	require.False(t, opened.New)
+	f.cleared = true
+	later := annualWindow(w.Now.AddDate(0, 4, 0))
+	status, err := runAnnual(ctx, f, 1, "status", later)
+	require.NoError(t, err)
+	require.False(t, status.Invite)
+	reopened, err := runAnnual(ctx, f, 1, "open", later)
+	require.NoError(t, err)
+	require.Equal(t, opened.Report, reopened.Report)
+	require.True(t, reopened.Report.Preview)
+	require.Equal(t, w.Now, reopened.Report.Until)
 }

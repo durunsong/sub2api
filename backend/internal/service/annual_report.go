@@ -15,30 +15,24 @@ const AnnualReportYear = 2026
 
 type AnnualWindow struct {
 	Start, End, Now time.Time
-	Phase           string
+	Preview         bool
 }
 
 func annualWindow(now time.Time) AnnualWindow {
 	start := time.Date(AnnualReportYear, 1, 1, 0, 0, 0, 0, now.Location())
 	end := start.AddDate(1, 0, 0)
 	w := AnnualWindow{Start: start, End: end, Now: now}
-	switch {
-	case now.Before(end.AddDate(0, 0, -2)):
-		return w
-	case now.Before(end):
-		w.Phase = "preview"
+	if now.Before(end) {
 		w.End = now
-	case now.Before(end.AddDate(0, 0, 15)):
-		w.Phase = "invite"
-	default:
-		w.Phase = "archive"
+		w.Preview = true
 	}
 	return w
 }
 
 type AnnualState struct {
-	Registered                             time.Time
-	Available, Shown, Viewed, Later, Saved bool
+	Registered                      time.Time
+	Available, Shown, Viewed, Later bool
+	Saved, SavedPreview             bool
 }
 
 type AnnualStatus struct {
@@ -49,10 +43,9 @@ type AnnualStatus struct {
 }
 
 func (s AnnualState) status(w AnnualWindow) AnnualStatus {
-	available := s.Available && w.Phase != ""
-	fresh := available && !s.Viewed && w.Phase == "invite"
+	fresh := s.Available && !s.Viewed
 	return AnnualStatus{
-		Available: available, New: fresh,
+		Available: s.Available, New: fresh,
 		Invite: fresh && !s.Shown && w.Now.Sub(s.Registered) > 72*time.Hour,
 		Banner: fresh && s.Later,
 	}
@@ -90,7 +83,7 @@ type AnnualReport struct {
 
 // Rows are ordered by local calendar date, then folded without retaining per-day detail.
 func aggregateAnnual(w AnnualWindow, rows []AnnualRow) (*AnnualReport, error) {
-	r := &AnnualReport{Year: AnnualReportYear, Preview: w.Phase == "preview", From: w.Start, Until: w.End}
+	r := &AnnualReport{Year: AnnualReportYear, Preview: w.Preview, From: w.Start, Until: w.End}
 	for i := range r.Months {
 		r.Months[i].Retained = time.Date(r.Year, time.Month(i+2), 1, 0, 0, 0, 0, w.Start.Location()).After(w.Start)
 	}
@@ -163,9 +156,6 @@ func runAnnual(ctx context.Context, repo annualRepository, id int64, action stri
 	default:
 		return result, infraerrors.BadRequest("INVALID_REPORT_ACTION", "Unknown report action")
 	}
-	if w.Phase == "" {
-		return result, nil
-	}
 	state, err := repo.AnnualState(ctx, id, w)
 	if err != nil {
 		return result, err
@@ -189,36 +179,36 @@ func runAnnual(ctx context.Context, repo annualRepository, id int64, action stri
 		return result, nil
 	}
 	var report *AnnualReport
-	if !state.Saved || w.Phase == "preview" {
+	if !state.Saved || state.SavedPreview {
 		rows, from, err := repo.AnnualRows(ctx, id, w)
 		if err != nil {
 			return result, err
 		}
-		if len(rows) == 0 {
+		if len(rows) > 0 {
+			w.Start = from
+			report, err = aggregateAnnual(w, rows)
+			if err != nil {
+				return result, err
+			}
+		} else if !state.Saved {
 			return AnnualResult{}, nil
 		}
-		w.Start = from
-		report, err = aggregateAnnual(w, rows)
-		if err != nil {
-			return result, err
-		}
+		// If cleanup removed all rows, keep the last dated preview rather than inventing totals.
 	}
-	if w.Phase != "preview" {
-		report, err = repo.SaveAnnual(ctx, id, action, report)
-		if err != nil {
-			return result, err
-		}
-		if action == "claim" && report == nil {
-			// A competing client has already claimed or viewed the report.
-			state, err = repo.AnnualState(ctx, id, w)
-			result.AnnualStatus = state.status(w)
-			return result, err
-		}
-		result.Invite = false
-		if action == "open" {
-			result.New = false
-			result.Banner = false
-		}
+	report, err = repo.SaveAnnual(ctx, id, action, report)
+	if err != nil {
+		return result, err
+	}
+	if action == "claim" && report == nil {
+		// A competing client has already claimed or viewed the report.
+		state, err = repo.AnnualState(ctx, id, w)
+		result.AnnualStatus = state.status(w)
+		return result, err
+	}
+	result.Invite = false
+	if action == "open" {
+		result.New = false
+		result.Banner = false
 	}
 	result.Report = report
 	return result, nil

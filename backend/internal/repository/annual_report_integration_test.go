@@ -50,7 +50,7 @@ func TestAnnualReportPostgres(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i], errs[i] = repo.SaveAnnual(ctx, u.ID, "claim", &service.AnnualReport{Days: 1})
+			results[i], errs[i] = repo.SaveAnnual(ctx, u.ID, "claim", &service.AnnualReport{Days: 1, Preview: true, Until: start.AddDate(0, 5, 0)})
 		}()
 	}
 	wg.Wait()
@@ -66,12 +66,32 @@ func TestAnnualReportPostgres(t *testing.T) {
 	s, err = repo.AnnualState(ctx, u.ID, w)
 	require.NoError(t, err)
 	require.True(t, s.Later)
-	saved, err := repo.SaveAnnual(ctx, u.ID, "open", &service.AnnualReport{Days: 22})
+	require.True(t, s.Shown)
+	require.True(t, s.SavedPreview)
+	saved, err := repo.SaveAnnual(ctx, u.ID, "open", &service.AnnualReport{Days: 2, Preview: true, Until: w.End.Add(-time.Hour)})
 	require.NoError(t, err)
-	require.Equal(t, 1, saved.Days)
+	require.Equal(t, 2, saved.Days)
+	require.True(t, saved.Preview)
+	stale := &service.AnnualReport{Days: 1, Preview: true, Until: w.End.Add(-2 * time.Hour)}
+	saved, err = repo.SaveAnnual(ctx, u.ID, "open", stale)
+	require.NoError(t, err)
+	require.Equal(t, 2, saved.Days)
+	saved, err = repo.SaveAnnual(ctx, u.ID, "open", &service.AnnualReport{Days: 3, Until: w.End})
+	require.NoError(t, err)
+	require.False(t, saved.Preview)
+	for _, late := range []*service.AnnualReport{stale, {Days: 22}, nil} {
+		saved, err = repo.SaveAnnual(ctx, u.ID, "open", late)
+		require.NoError(t, err)
+		require.Equal(t, 3, saved.Days)
+	}
+	claimed, err := repo.SaveAnnual(ctx, u.ID, "claim", nil)
+	require.NoError(t, err)
+	require.Nil(t, claimed)
 	require.NoError(t, repo.RemindAnnual(ctx, u.ID, true))
 	s, err = repo.AnnualState(ctx, u.ID, w)
 	require.NoError(t, err)
 	require.True(t, s.Viewed)
+	require.True(t, s.Saved)
+	require.False(t, s.SavedPreview)
 	require.False(t, s.Later)
 }
