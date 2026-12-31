@@ -269,7 +269,11 @@
           </template>
 
           <template #cell-usage="{ row }">
-            <TokenQuotaSummary v-if="isTokenSubscription(row)" variant="compact" :subscription="row" />
+            <TokenQuotaSummary v-if="isTokenSubscription(row)" variant="compact" :subscription="row">
+              <template #usageDetails="details">
+                <TokenUsageDetails :key="row.id" v-model="pinnedUsageId" :subscription-id="row.id" v-bind="details" />
+              </template>
+            </TokenQuotaSummary>
             <div v-else class="min-w-[280px] space-y-2">
               <!-- Daily Usage -->
               <div v-if="row.group?.daily_limit_usd" class="usage-row">
@@ -931,6 +935,7 @@ import type { AdminUser, UserSubscription, Group, GroupPlatform, SubscriptionTyp
 import type { SimpleUser } from '@/api/admin/usage'
 import type { SubscriptionBulkAction, SubscriptionBulkActionResult, BulkAssignSubscriptionResult } from '@/api/admin/subscriptions'
 import { useTableSelection } from '@/composables/useTableSelection'
+import TokenUsageDetails from '@/components/admin/subscription/TokenUsageDetails.vue'
 import BulkSubscriptionActionDialog from '@/components/admin/subscription/BulkSubscriptionActionDialog.vue'
 import type { Column } from '@/components/common/types'
 import { formatDateTimeToMinute } from '@/utils/format'
@@ -1096,6 +1101,7 @@ const statusOptions = computed(() => [
 ])
 
 const subscriptions = ref<UserSubscription[]>([])
+const pinnedUsageId = ref<number | null>(null)
 const historySubscription = ref<UserSubscription | null>(null)
 const groups = ref<Group[]>([])
 const loading = ref(false)

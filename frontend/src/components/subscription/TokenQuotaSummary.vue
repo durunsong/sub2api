@@ -14,7 +14,13 @@
       </div>
       <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs tabular-nums">
         <span v-if="!compact" class="font-semibold text-emerald-700 dark:text-emerald-300">{{ meterLabel }}</span>
-        <span class="text-gray-600 dark:text-gray-400">{{ t('tokenQuota.usedOfTotal', { used: displayedUsed, total: formatQuotaTokens(total) }) }}</span>
+        <span v-if="compact && $slots.usageDetails" class="whitespace-nowrap text-gray-600 dark:text-gray-400">
+          {{ t('tokenQuota.rawUsed', { used: displayedUsed }) }}<slot
+            name="usageDetails" :raw="displayedUsed" :used="used" :total="total"
+            :remaining="remaining" :meter-label="meterLabel"
+          /> / {{ formatQuotaTokens(total) }}
+        </span>
+        <span v-else class="text-gray-600 dark:text-gray-400">{{ t('tokenQuota.usedOfTotal', { used: displayedUsed, total: formatQuotaTokens(total) }) }}</span>
       </div>
     </div>
     <template v-else>

@@ -36,6 +36,7 @@ vi.mock('vue-i18n', async () => {
     useI18n: () => ({
       t: (key: string, params?: { id?: number; days?: number; hours?: number; used?: string; total?: string; percent?: string }) =>
         key === 'tokenQuota.usedPercent' ? `已用 ${params?.percent}` :
+        key === 'tokenQuota.rawUsed' ? `已用 ${params?.used}` :
         key === 'tokenQuota.usedOfTotal' ? `${params?.used} / ${params?.total}` :
           key === 'admin.redeem.userPrefix' ? `User #${params?.id}` :
           key === 'admin.subscriptions.quotaEndsInDaysHours' ? `${key}:${params?.days},${params?.hours}` : key
@@ -98,7 +99,8 @@ describe('admin subscription users', () => {
     ])
   })
 
-  const mountView = () => mount(SubscriptionsView, {
+  const mountView = (attachTo?: HTMLElement) => mount(SubscriptionsView, {
+    attachTo,
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
@@ -116,7 +118,7 @@ describe('admin subscription users', () => {
         GroupBadge: true,
         GroupOptionItem: true,
         Icon: true,
-        Teleport: true
+        Teleport: !attachTo
       }
     }
   })
@@ -138,7 +140,63 @@ describe('admin subscription users', () => {
     expect(cell.text()).toContain(`${label} / 410,000,000`)
     expect(cell.text()).not.toContain('407,542,551')
     expect(cell.text()).not.toContain('flash')
+    const trigger = cell.get('button[aria-label="tokenQuota.usageDetails"]')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    await trigger.trigger('mouseenter')
+    const details = cell.get('[role="dialog"]')
+    expect(details.findAll('dd').map(item => item.text())).toEqual([
+      label, '407,542,551.59', '410,000,000', '2,457,448.41'
+    ])
+    expect(details.text()).toContain('99.4%')
+    await trigger.trigger('mouseleave', { relatedTarget: details.element })
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    await details.trigger('mouseleave')
+    expect(cell.find('[role="dialog"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('pins one usage panel at a time and closes on toggle, outside click, Escape or close', async () => {
+    const items = [9, 10].map(id => ({
+      id, group_id: 3, user_id: 42, status: 'active', is_token_quota: true,
+      token_quota_total: 100, token_quota_used: 50, monthly_usage_tokens: 100,
+    }))
+    listSubscriptions.mockResolvedValueOnce({ items, total: 2, pages: 1 })
+    const wrapper = mountView(document.body)
+    try {
+      await flushPromises()
+      const [first, second] = wrapper.findAll('button[aria-label="tokenQuota.usageDetails"]')
+      const panels = () => document.querySelectorAll('[role="dialog"][aria-label="tokenQuota.usageDetails"]')
+      await first.trigger('mouseenter')
+      await first.trigger('click')
+      await first.trigger('mouseleave')
+      expect(panels()).toHaveLength(1)
+      await second.trigger('mouseenter')
+      expect(second.attributes('aria-expanded')).toBe('false')
+      await second.trigger('click')
+      expect(first.attributes('aria-expanded')).toBe('false')
+      expect(panels()).toHaveLength(1)
+      expect(panels()[0].id).toBe(second.attributes('aria-controls'))
+      await second.trigger('click')
+      expect(panels()).toHaveLength(0)
+
+      await first.trigger('click')
+      panels()[0].querySelector('dd')!.click()
+      await flushPromises()
+      expect(panels()).toHaveLength(1)
+      panels()[0].querySelector<HTMLButtonElement>('[aria-label="common.close"]')!.click()
+      await flushPromises()
+      expect(panels()).toHaveLength(0)
+      await first.trigger('click')
+      document.body.click()
+      await flushPromises()
+      expect(panels()).toHaveLength(0)
+      await first.trigger('click')
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      expect(panels()).toHaveLength(0)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('shows 89 days 23 hours for the quota of a newly reset 90-day subscription', async () => {
