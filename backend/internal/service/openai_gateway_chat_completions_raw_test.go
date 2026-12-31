@@ -1603,3 +1603,35 @@ func TestForwardAsRawChatCompletions_StreamIdleTimeoutResetsOnData(t *testing.T)
 	require.Contains(t, w.Body.String(), "data: [DONE]")
 	require.GreaterOrEqual(t, w.flushes, 4, "each event must be flushed before waiting for the next upstream read")
 }
+
+func TestHandleChatStreamingResponse_RefusalWithoutUsageIsNotEmpty(t *testing.T) {
+	for _, tt := range []struct{ name, stream string }{
+		{"snapshot", `data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"declined"}]}]}}`},
+		{"done", `data: {"type":"response.refusal.done","refusal":"declined"}
+
+data: {"type":"response.completed","response":{"id":"resp_1","status":"completed"}}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+			resp := &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(tt.stream + "\n\n")),
+			}
+			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
+			_, err := svc.handleChatStreamingResponse(resp, c, rawChatCompletionsTestAccount(), "gpt-5.5", "gpt-5.5", "gpt-5.5", time.Now(), openAISilentRefusalMinRequestBodyBytes)
+			require.NoError(t, err)
+			require.Equal(t, 1, strings.Count(rec.Body.String(), `"refusal":"declined"`))
+			require.Contains(t, rec.Body.String(), "data: [DONE]")
+		})
+	}
+}
+
+func TestRawChatRefusalIsVisibleOutput(t *testing.T) {
+	d := newOpenAIChatSilentRefusalDetector(openAISilentRefusalMinRequestBodyBytes)
+	d.ObserveSSELine(`data: {"choices":[{"delta":{"refusal":"declined"},"finish_reason":"stop"}]}`)
+	require.True(t, d.ShouldReleaseClientOutput())
+	require.False(t, d.IsSilentRefusal())
+}

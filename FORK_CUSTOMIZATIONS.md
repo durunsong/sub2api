@@ -1,8 +1,12 @@
 # sub2api Fork 自定义功能清单
 
-当前整合版本为 **v0.2.33**，基于官方
-[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.33**，并保留本 Fork
+当前整合版本为 **v0.2.34**，基于官方
+[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api) **v0.2.34**，并保留本 Fork
 的全部定制能力。
+
+## v0.2.34 同步（2026-12-31）
+
+同步网关错误分类、WS 连接与调度、账号模型测试、告警静默及用量导出修复。保留 Kiro 冷却与计费、XorPay、Access Ban、注册风控、永久 Token 明细、订阅重置卡、年度报告及私密工作台。详见[同步验证](openspec/changes/sync-upstream-v0-2-34/verification.md)。
 
 ## v0.2.33 同步（2026-12-27）
 

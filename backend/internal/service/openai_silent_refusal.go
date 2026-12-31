@@ -169,6 +169,9 @@ func (d *openAIChatSilentRefusalDetector) observeChatChoicesPayload(payload []by
 		if content := delta.Get("content"); content.Exists() && content.String() != "" {
 			d.sawContent = true
 		}
+		if refusal := delta.Get("refusal"); refusal.Exists() && refusal.String() != "" {
+			d.sawContent = true
+		}
 		if delta.Get("tool_calls").Exists() {
 			d.sawToolCall = true
 		}
@@ -187,6 +190,10 @@ func (d *openAIChatSilentRefusalDetector) observeResponsesPayload(payload []byte
 	switch eventType {
 	case "response.output_text.delta":
 		if gjson.GetBytes(payload, "delta").String() != "" {
+			d.sawContent = true
+		}
+	case "response.refusal.delta", "response.refusal.done":
+		if gjson.GetBytes(payload, "delta").String() != "" || gjson.GetBytes(payload, "refusal").String() != "" {
 			d.sawContent = true
 		}
 	case "response.output_item.added":
@@ -228,7 +235,7 @@ func (d *openAIChatSilentRefusalDetector) observeResponseMessageItem(item gjson.
 		return
 	}
 	for _, part := range content.Array() {
-		if part.Get("text").String() != "" {
+		if part.Get("text").String() != "" || part.Get("refusal").String() != "" {
 			d.sawContent = true
 			return
 		}

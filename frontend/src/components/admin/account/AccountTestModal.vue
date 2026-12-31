@@ -66,8 +66,17 @@
           :disabled="loadingModels || status === 'connecting'"
           value-key="id"
           label-key="display_name"
+          searchable
+          creatable
+          :creatable-prefix="t('admin.accounts.useCustomTestModel')"
           :placeholder="loadingModels ? t('common.loading') + '...' : t('admin.accounts.selectTestModel')"
         />
+        <p
+          v-if="!loadingModels && modelOptionsForMode.length === 0"
+          class="text-xs text-amber-600 dark:text-amber-400"
+        >
+          {{ t('admin.accounts.emptyTestModelsHint') }}
+        </p>
       </div>
 
       <div v-if="isOpenAIAccount" class="space-y-1.5">
@@ -446,9 +455,15 @@ const supportsGeminiImageTest = computed(() => {
 })
 
 const supportsOpenAIImageTest = computed(() => {
-  const modelID = selectedModelId.value.toLowerCase()
-  if (!modelID.startsWith('gpt-image-')) return false
-  return props.account?.platform === 'openai'
+  const account = props.account
+  if (account?.platform !== 'openai' || testMode.value === 'compact') return false
+  // Passthrough uses mapping keys only as an allowlist, never as a rewrite.
+  const passthrough = account.extra?.openai_passthrough ?? account.extra?.openai_oauth_passthrough
+  const modelID = selectedModelId.value.trim()
+  const mapping = account.credentials?.model_mapping as Record<string, unknown> | undefined
+  const mapped = passthrough === true ? undefined : mapping?.[modelID]
+  const target = typeof mapped === 'string' && mapped.trim() ? mapped.trim() : modelID
+  return target.toLowerCase().startsWith('gpt-image-')
 })
 
 const isGrokImageModel = (id: string) => {

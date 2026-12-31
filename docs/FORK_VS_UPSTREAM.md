@@ -2,13 +2,17 @@
 
 > **上游官方仓库**：[Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api)
 > **本 Fork 远程**：`origin` → `durunsong/sub2api`（中转/部署用）
-> **对比基准**：官方 tag **`v0.2.33`**（同步于 2026-12-27）
-> **本 Fork 当前版本**：`backend/cmd/server/VERSION` = **0.2.33**
-> **最新同步统计**：`v0.2.32..v0.2.33` 包含 191 个上游提交、328 个上游变更路径；其中 117 个与 Fork 既有变更路径重叠。目标 `efc24fdc0bc22376cb0c5652960c4637269155b9`。
-> **当前工作区**：已合入官方 v0.2.33，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
+> **对比基准**：官方 tag **`v0.2.34`**（同步于 2026-12-31）
+> **本 Fork 当前版本**：`backend/cmd/server/VERSION` = **0.2.34**
+> **最新同步统计**：`v0.2.33..v0.2.34` 包含 46 个上游提交、114 个上游变更路径；其中 43 个与 Fork 既有变更路径重叠。目标 `73c6954c498473e98a166d2143d5653dae8458d3`。
+> **当前工作区**：已合入官方 v0.2.34，并保留 Kiro / XorPay / Access Ban / 提示词审计 / 订阅重置卡 / Ops / UI 品牌等全部定制，含余额不透支及图片/视频工作台
 > **维护**：新增 Fork 定制后，请同步更新本文与根目录 `AGENTS.md` 摘要。
 
 **Claude API Key 账号连接测试**：第三方中转按映射后的模型名发请求，同时检查原始模型和映射模型的温度限制，避免 `claude-opus-5-6 → opus5.6` 等别名导致误补 `temperature: 1`。不改变正式请求校验或转发。
+
+v0.2.34 同步渠道受限与临时不可用的错误分类、WebSocket 连接与粘性调度、Responses Lite 和流式拒答转换、Claude 客户端识别、Gemini 镜像图片计量、账号模型测试、监控告警与用量导出。明确含安全策略措辞的 `invalid_prompt` 仅留证，不计入封禁；格式错误不当作安全命中，工作台私密请求仍不留正文。
+
+空池三条路径均保留 Kiro 429 冷却恢复，再复核持久候选，避免将临时限制误报为渠道 404。保留 XorPay、Access Ban 与注册风控、永久 Token 实际/折算量、重置卡、年度报告及媒体工作台。`255_recreate_ops_alert_silences.sql` 只补建静默表与索引，按完整文件名与 `255_weighted_token_subscriptions.sql` 共存，历史迁移不变。[同步验证](../openspec/changes/sync-upstream-v0-2-34/verification.md)
 
 v0.2.33 同步上游拒答识别、图片安全仅留证、SSE 首包前切换、推理与音频兼容、Gemini 原生搜索计量、支付金额与履约修复、找回密码域名白名单及账号管理。保留 Fork 切换次数默认值 15、Kiro 直连与 credits、缓存 TTL 分桶、Gemini 生图读取上限和 Ops 删除筛选。通用网关与 OpenAI 网关沿用 `postModerationEvidence`，私密请求的拒答增量和终态不拼接原文。`254_allow_8k_image_usage.sql` 仅扩展图片尺寸 CHECK，保留视频豁免；与 `254_usage_balance_settlements.sql` 按完整文件名并存。[同步验证](../openspec/changes/sync-upstream-v0-2-33/verification.md)
 
@@ -38,7 +42,7 @@ v0.2.21 整合时另补齐目标版本的缓存 TTL 传递缺口：WS v2 逐轮/
 | **`AGENTS.md`**（项目根）              | AI 协作**强制摘要**与禁区，改代码前必读                       |
 | **`FORK_CUSTOMIZATIONS.md`**（项目根） | 历史清单，已收敛到本文；保留作快捷索引                        |
 
-**注意**：本 Fork 已同步官方至 **v0.2.33**，但 **`upstream/main` 仍可能领先**。与官方同步时以目标 release **tag** 为准，不带入 tag 后的 `main` 内容；merge `main` 前务必先读本文 Fork 定制章节，禁止 blindly 采用上游覆盖 Kiro / XorPay / Access Ban 等模块。
+**注意**：本 Fork 已同步官方至 **v0.2.34**，但 **`upstream/main` 仍可能领先**。与官方同步时以目标 release **tag** 为准，不带入 tag 后的 `main` 内容；merge `main` 前务必先读本文 Fork 定制章节，禁止 blindly 采用上游覆盖 Kiro / XorPay / Access Ban 等模块。
 
 合入按账号配置的内容审核、Codex 模型目录 ETag 与隐藏自动模式、网关退避提示、WS 回放内存限制、用量导出和 Gemini 计价更新。私密工作台请求沿用同步审核并隔离共享缓存。用户用量页保留隐藏标准费用的定制。 [v0.2.27 同步验证](../openspec/changes/sync-upstream-v0-2-27/verification.md)
 

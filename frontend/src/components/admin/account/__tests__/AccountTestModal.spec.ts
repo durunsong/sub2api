@@ -220,4 +220,110 @@ describe('AccountTestModal', () => {
       mode: 'compact'
     })
   })
+
+  it('按非透传账号的图片映射显示提示词，测试仍发送公开模型名', async () => {
+    getAvailableModels.mockResolvedValue([{ id: 'draw', display_name: 'Draw' }])
+    global.fetch = vi.fn().mockResolvedValue(createStreamResponse([
+      'data: {"type":"test_complete","success":true}\n'
+    ])) as any
+    const account = {
+      id: 42, name: 'Images', platform: 'openai', type: 'apikey', status: 'active',
+      credentials: { model_mapping: { draw: 'gpt-image-2' } }
+    }
+    const wrapper = mountModal(account)
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    await wrapper.get('textarea.textarea-stub').setValue('a blue sky')
+    await (wrapper.vm as any).startTest()
+    const [, request] = vi.mocked(global.fetch).mock.calls[0]
+    expect(JSON.parse(String(request?.body))).toMatchObject({ model_id: 'draw', prompt: 'a blue sky' })
+    wrapper.unmount()
+
+    const passthrough = mountModal({ ...account, extra: { openai_passthrough: true } })
+    await passthrough.setProps({ show: true })
+    await flushPromises()
+    expect(passthrough.find('textarea.textarea-stub').exists()).toBe(false)
+    passthrough.unmount()
+  })
+
+  it('上游模型列表为空时展示提示，并支持手动输入 OpenAI 图片模型直接测试', async () => {
+    getAvailableModels.mockResolvedValue([])
+    global.fetch = vi.fn().mockResolvedValue(
+      createStreamResponse([
+        'data: {"type":"test_start","model":"gpt-image-2.6-sunburst"}\n',
+        'data: {"type":"image","image_url":"data:image/png;base64,QUJD","mime_type":"image/png"}\n',
+        'data: {"type":"test_complete","success":true}\n'
+      ])
+    ) as any
+
+    const wrapper = mount(AccountTestModal, {
+      props: {
+        show: false,
+        account: {
+          id: 99,
+          name: 'OpenAI APIKey Passthrough',
+          platform: 'openai',
+          type: 'apikey',
+          status: 'active'
+        }
+      } as any,
+      global: {
+        stubs: {
+          BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' },
+          TextArea: {
+            props: ['modelValue'],
+            emits: ['update:modelValue'],
+            template: '<textarea class="textarea-stub" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
+          },
+          Icon: true
+        }
+      }
+    })
+
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('admin.accounts.emptyTestModelsHint')
+
+    const startButton = wrapper.findAll('button').find((btn) => btn.text().includes('admin.accounts.startTest'))!
+    expect(startButton.attributes('disabled')).toBeDefined()
+
+    // 打开模型下拉框并手动输入图片模型 ID
+    const triggers = wrapper.findAll('button.select-trigger')
+    expect(triggers.length).toBeGreaterThan(0)
+    await triggers[0].trigger('click')
+    await flushPromises()
+
+    const searchInput = document.body.querySelector<HTMLInputElement>('.select-search-input')
+    expect(searchInput).not.toBeNull()
+    searchInput!.value = 'gpt-image-2.6-sunburst'
+    searchInput!.dispatchEvent(new Event('input'))
+    await flushPromises()
+
+    const creatableOption = document.body.querySelector<HTMLElement>('.select-option')
+    expect(creatableOption).not.toBeNull()
+    creatableOption!.click()
+    await flushPromises()
+
+    // 选中 gpt-image-* 后出现生图提示词输入框并解锁开始测试按钮
+    const promptInput = wrapper.find('textarea.textarea-stub')
+    expect(promptInput.exists()).toBe(true)
+    await promptInput.setValue('draw a sunburst poster')
+    expect(startButton.attributes('disabled')).toBeUndefined()
+
+    await startButton.trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    const [, request] = (global.fetch as any).mock.calls[0]
+    expect(JSON.parse(request.body)).toEqual({
+      model_id: 'gpt-image-2.6-sunburst',
+      prompt: 'draw a sunburst poster',
+      mode: 'default'
+    })
+
+    wrapper.unmount()
+    document.body.innerHTML = ''
+  })
 })

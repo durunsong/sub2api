@@ -413,3 +413,24 @@ func TestOpenAIImages879PrivateDelivery(t *testing.T) {
 		})
 	}
 }
+
+func Test879ImageChannelRestrictionIgnoresIneligibleDefaultBase(t *testing.T) {
+	groupID := int64(93011)
+	channel := newTestChannelService(makeStandardRepo(Channel{
+		ID: 1, Status: StatusActive, GroupIDs: []int64{groupID}, RestrictModels: true,
+		BillingModelSource: BillingModelSourceUpstream,
+		ModelPricing:       []ChannelModelPricing{{Platform: PlatformOpenAI, Models: []string{"Nano Banana"}}},
+	}, map[int64]string{groupID: PlatformOpenAI}))
+	unsupported := newOpenAIImageSizeTestAccount(1, 0)
+	unsupported.Credentials = map[string]any{"base_url": "https://api.openai.com/v1", "model_mapping": map[string]any{"studio-alias": "Nano Banana"}}
+	restricted := newOpenAIImageSizeTestAccount(2, 5)
+	restricted.Credentials = map[string]any{"base_url": "https://images.example/v1", "model_mapping": map[string]any{"studio-alias": "Seedream 5.5"}}
+	for _, mode := range openAIImageSizeSchedulerModes {
+		t.Run(mode.name, func(t *testing.T) {
+			svc := newOpenAIImageSizeSchedulerTestService(mode, []Account{unsupported, restricted}, nil, schedulerTestConcurrencyCache{})
+			svc.channelService = channel
+			_, _, err := svc.SelectAccountWithSchedulerForImages(context.Background(), &groupID, "", "studio-alias", nil, OpenAIImagesCapabilityAPIKey)
+			require.ErrorIs(t, err, ErrChannelModelRestricted)
+		})
+	}
+}

@@ -42,6 +42,14 @@ func TestMigrationsRunner_IsIdempotent_AndSchemaIsUpToDate(t *testing.T) {
 	require.NoError(t, tx.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM schema_migrations").Scan(&applied))
 	require.GreaterOrEqual(t, applied, 7, "expected schema_migrations to contain applied migrations")
 
+	// Both 255 migrations must run, even on a database that already has the Fork's token quotas.
+	var applied255 int
+	require.NoError(t, tx.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM schema_migrations
+WHERE filename IN ('255_recreate_ops_alert_silences.sql', '255_weighted_token_subscriptions.sql')`).Scan(&applied255))
+	require.Equal(t, 2, applied255)
+	requireIndex(t, tx, "ops_alert_silences", "idx_ops_alert_silences_lookup")
+	requireIndex(t, tx, "subscription_token_grants", "idx_subscription_token_grants_subscription")
+
 	// users: columns required by repository queries
 	requireColumn(t, tx, "users", "username", "character varying", 100, false)
 	requireColumn(t, tx, "users", "notes", "text", 0, false)
