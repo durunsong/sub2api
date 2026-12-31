@@ -419,6 +419,9 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		cmd.SubscriptionCost = p.Cost.ActualCost
 	} else if p.Cost.ActualCost > 0 {
 		cmd.BalanceCost = p.Cost.ActualCost
+		if !p.IsSubscriptionBill {
+			cmd.CampaignGroupID = campaignTextGroup(usageLog, p.APIKey.Group)
+		}
 	}
 
 	if p.shouldDeductAPIKeyQuota() {
@@ -1813,4 +1816,37 @@ func optionalSubscriptionID(subscription *UserSubscription) *int64 {
 		return &subscription.ID
 	}
 	return nil
+}
+
+// Missing execution metadata must not turn a media/subscription call into an
+// eligible text request. The repository rechecks current group permissions.
+func campaignTextGroup(log *UsageLog, g *Group) int64 {
+	if log == nil || g == nil || log.GroupID == nil || *log.GroupID != g.ID ||
+		g.SubscriptionType != SubscriptionTypeStandard || g.TokenQuota.Enabled ||
+		log.BillingType != BillingTypeBalance || log.SubscriptionID != nil {
+		return 0
+	}
+	if log.ImageCount != 0 || log.ImageInputTokens != 0 || log.ImageOutputTokens != 0 ||
+		log.ImageSize != nil || log.ImageOutputSize != nil || log.RequestType == RequestTypeLive ||
+		(log.MediaType != nil && *log.MediaType != "" && *log.MediaType != "text") {
+		return 0
+	}
+	if log.BillingMode != nil && *log.BillingMode != string(BillingModeToken) && *log.BillingMode != string(BillingModePerRequest) {
+		return 0
+	}
+	if log.Model == "" || log.InputTokens+log.OutputTokens+log.CacheReadTokens+log.CacheCreationTokens <= 0 {
+		return 0
+	}
+	for _, field := range []*string{&log.Model, &log.RequestedModel, log.UpstreamModel, log.UpstreamResponseModel, log.InboundEndpoint, log.UpstreamEndpoint} {
+		if field == nil {
+			continue
+		}
+		v := strings.ToLower(*field)
+		for _, marker := range []string{"image", "video", "audio", "speech", "tts", "sora", "veo-", "dall-e", "imagine", "realtime", "embedding", "transcription"} {
+			if strings.Contains(v, marker) {
+				return 0
+			}
+		}
+	}
+	return g.ID
 }

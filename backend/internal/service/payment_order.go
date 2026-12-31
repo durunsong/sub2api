@@ -182,6 +182,10 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 		return nil, err
 	}
 	providerSnapshot := buildPaymentOrderProviderSnapshot(sel, req)
+	if plan == nil && req.OrderType == payment.OrderTypeBalance && providerSnapshot != nil && cfg.RechargeBonusMode != RechargeBonusModeDiscount && paymentProviderConfigCurrency(sel.ProviderKey, sel.Config) == "CNY" {
+		providerSnapshot["campaign_principal_fen"] = decimal.NewFromFloat(limitAmount).Shift(2).Round(0).String()
+		providerSnapshot["campaign_multiplier"] = decimal.NewFromFloat(normalizeBalanceRechargeMultiplier(cfg.BalanceRechargeMultiplier)).String()
+	}
 	if plan != nil {
 		quotaGroup, err := tx.Group.Query().Where(group.IDEQ(plan.GroupID)).ForShare().Only(ctx)
 		if err != nil {

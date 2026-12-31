@@ -82,6 +82,11 @@ const {
 
 const localeRef = vi.hoisted(() => ({ value: "zh-CN" }));
 
+vi.mock("@/api/rechargeCampaign", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/rechargeCampaign")>()),
+  campaignAPI: { admin: async () => ({ data: { state: "draft" } }) },
+}));
+
 vi.mock("@/api", () => ({
   adminAPI: {
     settings: {

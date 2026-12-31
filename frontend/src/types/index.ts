@@ -1950,6 +1950,7 @@ export interface UsageLog {
   cache_read_cost: number
   total_cost: number
   actual_cost: number
+  campaign_charge?: { gift: number; balance: number }
   rate_multiplier: number
   long_context_billing_applied: boolean
   billing_type: number

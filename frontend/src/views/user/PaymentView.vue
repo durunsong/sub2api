@@ -51,6 +51,8 @@
           </div>
           <!-- Top-up Tab -->
           <template v-else-if="activeTab === 'recharge'">
+            <RechargeCampaignPanel :key="user?.id" checkout :amount="validAmount" :eligible="selectedCurrency === 'CNY' && rechargeBonusMode !== 'discount' && !!enabledMethods.length"
+              @select="selectCampaignAmount" @change="campaign = $event" />
             <div class="grid items-start gap-4" :class="{ 'md:grid-cols-[minmax(0,1.95fr)_minmax(17rem,1fr)]': enabledMethods.length }">
               <div class="card min-w-0 overflow-hidden">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-4 dark:border-dark-700 sm:px-5">
@@ -141,6 +143,10 @@
                         <dd class="font-semibold text-primary-700 dark:text-primary-300">+{{ formatCreditedBalanceAmount(bonusQuote.bonus) }}</dd>
                       </div>
                     </template>
+                    <div v-if="campaignExtra > 0" class="flex flex-wrap justify-between gap-2 text-rose-700 dark:text-rose-300">
+                      <dt>预计活动赠金（独立到账）</dt>
+                      <dd class="font-semibold">+{{ formatCreditedBalanceAmount(campaignExtra) }}</dd>
+                    </div>
                   </dl>
                   <p v-else class="m-auto p-5 text-center text-sm text-gray-500 dark:text-gray-400">{{ t('payment.selectRechargeAmount') }}</p>
                   <div v-if="validAmount > 0" class="mx-4 mt-auto flex items-center justify-between gap-2 border-t border-dashed border-gray-300 pt-2 font-semibold text-gray-900 dark:border-dark-600 dark:text-white md:mx-5 md:pt-3">
@@ -429,6 +435,8 @@ import type { SubscriptionPlan, CheckoutInfoResponse, CreateOrderResult, OrderTy
 import type { GroupPlatform } from '@/types'
 import { formatBalanceRechargeMultiplier, formatRechargeBonusNumber, normalizeRechargeBonusMode, normalizeRechargeBonusTiers, quoteRechargeBonus } from '@/utils/rechargeBonus'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import RechargeCampaignPanel from '@/components/payment/RechargeCampaignPanel.vue'
+import { campaignQuote, type CampaignView } from '@/api/rechargeCampaign'
 import AmountInput from '@/components/payment/AmountInput.vue'
 import PaymentMethodSelector from '@/components/payment/PaymentMethodSelector.vue'
 import { METHOD_ORDER, getPaymentPopupFeatures, isBuiltInAlipayMethod, isBuiltInWxpayMethod } from '@/components/payment/providerConfig'
@@ -491,6 +499,7 @@ const submitting = ref(false)
 const errorMessage = ref('')
 const errorHintMessage = ref('')
 const catalogReady = ref(false)
+const campaign = ref<CampaignView>()
 const amount = ref<number | null>(null)
 const selectedMethod = ref('')
 const selectedPlan = ref<SubscriptionPlan | null>(null)
@@ -850,6 +859,15 @@ const globalMaxAmount = computed(() => {
   return Math.min(RECHARGE_MAX_AMOUNT, Math.max(...limits.map(limit => limit.single_max)))
 })
 
+function selectCampaignAmount(gap: number) {
+  if (!Number.isFinite(gap) || gap <= 0) return
+  if (gap > globalMaxAmount.value) {
+    appStore.showWarning(`距目标档还差 ¥${gap}，单笔最多充值 ¥${globalMaxAmount.value}，可分多笔累计。`)
+    return
+  }
+  amount.value = gap
+}
+
 // Selected method's limits (for validation and error messages)
 const selectedLimit = computed(() => visibleMethods.value[selectedMethod.value])
 const selectedCurrency = computed(() => normalizePaymentCurrency(selectedLimit.value?.currency))
@@ -955,8 +973,11 @@ const amountError = computed(() => {
   return ''
 })
 
+const campaignExtra = computed(() => canSubmit.value && selectedCurrency.value === 'CNY' && rechargeBonusMode.value !== 'discount'
+  ? campaignQuote(campaign.value, validAmount.value) : 0)
+
 const canSubmit = computed(() =>
-  validAmount.value > 0
+  validAmount.value > 0 && validAmount.value <= globalMaxAmount.value
     && amountFitsMethod(payBaseAmount.value, selectedMethod.value)
     && selectedLimit.value?.available !== false
 )

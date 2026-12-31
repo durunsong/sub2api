@@ -68,7 +68,16 @@ func (h *PaymentHandler) ListOrders(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Paginated(c, sanitizeAdminPaymentOrdersForResponse(orders), int64(total), page, pageSize)
+	receipts, err := h.paymentService.CampaignReceipts(c.Request.Context(), orders)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	items := sanitizeAdminPaymentOrdersForResponse(orders)
+	for i := range items {
+		items[i].Campaign = receipts[items[i].ID]
+	}
+	response.Paginated(c, items, int64(total), page, pageSize)
 }
 
 // GetOrderDetail returns detailed information about a single order.
@@ -84,7 +93,14 @@ func (h *PaymentHandler) GetOrderDetail(c *gin.Context) {
 		return
 	}
 	auditLogs, _ := h.paymentService.GetOrderAuditLogs(c.Request.Context(), orderID)
-	response.Success(c, gin.H{"order": sanitizeAdminPaymentOrderForResponse(order), "auditLogs": auditLogs})
+	receipts, err := h.paymentService.CampaignReceipts(c.Request.Context(), []*dbent.PaymentOrder{order})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	item := sanitizeAdminPaymentOrderForResponse(order)
+	item.Campaign = receipts[order.ID]
+	response.Success(c, gin.H{"order": item, "auditLogs": auditLogs})
 }
 
 // CancelOrder cancels a pending order (admin).
@@ -117,6 +133,8 @@ func (h *PaymentHandler) RetryFulfillment(c *gin.Context) {
 }
 
 type AdminPaymentOrderResult struct {
+	Campaign *service.CampaignReceipt `json:"campaign,omitempty"`
+
 	ID                  int64      `json:"id"`
 	UserID              int64      `json:"user_id"`
 	UserEmail           string     `json:"user_email,omitempty"`
@@ -504,4 +522,27 @@ func (h *PaymentHandler) UpdateConfig(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{"message": "updated"})
+}
+
+func (h *PaymentHandler) GetRechargeCampaign(c *gin.Context) {
+	view, err := h.paymentService.AdminCampaign(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, view)
+}
+
+func (h *PaymentHandler) SaveRechargeCampaign(c *gin.Context) {
+	var req service.RechargeCampaign
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "请检查活动时间、整数金额及配置格式")
+		return
+	}
+	saved, err := h.paymentService.SaveRechargeCampaign(c.Request.Context(), req)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, saved)
 }

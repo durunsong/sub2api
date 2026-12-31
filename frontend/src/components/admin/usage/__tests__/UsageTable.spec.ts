@@ -283,6 +283,19 @@ describe('admin UsageTable tooltip', () => {
     } as DOMRect)
   })
 
+  it('shows actual gift and wallet settlements only for matched requests', () => {
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [{ ...baseImageRow, campaign_charge: { gift: 0.12, balance: 0.28 } }, { ...baseImageRow, request_id: 'ordinary' }],
+        columns: [], loading: false,
+      },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    expect(wrapper.findAll('[data-testid="campaign-charge"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('赠金抵扣 $0.12')
+    expect(wrapper.text()).toContain('余额实扣 $0.28')
+  })
+
   it.each([
     ['en', 'Long context', 'Long-context pricing was applied. Input and output rates depend on the pricing tier, not a uniform multiplier.'],
     ['zh', '长上下文', '已应用长上下文计费。输入和输出费率取决于定价档位，并非统一倍率。'],

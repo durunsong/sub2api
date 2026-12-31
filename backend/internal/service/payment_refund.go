@@ -437,12 +437,47 @@ func (s *PaymentService) invalidateRefundBalanceCache(ctx context.Context, order
 	}
 }
 
+func (s *PaymentService) claimRefund(ctx context.Context, p *RefundPlan) (int, error) {
+	db := s.entClient
+	var tx *dbent.Tx
+	if p.Order != nil && p.Order.ProviderSnapshot["campaign_principal_fen"] != nil {
+		var err error
+		tx, err = db.Tx(ctx)
+		if err != nil {
+			return 0, err
+		}
+		defer tx.Rollback()
+		db = tx.Client()
+	}
+	claim := db.PaymentOrder.Update().Where(paymentorder.IDEQ(p.OrderID), paymentorder.StatusIn(OrderStatusCompleted, OrderStatusRefundRequested, OrderStatusRefundFailed)).SetStatus(OrderStatusRefunding)
+	if tx != nil {
+		// Persist the winning amount before calling the gateway. A recovery query
+		// must not turn a partial refund into a full refund after a restart.
+		if p.RefundAmount <= 0 || math.Round(p.RefundAmount*100)/100 != p.RefundAmount ||
+			calculateGatewayRefundAmount(p.Order.Amount, p.Order.PayAmount, p.RefundAmount, PaymentOrderCurrency(p.Order)) != p.GatewayAmount {
+			return 0, campaignInvalid("退款金额与渠道金额不匹配，请核对后重试")
+		}
+		claim.SetRefundAmount(p.RefundAmount)
+	}
+	c, err := claim.Save(ctx)
+	if err != nil || tx == nil || c == 0 {
+		return c, err
+	}
+	if err = campaignRefund(ctx, db, p, false); err != nil {
+		return 0, err
+	}
+	return c, tx.Commit()
+}
+
 func (s *PaymentService) ExecuteRefund(ctx context.Context, p *RefundPlan) (*RefundResult, error) {
-	c, err := s.entClient.PaymentOrder.Update().Where(paymentorder.IDEQ(p.OrderID), paymentorder.StatusIn(OrderStatusCompleted, OrderStatusRefundRequested, OrderStatusRefundFailed)).SetStatus(OrderStatusRefunding).Save(ctx)
+	c, err := s.claimRefund(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("lock: %w", err)
 	}
 	if c == 0 {
+		if p.Order != nil && p.Order.ProviderSnapshot["campaign_principal_fen"] != nil {
+			return nil, infraerrors.Conflict("REFUNDING_IN_PROGRESS", "订单状态已变化，请查询原退款进度")
+		}
 		return s.resumeRefunding(ctx, p)
 	}
 	if p.DeductionType == payment.DeductionTypeBalance && p.BalanceToDeduct > 0 {
@@ -571,7 +606,7 @@ func (s *PaymentService) resumeRefunding(ctx context.Context, p *RefundPlan) (*R
 	if err != nil {
 		return nil, infraerrors.NotFound("NOT_FOUND", "order not found")
 	}
-	if o.Status != OrderStatusRefunding {
+	if o.Status != OrderStatusRefunding || (o.ProviderSnapshot["campaign_principal_fen"] != nil && (o.RefundAmount <= 0 || p.RefundAmount != o.RefundAmount)) {
 		return nil, infraerrors.Conflict("CONFLICT", "order status changed")
 	}
 	p.Order = o
@@ -624,8 +659,10 @@ func (s *PaymentService) noteGatewayRefundSuccess(ctx context.Context, p *Refund
 		return
 	}
 	s.writeAuditLog(ctx, p.OrderID, refundGatewaySucceededAudit, "admin", map[string]any{
-		"refundID": refundResponseID(resp),
-		"status":   status,
+		"refundID":      refundResponseID(resp),
+		"status":        status,
+		"refundAmount":  p.RefundAmount,
+		"gatewayAmount": p.GatewayAmount,
 	})
 }
 
@@ -660,19 +697,23 @@ func (s *PaymentService) QueryAndFinalizeRefund(ctx context.Context, oid int64) 
 	if err != nil {
 		return nil, err
 	}
+	plan := s.refundFinalizePlan(o)
+	queryAmount := o.RefundAmount
+	if o.ProviderSnapshot["campaign_principal_fen"] != nil {
+		queryAmount = plan.GatewayAmount
+	}
 	finishProviderCall := servertiming.ObserveDependency(ctx, "payment")
 	resp, err := queryProvider.QueryRefund(ctx, payment.RefundQueryRequest{
 		TradeNo:     o.PaymentTradeNo,
 		OrderID:     o.OutTradeNo,
 		RefundID:    pendingDetail.RefundID,
-		Amount:      formatGatewayRefundAmount(o.RefundAmount, o),
+		Amount:      formatGatewayRefundAmount(queryAmount, o),
 		RequestedAt: pendingDetail.requestedAt,
 	})
 	finishProviderCall()
 	if err != nil {
 		return nil, fmt.Errorf("query refund: %w", err)
 	}
-	plan := s.refundFinalizePlan(o)
 	switch {
 	case pendingDetail.DeductionHeld:
 		pendingDetail.applyTo(plan)
@@ -1025,12 +1066,19 @@ func (s *PaymentService) markRefundOkTx(ctx context.Context, client *dbent.Clien
 	if err := s.setTokenQuotaRefund(ctx, p, false); err != nil {
 		return nil, err
 	}
+	if err := campaignRefund(ctx, client, p, true); err != nil {
+		return nil, err
+	}
 	fs := OrderStatusRefunded
 	if p.RefundAmount < p.Order.Amount {
 		fs = OrderStatusPartiallyRefunded
 	}
 	now := time.Now()
-	_, err := client.PaymentOrder.UpdateOneID(p.OrderID).SetStatus(fs).SetRefundAmount(p.RefundAmount).SetRefundReason(p.Reason).SetRefundAt(now).SetForceRefund(p.Force).Save(ctx)
+	update := client.PaymentOrder.UpdateOneID(p.OrderID)
+	if p.Order.ProviderSnapshot["campaign_principal_fen"] != nil {
+		update.Where(paymentorder.StatusEQ(OrderStatusRefunding), paymentorder.RefundAmountEQ(p.RefundAmount))
+	}
+	_, err := update.SetStatus(fs).SetRefundAmount(p.RefundAmount).SetRefundReason(p.Reason).SetRefundAt(now).SetForceRefund(p.Force).Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("mark refund: %w", err)
 	}
@@ -1150,5 +1198,9 @@ func (s *PaymentService) restoreStatus(ctx context.Context, p *RefundPlan) {
 	if p.Order.Status == OrderStatusRefundRequested {
 		rs = OrderStatusRefundRequested
 	}
-	_, _ = s.entClient.PaymentOrder.UpdateOneID(p.OrderID).SetStatus(rs).Save(ctx)
+	restore := s.entClient.PaymentOrder.UpdateOneID(p.OrderID).SetStatus(rs)
+	if p.Order.ProviderSnapshot["campaign_principal_fen"] != nil {
+		restore.Where(paymentorder.StatusEQ(OrderStatusRefunding), paymentorder.RefundAmountEQ(p.RefundAmount)).SetRefundAmount(p.Order.RefundAmount)
+	}
+	_, _ = restore.Save(ctx)
 }

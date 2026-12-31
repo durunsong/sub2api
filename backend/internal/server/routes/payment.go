@@ -43,6 +43,7 @@ func RegisterPaymentRoutes(
 	// 面板全局按用户限流
 	authenticated.Use(panelRateLimiter.Global())
 	{
+		authenticated.GET("/recharge-campaign", paymentHandler.GetRechargeCampaign)
 		authenticated.GET("/config", paymentHandler.GetPaymentConfig)
 		authenticated.GET("/checkout-info", paymentHandler.GetCheckoutInfo)
 		authenticated.GET("/plans", paymentHandler.GetPlans)
@@ -101,6 +102,8 @@ func RegisterPaymentRoutes(
 		adminGroup.GET("/dashboard", adminPaymentHandler.GetDashboard)
 
 		// Config
+		adminGroup.GET("/recharge-campaign", adminPaymentHandler.GetRechargeCampaign)
+		adminGroup.PUT("/recharge-campaign", adminPaymentHandler.SaveRechargeCampaign)
 		adminGroup.GET("/config", adminPaymentHandler.GetConfig)
 		adminGroup.PUT("/config", adminPaymentHandler.UpdateConfig)
 

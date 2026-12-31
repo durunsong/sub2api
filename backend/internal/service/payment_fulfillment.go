@@ -466,7 +466,18 @@ func (s *PaymentService) markCompleted(ctx context.Context, o *dbent.PaymentOrde
 		return errors.New("missing payment fulfillment lease")
 	}
 	now := time.Now()
-	updated, err := s.entClient.PaymentOrder.Update().Where(
+	db := s.entClient
+	var tx *dbent.Tx
+	if paymentAuditDialect(db) == dialect.Postgres && o.ProviderSnapshot["campaign_principal_fen"] != nil {
+		var err error
+		tx, err = db.Tx(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		db = tx.Client()
+	}
+	updated, err := db.PaymentOrder.Update().Where(
 		paymentorder.IDEQ(o.ID),
 		paymentorder.StatusEQ(OrderStatusRecharging),
 		paymentorder.UpdatedAtEQ(lease.version),
@@ -475,11 +486,19 @@ func (s *PaymentService) markCompleted(ctx context.Context, o *dbent.PaymentOrde
 		return fmt.Errorf("mark completed: %w", err)
 	}
 	if updated == 0 {
-		current, getErr := s.entClient.PaymentOrder.Get(ctx, o.ID)
+		current, getErr := db.PaymentOrder.Get(ctx, o.ID)
 		if getErr == nil && current.Status == OrderStatusCompleted {
 			return nil
 		}
 		return infraerrors.Conflict("CONFLICT", "fulfillment lease was lost before completion")
+	}
+	if tx != nil {
+		if err = grantCampaign(ctx, db, o); err != nil {
+			return fmt.Errorf("grant recharge campaign: %w", err)
+		}
+		if err = tx.Commit(); err != nil {
+			return err
+		}
 	}
 	if !s.hasAuditLog(ctx, o.ID, auditAction) {
 		s.writeAuditLog(ctx, o.ID, auditAction, "system", map[string]any{

@@ -93,9 +93,15 @@ func (h *UsageHandler) userUsageLogs(c *gin.Context, records []service.UsageLog)
 	}
 
 	acceptLanguage := c.GetHeader("Accept-Language")
+	charges, err := h.usageService.CampaignCharges(c.Request.Context(), records)
+	if err != nil {
+		// Keep the original usage page readable if the optional breakdown fails.
+		_ = c.Error(err)
+	}
 	out := make([]dto.UsageLog, 0, len(records))
 	for i := range records {
 		item := dto.UsageLogFromService(&records[i]).Localized(acceptLanguage)
+		item.CampaignCharge = charges[i]
 		if records[i].ChannelID != nil && exposed[*records[i].ChannelID] {
 			item.ApplyResponseModel(&records[i])
 		}

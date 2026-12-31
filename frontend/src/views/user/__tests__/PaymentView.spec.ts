@@ -1415,6 +1415,27 @@ describe('PaymentView subscription feature flag', () => {
 
 
 describe('PaymentView Fork recharge promotions', () => {
+  it('does not let a campaign prefill exceed the single payment input cap', async () => {
+    routeState.query = { tab: 'recharge' }
+    window.localStorage.clear()
+    const fixture = checkoutInfoFixture()
+    for (const method of Object.values(fixture.data.methods)) method.single_max = 0
+    getCheckoutInfo.mockReset().mockResolvedValue(fixture)
+    const wrapper = shallowMount(PaymentView, {
+      global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true } },
+    })
+    await flushPromises()
+    const panel = wrapper.getComponent({ name: 'RechargeCampaignPanel' })
+    panel.vm.$emit('select', 1500)
+    await flushPromises()
+    expect(wrapper.getComponent(AmountInput).props('modelValue')).toBeNull()
+    expect(wrapper.get('button:disabled').text()).toContain('payment.rechargeNow')
+    panel.vm.$emit('select', 500)
+    await flushPromises()
+    expect(wrapper.getComponent(AmountInput).props('modelValue')).toBe(500)
+    wrapper.unmount()
+  })
+
   it('keeps checkout disabled until a valid selection and clears the receipt with the input', async () => {
     routeState.query = { tab: 'recharge' }
     window.localStorage.clear()

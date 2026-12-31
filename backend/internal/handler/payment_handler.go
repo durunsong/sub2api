@@ -366,7 +366,16 @@ func (h *PaymentHandler) GetMyOrders(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Paginated(c, sanitizePaymentOrdersForResponse(orders), int64(total), page, pageSize)
+	receipts, err := h.paymentService.CampaignReceipts(c.Request.Context(), orders)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	items := sanitizePaymentOrdersForResponse(orders)
+	for i := range items {
+		items[i].Campaign = receipts[items[i].ID]
+	}
+	response.Paginated(c, items, int64(total), page, pageSize)
 }
 
 // GetOrder returns a single order for the authenticated user.
@@ -388,7 +397,7 @@ func (h *PaymentHandler) GetOrder(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, sanitizePaymentOrderForResponse(order))
+	h.respondWithOrder(c, order)
 }
 
 // CancelOrder cancels a pending order for the authenticated user.
@@ -484,7 +493,7 @@ func (h *PaymentHandler) VerifyOrder(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, sanitizePaymentOrderForResponse(order))
+	h.respondWithOrder(c, order)
 }
 
 // PublicOrderResult is returned after a signed resume-token lookup. The token
@@ -637,6 +646,8 @@ func isMobile(c *gin.Context) bool {
 }
 
 type PaymentOrderResult struct {
+	Campaign *service.CampaignReceipt `json:"campaign,omitempty"`
+
 	ID                  int64      `json:"id"`
 	UserID              int64      `json:"user_id"`
 	Amount              float64    `json:"amount"`
@@ -713,4 +724,31 @@ func (h *PaymentHandler) GetPublicSubscriptionPrices(c *gin.Context) {
 		return
 	}
 	response.Success(c, prices)
+}
+
+func (h *PaymentHandler) GetRechargeCampaign(c *gin.Context) {
+	subject, ok := requireAuth(c)
+	if !ok {
+		return
+	}
+	view, err := h.paymentService.UserCampaign(c.Request.Context(), subject.UserID, c.Query("history") == "true")
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	response.Success(c, view)
+}
+
+func (h *PaymentHandler) respondWithOrder(c *gin.Context, order *dbent.PaymentOrder) {
+	receipts, err := h.paymentService.CampaignReceipts(c.Request.Context(), []*dbent.PaymentOrder{order})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	item := sanitizePaymentOrderForResponse(order)
+	if item != nil {
+		item.Campaign = receipts[item.ID]
+	}
+	response.Success(c, item)
 }

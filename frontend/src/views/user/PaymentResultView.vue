@@ -55,6 +55,12 @@
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.payAmount') }}</span>
               <span class="font-bold text-primary-600 dark:text-primary-400">{{ formatGatewayAmount(order.pay_amount) }}</span>
             </div>
+            <div v-if="campaignOrder?.granted" class="flex justify-between text-rose-700 dark:text-rose-300">
+              <span>{{ campaignOrder.name }} · 独立赠金</span><strong>+${{ campaignOrder.granted.toFixed(2) }}</strong>
+            </div>
+            <div v-else-if="campaignOrder" class="text-sm text-rose-700 dark:text-rose-300">
+              {{ campaignOrder.name }} · {{ campaignOrder.withheld ? '预算不足，未发放' : '已计入累计' }}
+            </div>
             <div v-if="hasAmountFields(order) && orderBonusAmount(order) > 0" class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.bonusAmount') }}</span>
               <span class="font-medium text-amber-600 dark:text-amber-400">+${{ orderBonusAmount(order).toFixed(2) }}</span>
@@ -129,6 +135,7 @@ const subscriptionStore = useSubscriptionStore()
 
 type ResolvedOrder = PaymentOrder | PublicOrderVerifyResult
 
+const campaignOrder = ref<PaymentOrder['campaign']>()
 const order = ref<ResolvedOrder | null>(null)
 const loading = ref(true)
 const currency = ref('CNY')
@@ -228,6 +235,15 @@ function refreshAfterFulfillment(nextOrder: ResolvedOrder | null): void {
     return
   }
 
+  if (authStore.isAuthenticated && hasOrderId(nextOrder)) {
+    if (typeof nextOrder.user_id === 'number') campaignOrder.value = nextOrder.campaign
+    else {
+      // Signed public receipts omit wallet data. Fetch only the authenticated owner's order.
+      void paymentAPI.getOrder(nextOrder.id).then(({ data }) => {
+        if (!disposed) campaignOrder.value = data.campaign
+      }).catch(() => { /* Gift details must not change the payment status. */ })
+    }
+  }
   void authStore.refreshUser().catch(() => {
     // The order result remains authoritative even if refreshing profile data fails.
   })

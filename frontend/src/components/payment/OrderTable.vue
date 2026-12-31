@@ -24,6 +24,13 @@
             ({{ t('payment.orders.bonusIncluded', { amount: creditedAmountSymbol + (row.bonus_amount ?? 0).toFixed(2) }) }})
           </span>
         </div>
+        <div v-if="row.campaign" class="text-xs text-rose-700 dark:text-rose-300">
+          {{ row.campaign.name }} ·
+          <span v-if="row.campaign.withheld">预算不足，未发放</span>
+          <span v-else-if="row.campaign.granted">独立赠金 +${{ row.campaign.granted.toFixed(2) }}</span>
+          <span v-else>已计入累计</span>
+          <span v-if="row.campaign.revoked"> · 收回 ${{ row.campaign.revoked.toFixed(2) }}</span>
+        </div>
       </div>
     </template>
     <template #cell-payment_type="{ value }">

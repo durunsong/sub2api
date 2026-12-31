@@ -242,6 +242,10 @@
                 </div>
               </div>
             </div>
+            <div v-if="row.campaign_charge" data-testid="campaign-charge" class="mt-1 text-xs tabular-nums text-gray-600 dark:text-gray-300">
+              <div>赠金抵扣 ${{ row.campaign_charge.gift }}</div>
+              <div>余额实扣 ${{ row.campaign_charge.balance }}</div>
+            </div>
             <div v-if="showAccountBilling && row.account_rate_multiplier != null" class="mt-0.5 text-[11px] text-orange-500 dark:text-orange-400">
               A ${{ accountBilled(row).toFixed(6) }}
             </div>

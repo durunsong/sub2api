@@ -37,6 +37,7 @@ type UsageBillingCommand struct {
 	ImageCount          int
 	MediaType           string
 
+	CampaignGroupID     int64 // Trusted text usage only. Not part of the historical dedup fingerprint.
 	BalanceCost         float64
 	SubscriptionCost    float64
 	SubscriptionTokens  float64 // baseline tokens, independent of raw usage and USD

@@ -47,6 +47,9 @@ func settleUsageBillingBalances(ctx context.Context, tx *sql.Tx, cmds []*service
 		requests[i] = cmd.RequestID
 		keys[i] = cmd.APIKeyID
 	}
+	if err := applyCampaignCredits(ctx, tx, cmds, costs); err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, balanceSettlementSQL, cmds[0].UserID, pq.Array(costs), pq.Array(requests), pq.Array(keys))
 	if err != nil {
 		return nil, err

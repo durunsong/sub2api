@@ -8486,6 +8486,8 @@
             v-model:notice="form.payment_recharge_bonus_notice"
           />
 
+          <RechargeCampaignEditor v-if="activeTab === 'payment'" />
+
           <!-- Provider Management -->
           <PaymentProviderList
             v-if="form.payment_enabled"
@@ -9091,6 +9093,7 @@ import ProxySelector from "@/components/common/ProxySelector.vue";
 import ImageUpload from "@/components/common/ImageUpload.vue";
 import BackupSettings from "@/views/admin/BackupView.vue";
 import EmailTemplateEditor from "@/views/admin/settings/EmailTemplateEditor.vue";
+import RechargeCampaignEditor from "@/components/admin/settings/RechargeCampaignEditor.vue";
 import RechargeBonusTierEditor from "@/components/admin/settings/RechargeBonusTierEditor.vue";
 import {
   normalizeRechargeBonusMode,

@@ -97,6 +97,7 @@ export interface CheckoutInfoResponse {
 // ==================== Orders ====================
 
 export interface PaymentOrder {
+  campaign?: { name: string; granted: number; revoked: number; withheld: number }
   id: number
   user_id: number
   amount: number
