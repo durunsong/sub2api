@@ -321,7 +321,7 @@ _维护：Fork 差异变更时同步更新 `docs/FORK_VS_UPSTREAM.md` 与本文�
 
 ## 永久 Token 总量订阅（2026-11-30）
 
-订阅列表按角色展示永久 Token 额度：管理端用量列显示已用比例及已用量 / 总量，用户端订阅卡显示剩余基准 Token 和剩余比例，可展开模型换算。
+订阅列表按角色展示永久 Token 额度：管理端用量列显示累计原始 Token（永久套餐的 `monthly_usage_tokens`，未返回时显示“—”）/ 基准总额度，进度条和百分比仍按 `token_quota_used / token_quota_total` 计算；用户端订阅卡显示剩余基准 Token 和剩余比例，可展开模型换算。
 管理端 `/admin/subscriptions` 提供默认关闭的“仅看 Token 计费”筛选；勾选时按订阅记录的 `token_quota_enabled` 字段过滤，并在分页与总数统计前与其他筛选组合。未勾选时不传筛选参数，旧列表行为不变。
 
 购买页的 `tab` 和 `filter` 用于分享当前分类。“增加 Token 额度”定位到 `/purchase?tab=subscription&filter=permanent`。`/subscriptions` 的普通续费按平台分类打开套餐列表，不传 `group`；充值页内续费和旧分组链接仍按分组处理。

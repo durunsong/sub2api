@@ -14,7 +14,7 @@
       </div>
       <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs tabular-nums">
         <span v-if="!compact" class="font-semibold text-emerald-700 dark:text-emerald-300">{{ meterLabel }}</span>
-        <span class="text-gray-600 dark:text-gray-400">{{ t('tokenQuota.usedOfTotal', { used: formatQuotaTokens(used), total: formatQuotaTokens(total) }) }}</span>
+        <span class="text-gray-600 dark:text-gray-400">{{ t('tokenQuota.usedOfTotal', { used: displayedUsed, total: formatQuotaTokens(total) }) }}</span>
       </div>
     </div>
     <template v-else>
@@ -58,6 +58,11 @@ const showMeter = computed(() => (props.variant === 'compact' || props.variant =
 const compact = computed(() => props.variant === 'compact')
 const modelCount = computed(() => Object.keys(props.config?.model_multipliers ?? {}).length)
 const used = computed(() => props.subscription?.token_quota_used ?? 0)
+const displayedUsed = computed(() => {
+  // 永久套餐不重置周期窗口，管理端展示该订阅累计的原始 Token，进度仍按基准额度计算。
+  const amount = compact.value ? props.subscription?.monthly_usage_tokens : used.value
+  return amount == null ? '—' : formatQuotaTokens(amount)
+})
 const total = computed(() => props.subscription ? props.subscription.token_quota_total ?? 0 : props.config?.total_tokens ?? 0)
 const remaining = computed(() => props.subscription ? Math.max(props.subscription.token_quota_remaining ?? total.value - used.value, 0) : total.value)
 const percent = computed(() => {

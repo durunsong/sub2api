@@ -34,7 +34,8 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      t: (key: string, params?: { id?: number; days?: number; hours?: number; used?: string; total?: string }) =>
+      t: (key: string, params?: { id?: number; days?: number; hours?: number; used?: string; total?: string; percent?: string }) =>
+        key === 'tokenQuota.usedPercent' ? `已用 ${params?.percent}` :
         key === 'tokenQuota.usedOfTotal' ? `${params?.used} / ${params?.total}` :
           key === 'admin.redeem.userPrefix' ? `User #${params?.id}` :
           key === 'admin.subscriptions.quotaEndsInDaysHours' ? `${key}:${params?.days},${params?.hours}` : key
@@ -120,18 +121,22 @@ describe('admin subscription users', () => {
     }
   })
 
-  it('shows only normalized usage in the Token subscription table cell', async () => {
+  it.each([
+    [658_680_000, '658,680,000'],
+    [undefined, '—'],
+  ] as const)('shows raw Token usage %s with baseline total and weighted progress', async (raw, label) => {
     listSubscriptions.mockResolvedValueOnce({ items: [{
       id: 9, group_id: 3, user_id: 42, status: 'active', is_token_quota: true,
-      token_quota_total: 410_000_000, token_quota_used: 15_102_716,
+      token_quota_total: 410_000_000, token_quota_used: 407_542_551.59090966, monthly_usage_tokens: raw,
       group: { name: 'Plan', token_quota: { enabled: true, base_model: 'base', model_multipliers: { flash: 4 } } },
     }], total: 1, pages: 1 })
     const wrapper = mountView()
     await flushPromises()
     const cell = wrapper.get('[data-test=token-quota-summary]')
-    expect(Number(cell.get('[role=meter]').attributes('aria-valuenow'))).toBeCloseTo(3.68, 2)
-    expect(cell.text()).toContain('15,102,716')
-    expect(cell.text()).toContain('410,000,000')
+    expect(Number(cell.get('[role=meter]').attributes('aria-valuenow'))).toBeCloseTo(99.4, 2)
+    expect(cell.text()).toContain('已用 99.4%')
+    expect(cell.text()).toContain(`${label} / 410,000,000`)
+    expect(cell.text()).not.toContain('407,542,551')
     expect(cell.text()).not.toContain('flash')
     wrapper.unmount()
   })
