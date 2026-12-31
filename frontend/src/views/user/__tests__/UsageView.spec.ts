@@ -96,6 +96,8 @@ const appStoreState = vi.hoisted(() => ({
   cachedPublicSettings: { allow_user_view_error_requests: true } as Record<string, unknown>,
 }))
 
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 1 } }) }))
+
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
     showError, showWarning, showSuccess, showInfo,
@@ -155,6 +157,7 @@ function mountUsageView() {
     global: {
       stubs: {
         AppLayout: simpleStub,
+        RechargeCampaignPanel: { props: { usage: Boolean }, template: '<div v-if="usage" data-usage-campaign />' },
         Pagination: true,
         Select: true,
         DateRangePicker: true,
@@ -219,6 +222,7 @@ describe('user UsageView', () => {
 
   it('invalidates the summary when the key changes and recovers on refresh', async () => {
     const wrapper = mountUsageView()
+    expect(wrapper.find('[data-usage-campaign]').exists()).toBe(true)
     await flushPromises()
     const cards = () => wrapper.findComponent({ name: 'UsageStatsCards' })
     expect(cards().props('stats').total_actual_cost).toBe(0.08)

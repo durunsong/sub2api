@@ -44,6 +44,7 @@ func RegisterPaymentRoutes(
 	authenticated.Use(panelRateLimiter.Global())
 	{
 		authenticated.GET("/recharge-campaign", paymentHandler.GetRechargeCampaign)
+		authenticated.GET("/recharge-campaign/ledger", paymentHandler.GetCampaignLedger)
 		authenticated.GET("/config", paymentHandler.GetPaymentConfig)
 		authenticated.GET("/checkout-info", paymentHandler.GetCheckoutInfo)
 		authenticated.GET("/plans", paymentHandler.GetPlans)

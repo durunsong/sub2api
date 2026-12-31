@@ -8,12 +8,26 @@
         </div>
         <h2 class="my-2 text-xl font-bold leading-snug sm:text-2xl">{{ headline }}</h2>
         <p class="text-sm text-amber-50">{{ summary }}</p>
-        <p v-if="active && !next" class="mt-1 text-xs text-amber-100">累计充值 ¥{{ view.principal_fen / 100 }} · 已抵扣 ${{ view.used }}</p>
+        <p v-if="active && !next && !usage" class="mt-1 text-xs text-amber-100">累计充值 ¥{{ view.principal_fen / 100 }} · 已抵扣 ${{ view.used }}</p>
         <p v-if="active && !names && !preview" class="mt-1 text-xs text-amber-100">当前账号暂无可抵扣的分组，充值不会开通分组权限。</p>
       </div>
       <CampaignCountdown v-if="!config.hide_countdown && (before || active)" :view="view" />
-      <button v-if="active && next && !unfunded(next) && !checkout" type="button" class="go" :disabled="preview" @click="select(next)">{{ config.action }} →</button>
+      <button v-if="usage && (view.granted || view.available)" type="button" class="go" :disabled="preview" @click="emit('wallet')">查看赠金 →</button>
+      <button v-else-if="active && next && !unfunded(next) && !checkout" type="button" class="go" :disabled="preview" @click="select(next)">{{ config.action }} →</button>
     </div>
+    <template v-if="usage">
+      <dl class="wallet-stats mt-4 grid grid-cols-1 gap-2 text-sm tabular-nums">
+        <div class="stat"><dt>可用赠金 · 独立账户</dt><dd>${{ campaignMoney(view.available) }}</dd></div>
+        <div class="stat"><dt>累计抵扣</dt><dd>${{ campaignMoney(view.used) }}</dd></div>
+        <div class="stat"><dt>今日抵扣 · 北京时间</dt><dd>${{ campaignMoney(view.today_used ?? 0) }}</dd></div>
+      </dl>
+      <div class="mt-3 flex flex-wrap items-center gap-3 text-sm text-amber-100">
+        <button type="button" class="go" :disabled="preview" @click="emit('ledger', '')">全部赠金流水 ↗</button>
+        <button type="button" class="underline underline-offset-4" :disabled="preview" @click="emit('ledger', 'spend')">抵扣记录</button>
+        <span v-if="view.next_expiry">最早到期 {{ campaignDate(view.next_expiry) }}</span>
+      </div>
+      <p class="mt-3 text-xs leading-relaxed text-amber-50">汇总包含所有活动。仅指定分组可抵扣，普通余额需足够支付整笔费用；赠金不足或用完，剩余费用自动从普通余额扣除。</p>
+    </template>
     <div v-if="checkout || expanded" class="tier-grid mt-4 grid grid-cols-2 gap-2">
       <button v-for="t in tiers" :key="t.amount" type="button" class="tier" :data-tier="t.amount"
         :class="{ next: t === next, picked: amount && gap(t) === amount }"
@@ -37,10 +51,11 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { campaignMoney } from '@/utils/campaignMoney'
 import CampaignCountdown from './CampaignCountdown.vue'
-import { campaignDate, campaignStates, tierCredit, type CampaignTier, type CampaignView } from '@/api/rechargeCampaign'
-const props = defineProps<{ view: CampaignView; checkout?: boolean; amount?: number; preview?: boolean; blocked?: boolean }>()
-const emit = defineEmits<{ select: [number] }>()
+import { campaignDate, campaignStates, tierCredit, type CampaignTier, type CampaignView, type LedgerKind } from '@/api/rechargeCampaign'
+const props = defineProps<{ view: CampaignView; usage?: boolean; checkout?: boolean; amount?: number; preview?: boolean; blocked?: boolean }>()
+const emit = defineEmits<{ select: [number]; ledger: [LedgerKind | '']; wallet: [] }>()
 const config = computed(() => props.view.config)
 const expanded = ref(!!config.value?.expanded)
 const tiers = computed(() => config.value?.tiers ?? [])
@@ -63,7 +78,10 @@ function fill(template: string) {
   }
   return (template || '').replace(/\{([^{}]+)\}/g, (original, key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : original)
 }
-const headline = computed(() => active.value || before.value ? fill(config.value!.title) : `${config.value!.name} · ${campaignStates[props.view.state]}`)
+const headline = computed(() => {
+  if (props.usage && props.view.granted > 0) return `本期赠金已到账 $${campaignMoney(props.view.granted)}`
+  return active.value || before.value ? fill(config.value!.title) : `${config.value!.name} · ${campaignStates[props.view.state]}`
+})
 const summary = computed(() => {
   if (props.view.state === 'syncing') return '正在核对最新进度，请稍候…'
   if (before.value) return fill(config.value!.before_text)
@@ -76,6 +94,10 @@ const summary = computed(() => {
 .festival { position: relative; isolation: isolate; container-type: inline-size; overflow: hidden; padding: clamp(16px, 2vw, 24px); border-radius: 16px; color: white; background: linear-gradient(115deg,#78162b,#aa2532 62%,#891524); overflow-wrap: anywhere; }
 @container (min-width: 480px) { .tier-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 840px) { .tier-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.stat { padding: 10px 14px; border-radius: 10px; border: 1px solid #ffedbe40; background: #260b121f; color: #ffe7b0; }
+.stat dd { font-size: 18px; font-weight: 700; color: #fff9e9; }
+@container (min-width: 541px) { .wallet-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 540px) { .stat { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; } }
 .festival.jade { background: linear-gradient(115deg,#123d38,#126154 65%,#124b40); }
 .festival::before { content: ''; position: absolute; z-index: -1; width: 365px; height: 365px; top: -220px; right: -38px; border-radius: 50%; background: repeating-radial-gradient(transparent 0 10px,#ffda8126 11px 12px); }
 .go,.tier { border-radius: 10px; padding: 12px 8px; }

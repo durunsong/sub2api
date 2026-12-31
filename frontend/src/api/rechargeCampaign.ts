@@ -4,7 +4,7 @@ export interface CampaignTier { amount: number; gift: number }
 export interface CampaignConfig {
   revision: number; campaign: number; locked: boolean; enabled: boolean
   dashboard: boolean; checkout: boolean; expanded: boolean; preheat: boolean
-  hide_countdown?: boolean; start_label?: string; end_label?: string
+  hide_usage?: boolean; hide_countdown?: boolean; start_label?: string; end_label?: string
   start: string; end: string; days: number; percent: number; multiplier: number; budget?: number
   groups: number[]; tiers: CampaignTier[]; focus: number; theme: 'ruby' | 'jade'
   before_text: string; closed_text: string; details_text: string; wallet_text: string
@@ -16,7 +16,7 @@ export interface CampaignOrder {
   percent: number; groups: string[]; frozen: boolean
 }
 export interface CampaignView {
-  server_now?: string
+  server_now?: string; today_used?: number
   has_history: boolean; next_expiry?: string
   credit_cents?: Record<number, number>; unfunded?: number[]
   config?: CampaignConfig
@@ -25,16 +25,25 @@ export interface CampaignView {
   group_names?: Record<number, string>; orders?: CampaignOrder[]
   spends?: { order_id: number; amount: number; created_at: string; group_id: number }[]
 }
+export type LedgerKind = 'grant' | 'spend'
+export interface CampaignLedgerEntry {
+  name: string; kind: LedgerKind; order_id: number; amount: number; created_at: string
+  group_id?: number; api_key_id?: number; request_id?: string; expires_at?: string; revoked?: number
+}
+export interface CampaignLedgerQuery {
+  kind: LedgerKind | ''; start_date: string; end_date: string; page: number; page_size: number; as_of?: string
+}
 const path = '/payment/recharge-campaign'
 export const campaignAPI = {
   mine: (history = false) => apiClient.get<CampaignView>(path, { params: { history } }),
+  ledger: (params: CampaignLedgerQuery) => apiClient.get<{ items: CampaignLedgerEntry[]; total: number; as_of: string }>(`${path}/ledger`, { params }),
   admin: () => apiClient.get<CampaignView>('/admin' + path),
   save: (config: CampaignConfig) => apiClient.put<CampaignConfig>('/admin' + path, config),
 }
-export function campaignDate(value: string) {
+export function campaignDate(value: string, seconds = false) {
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) return ''
-  return new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ')
+  return new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, seconds ? 19 : 16).replace('T', ' ')
 }
 export const campaignStates: Record<string, string> = {
   syncing: '正在更新活动状态', active: '进行中', paused: '已暂停', before: '即将开始', draft: '未发布', ended: '已结束',

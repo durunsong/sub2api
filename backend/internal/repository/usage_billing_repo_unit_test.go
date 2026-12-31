@@ -35,7 +35,7 @@ func TestApplyUsageBillingEffects_RecordsAbsorbedCost(t *testing.T) {
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	mock.ExpectQuery(regexp.QuoteMeta(balanceSettlementSQL)).
-		WithArgs(int64(42), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WithArgs(int64(42), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), nil, nil).
 		WillReturnRows(sqlmock.NewRows([]string{"before", "after", "charged", "absorbed"}).AddRow(5, 0, 5, 5))
 	mock.ExpectCommit()
 
@@ -65,7 +65,7 @@ func TestApplyUsageBillingEffects_DeletedAPIKeyStillBillsBalance(t *testing.T) {
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	mock.ExpectQuery(regexp.QuoteMeta(balanceSettlementSQL)).
-		WithArgs(int64(42), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WithArgs(int64(42), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), nil, nil).
 		WillReturnRows(sqlmock.NewRows([]string{"before", "after", "charged", "absorbed"}).AddRow(100, 90, 10, 0))
 	mock.ExpectQuery(apiKeyQuotaIncrementSQL).
 		WithArgs(10.0, int64(7), service.StatusAPIKeyActive, service.StatusAPIKeyQuotaExhausted).
@@ -101,7 +101,7 @@ func TestApplyUsageBillingEffects_DeletedAccountStillBillsBalance(t *testing.T) 
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	mock.ExpectQuery(regexp.QuoteMeta(balanceSettlementSQL)).
-		WithArgs(int64(42), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WithArgs(int64(42), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), nil, nil).
 		WillReturnRows(sqlmock.NewRows([]string{"before", "after", "charged", "absorbed"}).AddRow(100, 90, 10, 0))
 	mock.ExpectQuery(accountQuotaIncrementSQL).
 		WithArgs(4.0, int64(9)).
@@ -161,7 +161,7 @@ func TestSettleUsageBillingBalances_ReturnsUserNotFoundWhenNoUserUpdated(t *test
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	mock.ExpectQuery(regexp.QuoteMeta(balanceSettlementSQL)).
-		WithArgs(int64(42), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WithArgs(int64(42), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), nil, nil).
 		WillReturnRows(sqlmock.NewRows([]string{"before", "after", "charged", "absorbed"}))
 	mock.ExpectRollback()
 

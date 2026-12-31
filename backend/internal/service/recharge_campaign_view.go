@@ -12,6 +12,7 @@ import (
 )
 
 type CampaignView struct {
+	TodayUsed  float64           `json:"today_used"`
 	ServerNow  time.Time         `json:"server_now"`
 	NextExpiry *time.Time        `json:"next_expiry,omitempty"`
 	HasHistory bool              `json:"has_history"`
@@ -104,8 +105,10 @@ func (s *PaymentService) campaignView(ctx context.Context, uid int64, history bo
  ) SELECT COUNT(*)>0,COALESCE(SUM(principal-refunded) FILTER(WHERE campaign=$1),0),
  COALESCE(SUM(granted-revoked) FILTER(WHERE campaign=$1),0),COALESCE(SUM(used),0),COALESCE(SUM(revoked),0),
  COALESCE(SUM(granted-used-revoked) FILTER(WHERE expires_at<=now()),0),COALESCE(SUM(withheld) FILTER(WHERE campaign=$1),0),
- COALESCE(SUM(remaining) FILTER(WHERE usable),0), MIN(expires_at) FILTER(WHERE usable)
- FROM wallet`, []any{c.Campaign, uid, pq.Array(groupIDs)}, &out.HasHistory, &out.Principal, &out.Granted, &out.Used, &out.Revoked, &out.Expired, &out.Withheld, &out.Available, &out.NextExpiry)
+ COALESCE(SUM(remaining) FILTER(WHERE usable),0), MIN(expires_at) FILTER(WHERE usable),
+ COALESCE((SELECT SUM(amount) FROM recharge_campaign_spends WHERE $2>0 AND user_id=$2
+ AND created_at>=date_trunc('day',now(),'Asia/Shanghai')),0)
+ FROM wallet`, []any{c.Campaign, uid, pq.Array(groupIDs)}, &out.HasHistory, &out.Principal, &out.Granted, &out.Used, &out.Revoked, &out.Expired, &out.Withheld, &out.Available, &out.NextExpiry, &out.TodayUsed)
 	if err != nil {
 		return out, err
 	}
@@ -201,8 +204,11 @@ func (s *PaymentService) CampaignReceipts(ctx context.Context, orders []*dbent.P
 
 // CampaignCharge is read from committed ledgers, not inferred from usage prices.
 type CampaignCharge struct {
-	Gift    float64 `json:"gift"`
-	Balance float64 `json:"balance"`
+	Name     string  `json:"name"`
+	Reason   string  `json:"reason,omitempty"`
+	Absorbed float64 `json:"absorbed,omitempty"`
+	Gift     float64 `json:"gift"`
+	Balance  float64 `json:"balance"`
 }
 
 // CampaignCharges joins one authorized page by the full owner/request key.
@@ -215,11 +221,14 @@ func (s *UsageService) CampaignCharges(ctx context.Context, logs []UsageLog) (ma
 	for i, l := range logs {
 		users[i], keys[i], requests[i] = l.UserID, l.APIKeyID, l.RequestID
 	}
-	rows, err := s.entClient.QueryContext(ctx, `SELECT r.ord-1, SUM(d.amount), w.charged_amount
+	rows, err := s.entClient.QueryContext(ctx, `SELECT r.ord-1, COALESCE(SUM(d.amount),0), w.charged_amount, w.absorbed_amount,
+ string_agg(DISTINCT v.config->>'name','、' ORDER BY v.config->>'name'), COALESCE(w.campaign_reason,'')
  FROM unnest($1::bigint[], $2::bigint[], $3::text[]) WITH ORDINALITY AS r(user_id,api_key_id,request_id,ord)
- JOIN recharge_campaign_spends d USING(user_id,api_key_id,request_id)
  JOIN usage_balance_settlements w USING(user_id,api_key_id,request_id)
- GROUP BY r.ord,w.charged_amount`, pq.Array(users), pq.Array(keys), pq.Array(requests))
+ LEFT JOIN recharge_campaign_spends d USING(user_id,api_key_id,request_id)
+ JOIN recharge_campaign_orders o ON o.user_id=r.user_id AND o.order_id=COALESCE(d.order_id,w.campaign_order_id)
+ JOIN recharge_campaign_versions v ON v.revision=o.revision
+ GROUP BY r.ord,w.id`, pq.Array(users), pq.Array(keys), pq.Array(requests))
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +237,7 @@ func (s *UsageService) CampaignCharges(ctx context.Context, logs []UsageLog) (ma
 	for rows.Next() {
 		var i int
 		var ch CampaignCharge
-		if err = rows.Scan(&i, &ch.Gift, &ch.Balance); err != nil {
+		if err = rows.Scan(&i, &ch.Gift, &ch.Balance, &ch.Absorbed, &ch.Name, &ch.Reason); err != nil {
 			return nil, err
 		}
 		out[i] = &ch

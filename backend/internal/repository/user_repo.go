@@ -1005,7 +1005,7 @@ func (r *userRepository) DeductBalance(ctx context.Context, id int64, amount flo
 	}
 	rows, err := clientFromContext(ctx, r.client).QueryContext(ctx, balanceSettlementSQL,
 		id, pq.Array([]string{decimal.NewFromFloat(amount).String()}),
-		pq.Array([]string{"legacy:" + uuid.NewString()}), pq.Array([]int64{0}))
+		pq.Array([]string{"legacy:" + uuid.NewString()}), pq.Array([]int64{0}), nil, nil)
 	if err != nil {
 		return err
 	}

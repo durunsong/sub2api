@@ -40,6 +40,7 @@ type RechargeCampaign struct {
 	Dashboard     bool   `json:"dashboard"`
 	Checkout      bool   `json:"checkout"`
 	Expanded      bool   `json:"expanded"`
+	HideUsage     bool   `json:"hide_usage"`
 	HideCountdown bool   `json:"hide_countdown"`
 	StartLabel    string `json:"start_label"`
 	EndLabel      string `json:"end_label"`

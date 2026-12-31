@@ -41,7 +41,7 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	c := *admin.Config
 	c.Start = time.Now().Add(-time.Hour)
 	c.End = time.Now().Add(time.Hour)
-	c.Budget = 2950
+	c.Budget = 3130
 	c.Groups = []int64{g.ID}
 	draft, err := svc.SaveRechargeCampaign(ctx, c)
 	require.NoError(t, err)
@@ -83,6 +83,21 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	}
 	first := pay(u, 50000, 2675)
 	second := pay(u, 100000, 5400)
+	sample := mustCreateUser(t, db, &service.User{})
+	sampleKey := mustCreateApiKey(t, db, &service.APIKey{UserID: sample.ID, GroupID: &g.ID})
+	// Partial refund: $90 originally granted, $65 revoked, $25 still usable.
+	partial := pay(sample, 6000, 309)
+	_, err = svc.ExecuteRefund(ctx, &service.RefundPlan{Order: partial, OrderID: partial.ID, RefundAmount: 206,
+		GatewayAmount: 40, Reason: "integration", DeductBalance: true, DeductionType: "balance", BalanceToDeduct: 206})
+	require.NoError(t, err)
+	partialView, err := svc.UserCampaign(ctx, sample.ID, false)
+	require.NoError(t, err)
+	require.Equal(t, 65., partialView.Revoked)
+	require.Equal(t, 25., partialView.Available)
+	multi := mustCreateUser(t, db, &service.User{})
+	multiKey := mustCreateApiKey(t, db, &service.APIKey{UserID: multi.ID, GroupID: &g.ID})
+	pay(multi, 2000, 103)
+	pay(multi, 4000, 206)
 	view := func() service.CampaignView {
 		v, e := svc.UserCampaign(ctx, u.ID, true)
 		require.NoError(t, e)
@@ -130,7 +145,7 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, otherView.Granted)
 	require.Equal(t, 25., otherView.Withheld)
-	_, err = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_budgets SET issued=2950 WHERE campaign=$1`, saved.Campaign)
+	_, err = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_budgets SET issued=3130 WHERE campaign=$1`, saved.Campaign)
 	require.NoError(t, err)
 	assert.Equal(t, "exhausted", view().State, "even users at the cap stop counting down")
 	// The winning partial refund has reached the gateway but has not yet finalized.
@@ -158,7 +173,8 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, view().Available, "revoked group access must hide spendable funds")
 	assert.Nil(t, view().NextExpiry)
-	r, err := repo.Apply(ctx, req(g.ID))
+	blocked := req(g.ID)
+	r, err := repo.Apply(ctx, blocked)
 	require.NoError(t, err)
 	require.Equal(t, 100., r.BalanceCharged)
 	_, err = db.User.UpdateOneID(u.ID).SetRestrictPublicGroups(false).Save(ctx)
@@ -170,6 +186,10 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	r, err = repo.Apply(ctx, cmd)
 	require.NoError(t, err)
 	require.False(t, r.Applied)
+	media := req(0)
+	media.Model, media.ImageCount = "image", 1
+	_, err = repo.Apply(ctx, media)
+	require.NoError(t, err)
 	batch, err := repo.ApplyBatch(ctx, []*service.UsageBillingCommand{req(g.ID), req(g.ID + 1000)})
 	require.NoError(t, err)
 	require.Equal(t, 70., batch[0].Result.BalanceCharged)
@@ -184,8 +204,81 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	require.Nil(t, charges[0])
 	require.Equal(t, 30., charges[1].Gift)
 	require.Equal(t, 70., charges[1].Balance)
+	check := func(cmd *service.UsageBillingCommand, gift, balance float64, reason string) {
+		t.Helper()
+		got, e := usage.CampaignCharges(ctx, []service.UsageLog{{UserID: u.ID, APIKeyID: key.ID, RequestID: cmd.RequestID}})
+		require.NoError(t, e)
+		require.NotNil(t, got[0])
+		require.Equal(t, gift, got[0].Gift)
+		require.Equal(t, balance, got[0].Balance)
+		require.Equal(t, c.Name, got[0].Name)
+		require.Equal(t, reason, got[0].Reason)
+	}
+	check(cmd, 30, 70, "")
+	check(blocked, 0, 100, "group")
+	check(media, 0, 100, "unsupported")
+	// The statement lists each actual movement; failed/deduplicated charges are not spends.
+	require.Equal(t, 60., view().TodayUsed)
+	ledger := func(uid int64, q service.CampaignLedgerFilter) service.CampaignLedgerPage {
+		t.Helper()
+		result, e := svc.CampaignLedger(ctx, uid, q)
+		require.NoError(t, e)
+		return result
+	}
+	q := service.CampaignLedgerFilter{Page: 1, PageSize: 1}
+	all := ledger(u.ID, q)
+	require.EqualValues(t, 5, all.Total)
+	require.Len(t, all.Items, 1)
+	require.Equal(t, "spend", all.Items[0].Kind)
+	require.Equal(t, 30., all.Items[0].Amount)
+	require.Equal(t, c.Name, all.Items[0].Name)
+	require.Zero(t, ledger(other.ID, q).Total)
+	q.Kind = "spend"
+	q.Page = 2
+	spends := ledger(u.ID, q)
+	require.EqualValues(t, 2, spends.Total)
+	require.Equal(t, cmd.RequestID, spends.Items[0].RequestID)
+	q.Page = 1
+	q.Kind = "grant"
+	q.PageSize = 10
+	grants := ledger(u.ID, q)
+	require.EqualValues(t, 3, grants.Total)
+	require.Equal(t, 940., grants.Items[2].Amount)
+	_, err = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_orders SET created_at='2026-01-01T16:00:00Z' WHERE order_id=$1`, first.ID)
+	require.NoError(t, err)
+	q.Start, q.End = "2026-01-01", "2026-01-01"
+	require.Zero(t, ledger(u.ID, q).Total)
+	q.Start, q.End = "2026-01-02", "2026-01-02"
+	require.EqualValues(t, 1, ledger(u.ID, q).Total)
+	q.Start = "2026-01-03"
+	_, err = svc.CampaignLedger(ctx, u.ID, q)
+	require.Error(t, err)
+	q.Start = "2026-02-31"
+	_, err = svc.CampaignLedger(ctx, u.ID, q)
+	require.Error(t, err)
+	_, err = svc.CampaignLedger(ctx, 0, q)
+	require.ErrorIs(t, err, service.ErrUserNotFound)
+	for _, invalid := range []service.CampaignLedgerFilter{
+		{Page: 1, PageSize: 101}, {Page: 0, PageSize: 10}, {Page: 1, PageSize: 10, AsOf: "invalid"}, {Page: 1, PageSize: 10, Kind: "invalid"},
+	} {
+		_, err = svc.CampaignLedger(ctx, u.ID, invalid)
+		require.Error(t, err)
+	}
 	require.NotNil(t, view().NextExpiry)
 	require.Equal(t, 1880., view().Available)
+	_, err = db.PaymentOrder.UpdateOneID(third.ID).SetStatus(service.OrderStatusRefunding).Save(ctx)
+	require.NoError(t, err)
+	frozen := req(g.ID)
+	_, err = repo.Apply(ctx, frozen)
+	require.NoError(t, err)
+	_, err = db.PaymentOrder.UpdateOneID(third.ID).SetStatus(service.OrderStatusCompleted).Save(ctx)
+	require.NoError(t, err)
+	check(frozen, 0, 100, "frozen")
+	micro := req(g.ID)
+	micro.BalanceCost = 0.00000001
+	_, err = repo.Apply(ctx, micro)
+	require.NoError(t, err)
+	check(micro, 0, 0.00000001, "precision")
 	require.NoError(t, refund(first))
 	require.Equal(t, 880., view().Available)
 	require.ErrorContains(t, refund(third), "人工审核")
@@ -194,13 +287,15 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	require.Equal(t, service.OrderStatusCompleted, current.Status)
 	_, err = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_orders SET expires_at=now() WHERE user_id=$1`, u.ID)
 	require.NoError(t, err)
-	r, err = repo.Apply(ctx, req(g.ID))
+	expired := req(g.ID)
+	r, err = repo.Apply(ctx, expired)
 	require.NoError(t, err)
 	require.Equal(t, 100., r.BalanceCharged)
 	require.Zero(t, view().Available)
 	require.Equal(t, 880., view().Expired)
 	_, err = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_orders SET expires_at=now()+interval '1 day' WHERE user_id=$1`, u.ID)
 	require.NoError(t, err)
+	check(expired, 0, 100, "expired")
 	// Two concurrent requests must not both spend the same remaining $880.
 	type charge struct {
 		amount float64
@@ -224,4 +319,94 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	require.NoError(t, b.err)
 	require.Equal(t, 3120., a.amount+b.amount)
 	require.Zero(t, view().Available)
+	post := req(g.ID)
+	r, err = repo.Apply(ctx, post)
+	require.NoError(t, err)
+	require.Equal(t, 100., r.BalanceCharged)
+	check(post, 0, 100, "exhausted")
+	check(cmd, 30, 70, "")
+	check(blocked, 0, 100, "group")
+	// Existing settlements without a decision must not inherit today's wallet state.
+	_, err = integrationDB.ExecContext(ctx, `UPDATE usage_balance_settlements SET campaign_order_id=NULL,campaign_reason=NULL WHERE user_id=$1 AND api_key_id=$2 AND request_id=$3`, u.ID, key.ID, blocked.RequestID)
+	require.NoError(t, err)
+	legacy, err := usage.CampaignCharges(ctx, []service.UsageLog{{UserID: u.ID, APIKeyID: key.ID, RequestID: blocked.RequestID}})
+	require.NoError(t, err)
+	require.Empty(t, legacy)
+
+	// One batch: percentage cap, partial last credit, wallet only, wallet floor.
+	var requests []*service.UsageBillingCommand
+	var logs []service.UsageLog
+	for _, cost := range []float64{50, 50, 3, 30} {
+		c := req(g.ID)
+		c.UserID, c.APIKeyID, c.BalanceCost = sample.ID, sampleKey.ID, cost
+		requests = append(requests, c)
+		logs = append(logs, service.UsageLog{UserID: sample.ID, APIKeyID: sampleKey.ID, RequestID: c.RequestID})
+	}
+	_, err = repo.ApplyBatch(ctx, requests)
+	require.NoError(t, err)
+	duplicate, err := repo.Apply(ctx, requests[1])
+	require.NoError(t, err)
+	require.False(t, duplicate.Applied)
+	shots, err := usage.CampaignCharges(ctx, logs)
+	require.NoError(t, err)
+	for i, want := range []service.CampaignCharge{
+		{Name: c.Name, Gift: 15, Balance: 35},
+		{Name: c.Name, Gift: 10, Balance: 40},
+		{Name: c.Name, Balance: 3, Reason: "exhausted"},
+		{Name: c.Name, Balance: 25, Absorbed: 5, Reason: "exhausted"},
+	} {
+		require.Equal(t, &want, shots[i])
+	}
+	wallet, err := svc.UserCampaign(ctx, sample.ID, false)
+	require.NoError(t, err)
+	require.Zero(t, wallet.Available)
+	require.Equal(t, 25., wallet.Used)
+	require.EqualValues(t, 2, ledger(sample.ID, service.CampaignLedgerFilter{Kind: "spend", Page: 1, PageSize: 10}).Total)
+	account, err := users.GetByID(ctx, sample.ID)
+	require.NoError(t, err)
+	require.Zero(t, account.Balance)
+
+	t.Run("one request across two lots and insufficient ordinary funds", func(t *testing.T) {
+		apply := func(apiKey int64, request string, cost float64) service.UsageLog {
+			t.Helper()
+			cmd := req(g.ID)
+			cmd.UserID, cmd.APIKeyID, cmd.RequestID, cmd.BalanceCost = multi.ID, apiKey, request, cost
+			result, e := repo.Apply(ctx, cmd)
+			require.NoError(t, e)
+			require.True(t, result.Applied)
+			return service.UsageLog{UserID: multi.ID, APIKeyID: apiKey, RequestID: request}
+		}
+		request := uuid.NewString()
+		first := apply(multiKey.ID, request, 100)
+		filter := service.CampaignLedgerFilter{Kind: "spend", Page: 1, PageSize: 1}
+		page1, e := svc.CampaignLedger(ctx, multi.ID, filter)
+		require.NoError(t, e)
+		require.EqualValues(t, 2, page1.Total)
+		require.NotZero(t, page1.AsOf)
+		// Continued use with the same request ID on another key must not shift page 2.
+		extraKey := mustCreateApiKey(t, db, &service.APIKey{UserID: multi.ID, GroupID: &g.ID})
+		second := apply(extraKey.ID, request, 50)
+		short := apply(multiKey.ID, uuid.NewString(), 205)
+		filter.Page, filter.AsOf = 2, page1.AsOf.Format(time.RFC3339Nano)
+		page2, e := svc.CampaignLedger(ctx, multi.ID, filter)
+		require.NoError(t, e)
+		require.EqualValues(t, 2, page2.Total)
+		require.NotEqual(t, page1.Items[0].OrderID, page2.Items[0].OrderID)
+		require.Equal(t, 30., page1.Items[0].Amount+page2.Items[0].Amount)
+		filter.Page, filter.AsOf = 1, ""
+		fresh, e := svc.CampaignLedger(ctx, multi.ID, filter)
+		require.NoError(t, e)
+		require.EqualValues(t, 3, fresh.Total)
+		require.Equal(t, extraKey.ID, fresh.Items[0].APIKeyID)
+		require.Equal(t, multiKey.ID, page1.Items[0].APIKeyID)
+		require.Equal(t, request, fresh.Items[0].RequestID)
+		charges, e := usage.CampaignCharges(ctx, []service.UsageLog{first, second, short})
+		require.NoError(t, e)
+		require.Equal(t, &service.CampaignCharge{Name: c.Name, Gift: 30, Balance: 70}, charges[0])
+		require.Equal(t, &service.CampaignCharge{Name: c.Name, Gift: 15, Balance: 35}, charges[1])
+		require.Equal(t, &service.CampaignCharge{Name: c.Name, Reason: "balance", Balance: 204, Absorbed: 1}, charges[2])
+		summary, e := svc.UserCampaign(ctx, multi.ID, false)
+		require.NoError(t, e)
+		require.Equal(t, 45., summary.Available)
+	})
 }

@@ -752,3 +752,21 @@ func (h *PaymentHandler) respondWithOrder(c *gin.Context, order *dbent.PaymentOr
 	}
 	response.Success(c, item)
 }
+
+func (h *PaymentHandler) GetCampaignLedger(c *gin.Context) {
+	subject, ok := requireAuth(c)
+	if !ok {
+		return
+	}
+	page, size := response.ParsePagination(c)
+	result, err := h.paymentService.CampaignLedger(c.Request.Context(), subject.UserID, service.CampaignLedgerFilter{
+		Page: page, PageSize: size, Kind: c.Query("kind"), AsOf: c.Query("as_of"),
+		Start: c.Query("start_date"), End: c.Query("end_date"),
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	response.Success(c, result)
+}

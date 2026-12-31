@@ -16,9 +16,10 @@ const balanceSettlementSQL = `
  WITH target AS (
   SELECT id, balance FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
  ), items AS (
-  SELECT cost, request_id, api_key_id, ord,
+  SELECT cost, request_id, api_key_id, ord, campaign_order_id, campaign_reason,
    COALESCE(SUM(cost) OVER (ORDER BY ord ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS spent
-  FROM unnest($2::numeric[], $3::text[], $4::bigint[]) WITH ORDINALITY AS input(cost, request_id, api_key_id, ord)
+  FROM unnest($2::numeric[], $3::text[], $4::bigint[], $5::bigint[], $6::text[])
+  WITH ORDINALITY AS input(cost, request_id, api_key_id, campaign_order_id, campaign_reason, ord)
  ), updated AS (
   UPDATE users u SET balance = target.balance - LEAST((SELECT SUM(cost) FROM items), GREATEST(target.balance, 0)), updated_at = NOW()
   FROM target WHERE u.id = target.id
@@ -30,8 +31,9 @@ const balanceSettlementSQL = `
   FROM items CROSS JOIN updated
  ), recorded AS (
   INSERT INTO usage_balance_settlements
-   (user_id, request_id, api_key_id, requested_amount, charged_amount, absorbed_amount, balance_before, balance_after)
-  SELECT $1, request_id, api_key_id, cost, before - after, cost - (before - after), before, after FROM amounts
+   (user_id, request_id, api_key_id, requested_amount, charged_amount, absorbed_amount, balance_before, balance_after, campaign_order_id, campaign_reason)
+  SELECT $1, request_id, api_key_id, cost, before - after, cost - (before - after), before, after,
+   NULLIF(campaign_order_id,0), NULLIF(campaign_reason,'') FROM amounts
   RETURNING request_id, api_key_id, balance_before, balance_after, charged_amount, absorbed_amount
  )
  SELECT balance_before, balance_after, charged_amount, absorbed_amount
@@ -47,10 +49,11 @@ func settleUsageBillingBalances(ctx context.Context, tx *sql.Tx, cmds []*service
 		requests[i] = cmd.RequestID
 		keys[i] = cmd.APIKeyID
 	}
-	if err := applyCampaignCredits(ctx, tx, cmds, costs); err != nil {
+	var skipped campaignSkips
+	if err := applyCampaignCredits(ctx, tx, cmds, costs, &skipped); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, balanceSettlementSQL, cmds[0].UserID, pq.Array(costs), pq.Array(requests), pq.Array(keys))
+	rows, err := tx.QueryContext(ctx, balanceSettlementSQL, cmds[0].UserID, pq.Array(costs), pq.Array(requests), pq.Array(keys), pq.Array(skipped.orders), pq.Array(skipped.reasons))
 	if err != nil {
 		return nil, err
 	}

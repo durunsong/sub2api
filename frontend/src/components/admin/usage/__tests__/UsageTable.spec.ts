@@ -286,7 +286,7 @@ describe('admin UsageTable tooltip', () => {
   it('shows actual gift and wallet settlements only for matched requests', () => {
     const wrapper = mount(UsageTable, {
       props: {
-        data: [{ ...baseImageRow, campaign_charge: { gift: 0.12, balance: 0.28 } }, { ...baseImageRow, request_id: 'ordinary' }],
+        data: [{ ...baseImageRow, campaign_charge: { name: '元旦迎新礼', gift: 0.12, balance: 0.28 } }, { ...baseImageRow, request_id: 'ordinary' }],
         columns: [], loading: false,
       },
       global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
@@ -294,6 +294,18 @@ describe('admin UsageTable tooltip', () => {
     expect(wrapper.findAll('[data-testid="campaign-charge"]')).toHaveLength(1)
     expect(wrapper.text()).toContain('赠金抵扣 $0.12')
     expect(wrapper.text()).toContain('余额实扣 $0.28')
+    expect(wrapper.text()).toContain('元旦迎新礼')
+    expect(wrapper.text()).toContain('本次抵扣 30%')
+  })
+
+  it('keeps tiny wallet debits precise and explains skipped credits from settlement', () => {
+    const wrapper = mount(UsageTable, {
+      props: { data: ['unsupported', 'exhausted', 'group', 'frozen', 'expired', 'balance'].map(reason => ({
+        ...baseImageRow, request_id: reason, campaign_charge: { name: '迎新', gift: 0, balance: 0.00000001, reason },
+      })), columns: [], loading: false },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    for (const text of ['原费用 $0.00000001', '赠金抵扣 $0.00', '余额实扣 $0.00000001', '本次模型、线路或计价不适用', '赠金已用完', '不在可用分组内', '退款处理中', '赠金已过期', '普通余额不足']) expect(wrapper.text()).toContain(text)
   })
 
   it.each([

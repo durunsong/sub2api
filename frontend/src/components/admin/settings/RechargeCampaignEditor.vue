@@ -59,6 +59,7 @@
           <strong>展示与文案</strong>
           <div class="flex flex-wrap gap-4">
             <label class="flex items-center gap-2"><input v-model="draft.hide_countdown" type="checkbox" :true-value="false" :false-value="true" />显示倒计时</label>
+            <label class="flex items-center gap-2"><input type="checkbox" :checked="!draft.hide_usage" @change="draft.hide_usage = !draft.hide_usage" />使用记录页</label>
             <label v-for="(label,key) in flags" :key="key" class="flex items-center gap-2"><input v-model="draft[key]" type="checkbox" />{{ label }}</label>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -77,12 +78,12 @@
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <strong>发布预览（倒计时为模拟值）</strong>
-          <select v-model="previewPage" class="input w-auto" aria-label="预览页面"><option value="dashboard">仪表盘</option><option value="checkout">充值页</option></select>
+          <select v-model="previewPage" class="input w-auto" aria-label="预览页面"><option value="dashboard">仪表盘</option><option value="checkout">充值页</option><option value="usage">使用记录页</option></select>
           <select v-model="previewState" class="input w-auto" aria-label="预览状态"><option value="before">预热</option><option value="active">进行中</option><option value="paused">暂停</option><option value="ended">结束</option></select>
           <label class="flex items-center gap-2"><input v-model="previewMobile" type="checkbox" />手机宽度</label>
           <label>模拟累计 ¥ <input v-model.number="previewAmount" class="input inline-block w-28" type="number" min="0" /></label>
         </div>
-        <CampaignBanner v-if="preview" :class="{ 'mx-auto max-w-[375px]': previewMobile }" :key="String(draft.expanded)" :view="preview" :checkout="previewPage === 'checkout'" preview />
+        <CampaignBanner v-if="preview" :class="{ 'mx-auto max-w-[375px]': previewMobile }" :key="String(draft.expanded)" :view="preview" :checkout="previewPage === 'checkout'" :usage="previewPage === 'usage'" preview />
         <p class="text-xs">仅计入发布后、活动期内系统确认成功的人民币在线余额充值，不追溯历史。非人民币、折扣模式和倍率不匹配的订单不参与。预算用完停止发放。</p>
       </div>
       <template #footer>
@@ -121,7 +122,7 @@ const preview = computed(() => {
   const target = Date.parse(previewState.value === 'before' ? c.start : c.end)
   const duration = previewState.value === 'before' ? 3600000 : Math.min(90000000, target - Date.parse(c.start))
   const server_now = Number.isFinite(target - duration) && duration > 0 ? new Date(target - duration).toISOString() : undefined
-  return { ...view.value, server_now, config: c, state: previewState.value, used: 0, principal_fen: Math.round(previewAmount.value * 100), granted: tier ? tierCredit(tier, c) : 0 }
+  return { ...view.value, server_now, config: c, state: previewState.value, used: 0, today_used: 0, available: tier ? tierCredit(tier, c) : 0, next_expiry: undefined, principal_fen: Math.round(previewAmount.value * 100), granted: tier ? tierCredit(tier, c) : 0 }
 })
 function setTime(key: 'start' | 'end', event: Event) {
   const value = (event.target as HTMLInputElement).value

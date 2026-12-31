@@ -51,6 +51,7 @@
 
         <template #cell-api_key="{ row }">
           <span class="text-sm text-gray-900 dark:text-white">{{ row.api_key?.name || '-' }}</span>
+          <div v-if="row.campaign_charge && row.api_key_id" class="text-xs text-gray-500 dark:text-gray-400">Key #{{ row.api_key_id }}</div>
         </template>
 
         <template #cell-account="{ row }">
@@ -223,7 +224,8 @@
         <template #cell-cost="{ row }">
           <div class="text-sm">
             <div class="flex items-center gap-1.5">
-              <span class="font-medium text-green-600 dark:text-green-400">${{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
+              <span v-if="row.campaign_charge" class="font-medium text-green-600 dark:text-green-400">原费用 ${{ campaignMoney(row.campaign_charge.gift + row.campaign_charge.balance + (row.campaign_charge.absorbed ?? 0)) }}</span>
+              <span v-else class="font-medium text-green-600 dark:text-green-400">${{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
               <span
                 v-if="row.long_context_billing_applied"
                 data-testid="long-context-billing-marker"
@@ -242,9 +244,13 @@
                 </div>
               </div>
             </div>
-            <div v-if="row.campaign_charge" data-testid="campaign-charge" class="mt-1 text-xs tabular-nums text-gray-600 dark:text-gray-300">
-              <div>赠金抵扣 ${{ row.campaign_charge.gift }}</div>
-              <div>余额实扣 ${{ row.campaign_charge.balance }}</div>
+            <div v-if="row.campaign_charge" data-testid="campaign-charge" class="mt-1 w-48 whitespace-normal break-words text-xs leading-5 tabular-nums text-gray-500 dark:text-gray-400">
+              <div v-if="row.campaign_charge.name" class="truncate" :title="row.campaign_charge.name">{{ row.campaign_charge.name }}</div>
+              <div :class="{ 'font-medium text-emerald-700 dark:text-emerald-400': row.campaign_charge.gift > 0 }">赠金抵扣 ${{ campaignMoney(row.campaign_charge.gift) }}</div>
+              <div v-if="row.campaign_charge.gift > 0">本次抵扣 {{ giftShare(row.campaign_charge) }}</div>
+              <div v-else>{{ skipReasons[row.campaign_charge.reason ?? ''] || '本次未使用赠金' }}</div>
+              <div class="font-semibold text-gray-900 dark:text-gray-100">余额实扣 ${{ campaignMoney(row.campaign_charge.balance) }}</div>
+              <div v-if="row.campaign_charge.absorbed">平台承担 ${{ campaignMoney(row.campaign_charge.absorbed) }}</div>
             </div>
             <div v-if="showAccountBilling && row.account_rate_multiplier != null" class="mt-0.5 text-[11px] text-orange-500 dark:text-orange-400">
               A ${{ accountBilled(row).toFixed(6) }}
@@ -577,6 +583,7 @@
 </template>
 
 <script setup lang="ts">
+import { campaignMoney } from '@/utils/campaignMoney'
 import DisplayMultiplier from '@/components/common/DisplayMultiplier.vue'
 import { computed, nextTick, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -634,6 +641,16 @@ import Icon from '@/components/icons/Icon.vue'
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'
 import type { AdminUsageLog } from '@/types'
 import type { Column } from '@/components/common/types'
+
+const skipReasons: Record<string, string> = {
+  unsupported: '本次模型、线路或计价不适用', group: '本次请求不在可用分组内',
+  exhausted: '赠金已用完，自动使用余额', expired: '赠金已过期', frozen: '退款处理中，赠金暂时冻结',
+  revoked: '赠金已收回', balance: '普通余额不足以覆盖原费用', precision: '可抵扣金额不足最小计费单位',
+}
+function giftShare(charge: { gift: number; balance: number; absorbed?: number }) {
+  const share = 100 * charge.gift / (charge.gift + charge.balance + (charge.absorbed ?? 0))
+  return share < 0.01 ? '<0.01%' : `${Number(share.toFixed(2))}%`
+}
 
 function formatCacheHitRate(row: Pick<AdminUsageLog, 'input_tokens' | 'cache_creation_tokens' | 'cache_read_tokens'>): string {
   // Usage logs store uncached input, cache writes and cache reads as separate buckets.

@@ -1,6 +1,7 @@
 <template>
   <AppLayout>
     <div class="space-y-6">
+      <RechargeCampaignPanel v-if="!authStore.isSimpleMode" :key="authStore.user?.id" ref="campaignPanel" usage />
       <UsageStatsCards v-if="usageStats" :stats="usageStats" :show-account-cost="false" :show-standard-cost="false" />
 
       <p v-else class="card p-4 text-sm text-gray-500" role="status">
@@ -234,6 +235,7 @@
 import { groupDisplayLabel } from '@/utils/groupDisplay'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
@@ -241,6 +243,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
+import RechargeCampaignPanel from '@/components/payment/RechargeCampaignPanel.vue'
 import UsageStatsCards from '@/components/admin/usage/UsageStatsCards.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
 import ModelDistributionChart from '@/components/charts/ModelDistributionChart.vue'
@@ -269,6 +272,7 @@ import type { Column } from '@/components/common/types'
 import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
 
 const { t } = useI18n()
+const authStore = useAuthStore()
 const appStore = useAppStore()
 
 type DistributionMetric = 'tokens' | 'actual_cost'
@@ -564,7 +568,9 @@ const applyFilters = () => {
   resetErrorRows()
 }
 
-const refreshData = () => {
+const campaignPanel = ref<InstanceType<typeof RechargeCampaignPanel>>()
+const refreshData = (event?: Event) => {
+  if (event) void campaignPanel.value?.refresh?.()
   void loadLogs()
   void loadStats()
   void loadModelStats()
@@ -745,7 +751,7 @@ const exportToCSV = async () => {
 }
 
 const ALWAYS_VISIBLE = ['created_at']
-const DEFAULT_HIDDEN_COLUMNS = ['user_agent']
+const DEFAULT_HIDDEN_COLUMNS = ['user_agent', 'request_id']
 const HIDDEN_COLUMNS_KEY = 'user-usage-hidden-columns'
 
 const allColumns = computed<Column[]>(() => [
@@ -761,6 +767,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'cost', label: t('usage.cost'), sortable: false },
   { key: 'latency', label: t('usage.latency'), sortable: false },
   { key: 'created_at', label: t('usage.time'), sortable: true },
+  { key: 'request_id', label: t('admin.usage.requestId'), sortable: false },
   { key: 'user_agent', label: t('usage.userAgent'), sortable: false },
 ])
 
