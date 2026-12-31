@@ -1,5 +1,8 @@
 <template>
   <AppLayout>
+    <div v-if="!authStore.isSimpleMode" class="mb-4 empty:hidden">
+      <RechargeCampaignPanel :key="authStore.user?.id" page="keys" />
+    </div>
     <TablePageLayout>
       <template #filters>
         <div class="flex flex-col gap-3">
@@ -1230,7 +1233,9 @@ import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 
 const { t } = useI18n()
 import { keysAPI, authAPI, usageAPI, userGroupsAPI } from '@/api'
+import { useAuthStore } from '@/stores/auth'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import RechargeCampaignPanel from '@/components/payment/RechargeCampaignPanel.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 import AvailableModelsModal from '@/components/keys/AvailableModelsModal.vue'
@@ -1278,6 +1283,7 @@ interface GroupOption {
 }
 
 const appStore = useAppStore()
+const authStore = useAuthStore()
 const onboardingStore = useOnboardingStore()
 const { copyToClipboard: clipboardCopy } = useClipboard()
 

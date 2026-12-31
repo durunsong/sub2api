@@ -198,6 +198,13 @@ func expectedNotificationProviderKey(registry *payment.Registry, orderPaymentTyp
 func (s *PaymentService) toPaid(ctx context.Context, o *dbent.PaymentOrder, tradeNo string, paid float64, pk string) error {
 	previousStatus := o.Status
 	now := time.Now()
+	// Match the campaign revision clock when an edit and a verified payment
+	// arrive on different hosts. A retry must still preserve the first paid_at.
+	if o.ProviderSnapshot["campaign_principal_fen"] != nil && paymentAuditDialect(s.entClient) == dialect.Postgres {
+		if err := campaignRow(ctx, s.entClient, `SELECT clock_timestamp()`, nil, &now); err != nil {
+			return fmt.Errorf("read campaign payment time: %w", err)
+		}
+	}
 	// A verified success notification means the money has already moved, so
 	// an expired order is recovered no matter how long ago it expired, the
 	// same as a cancelled one. Gateways such as EasyPay keep the hosted

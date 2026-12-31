@@ -81,7 +81,7 @@ func (s *PaymentService) campaignView(ctx context.Context, uid int64, history bo
 	switch {
 	case !c.Locked:
 		out.State = "draft"
-	case !now.Before(c.End):
+	case c.EndedEarly || !now.Before(c.End):
 		out.State = "ended"
 	case !c.Enabled:
 		out.State = "paused"

@@ -78,6 +78,7 @@ vi.mock('@/api', () => ({
   },
 }))
 
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 7 } }) }))
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
     showError,
@@ -228,6 +229,7 @@ const mountView = async () => {
     global: {
       stubs: {
         AppLayout: AppLayoutStub,
+        RechargeCampaignPanel: true,
         TablePageLayout: TablePageLayoutStub,
         DataTable: DataTableStub,
         Pagination: PaginationStub,
@@ -253,6 +255,7 @@ const mountView = async () => {
   })
   await flushPromises()
   await nextTick()
+  expect(wrapper.getComponent({ name: 'RechargeCampaignPanel' }).props('page')).toBe('keys')
   return wrapper
 }
 

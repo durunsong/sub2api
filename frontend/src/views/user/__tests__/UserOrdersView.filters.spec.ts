@@ -35,7 +35,7 @@ async function openOrders() {
 describe('order status filtering', () => {
   it('shows all five status buttons with All selected initially', async () => {
     const wrapper = await openOrders()
-    expect(wrapper.getComponent({ name: 'RechargeCampaignPanel' }).props('historyOnly')).toBe(true)
+    expect(wrapper.getComponent({ name: 'RechargeCampaignPanel' }).props('page')).toBe('orders')
     const buttons = wrapper.get('[role="group"]').findAll('button')
     expect(buttons.map(button => button.text())).toEqual([
       'common.all', 'payment.status.pending', 'payment.status.completed',

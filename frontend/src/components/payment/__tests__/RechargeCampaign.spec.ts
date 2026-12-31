@@ -33,6 +33,14 @@ describe('累计充值活动', () => {
     expect(wrapper.text()).toContain('已达标 $1940')
     expect(wrapper.findAll('[data-tier]:enabled')).toHaveLength(0)
   })
+  it('改档后只提示有增量的档位，不误报达标或自动补发', async () => {
+    const wrapper = mount(CampaignBanner, { props: { view: { ...view, principal_fen: 100000 }, checkout: true } })
+    expect(wrapper.text()).toContain('下一笔符合条件的充值可补差 $1000')
+    await wrapper.setProps({ view: { ...view, granted: 2000 } })
+    expect(wrapper.text()).not.toContain('可再得 $0')
+    expect(wrapper.get('[data-tier="1000"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('已获赠 $2000')
+  })
   it('倒计时支持自定义标签、多天和展示开关，暂停不倒数', async () => {
     const config = { ...view.config!, end_label: '福利截止还剩' }
     const data = { ...view, config, server_now: '2027-01-01T22:57:56+08:00' }

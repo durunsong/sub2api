@@ -9,6 +9,7 @@ import (
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/internal/payment"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -64,24 +65,37 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	_, err = svc.SaveRechargeCampaign(ctx, c)
 	require.Error(t, err)
 	invalid := saved
-	invalid.Days++
+	invalid.Start = invalid.Start.Add(-time.Minute)
 	_, err = svc.SaveRechargeCampaign(ctx, invalid)
 	require.Error(t, err)
-	pay := func(u *service.User, fen int64, credit float64) *dbent.PaymentOrder {
+	pending := func(u *service.User, fen int64, credit float64) *dbent.PaymentOrder {
 		o, e := db.PaymentOrder.Create().
 			SetUserID(u.ID).SetUserEmail(u.Email).SetUserName("test").
 			SetAmount(credit).SetPayAmount(float64(fen) / 100).SetFeeRate(0).
 			SetRechargeCode(uuid.NewString()[:24]).SetOutTradeNo(uuid.NewString()).
 			SetPaymentType("alipay").SetPaymentTradeNo("").SetOrderType("balance").
-			SetStatus(service.OrderStatusPaid).SetPaidAt(time.Now()).SetExpiresAt(c.End).
+			SetStatus(service.OrderStatusPending).SetExpiresAt(c.End).
 			SetClientIP("127.0.0.1").SetSrcHost("example.com").
 			SetProviderSnapshot(map[string]any{"campaign_multiplier": "5", "campaign_principal_fen": strconv.FormatInt(fen, 10)}).
 			Save(ctx)
 		require.NoError(t, e)
-		require.NoError(t, svc.ExecuteBalanceFulfillment(ctx, o.ID))
-		require.NoError(t, svc.ExecuteBalanceFulfillment(ctx, o.ID))
 		return o
 	}
+	pay := func(u *service.User, fen int64, credit float64) *dbent.PaymentOrder {
+		o := pending(u, fen, credit)
+		// Leave TradeNo empty so refunds use the local, gateway-free fixture path.
+		n := &payment.PaymentNotification{OrderID: o.OutTradeNo, Amount: o.PayAmount, Status: payment.NotificationStatusSuccess}
+		require.NoError(t, svc.HandlePaymentNotification(ctx, n, "alipay"))
+		require.NoError(t, svc.HandlePaymentNotification(ctx, n, "alipay"))
+		require.NoError(t, svc.ExecuteBalanceFulfillment(ctx, o.ID))
+		completed, e := db.PaymentOrder.Get(ctx, o.ID)
+		require.NoError(t, e)
+		require.Equal(t, service.OrderStatusCompleted, completed.Status)
+		return completed
+	}
+	saved.Days++
+	saved, err = svc.SaveRechargeCampaign(ctx, saved)
+	require.NoError(t, err, "active rules should be editable")
 	first := pay(u, 50000, 2675)
 	second := pay(u, 100000, 5400)
 	sample := mustCreateUser(t, db, &service.User{})
@@ -147,6 +161,14 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, otherView.Granted)
 	require.Equal(t, 25., otherView.Withheld)
+	invalid = saved
+	invalid.Budget = 3000
+	_, err = svc.SaveRechargeCampaign(ctx, invalid)
+	require.ErrorContains(t, err, "累计已发放")
+	invalid = saved
+	invalid.Groups = []int64{-1}
+	_, err = svc.SaveRechargeCampaign(ctx, invalid)
+	require.ErrorContains(t, err, "普通余额分组")
 	_, err = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_budgets SET issued=3130 WHERE campaign=$1`, saved.Campaign)
 	require.NoError(t, err)
 	assert.Equal(t, "exhausted", view().State, "even users at the cap stop counting down")
@@ -438,6 +460,7 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 		require.NoError(t, e)
 		require.Len(t, admin.Templates, 1)
 		require.Equal(t, saved.Revision, admin.Templates[0].Revision)
+		candidate.Locked = false
 		candidate.Name = "春节充值礼"
 		candidate.Preheat = false
 		candidate.Budget, candidate.Groups = 0, []int64{}
@@ -462,11 +485,17 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 		require.Zero(t, before.Principal)
 		require.Zero(t, before.Granted)
 		require.Equal(t, oldWallet.Available, before.Available)
+		next.Start = next.Start.Add(5 * time.Minute)
+		next.Percent, next.Days = 35, 45
+		next.HideKeys, next.HideRedeem = true, true
 		next.Preheat = true
 		next, e = svc.SaveRechargeCampaign(ctx, next)
 		require.NoError(t, e)
 		preheat := view()
 		require.Equal(t, next.Name, preheat.Config.Name)
+		require.Equal(t, 35, preheat.Config.Percent)
+		require.True(t, preheat.Config.HideKeys && preheat.Config.HideRedeem)
+		require.True(t, preheat.Config.Start.Equal(next.Start))
 		require.Zero(t, preheat.Config.Budget)
 		require.Empty(t, preheat.Templates)
 		require.Empty(t, preheat.Unfunded)
@@ -476,9 +505,8 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 		require.Equal(t, saved.Name, admin.Templates[1].Name)
 		require.Equal(t, next.Name, admin.Templates[0].Name)
 
-		// Advance the start in the isolated fixture before its first payment, then fulfill and settle across both periods.
-		_, e = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_versions
- SET config=jsonb_set(config,'{start}',to_jsonb(now()-interval '1 second')) WHERE revision=$1`, next.Revision)
+		next.Start = time.Now().Add(-time.Second)
+		next, e = svc.SaveRechargeCampaign(ctx, next)
 		require.NoError(t, e)
 		pay(multi, 12000, 618)
 		active, e := svc.UserCampaign(ctx, multi.ID, false)
@@ -499,5 +527,68 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 		require.Contains(t, charges[0].Name, next.Name)
 		require.Equal(t, 120., charges[0].Gift)
 		require.Equal(t, 280., charges[0].Balance)
+
+		buyer := mustCreateUser(t, db, &service.User{})
+		checkGrant := func(want float64) {
+			v, e := svc.UserCampaign(ctx, buyer.ID, true)
+			require.NoError(t, e)
+			require.Equal(t, want, v.Granted)
+			require.Equal(t, want, v.Available)
+		}
+		low := pay(buyer, 2000, 103)
+		checkGrant(25)
+		next.Tiers[0].Gift = 10
+		next.End = next.End.Add(time.Hour)
+		next, e = svc.SaveRechargeCampaign(ctx, next)
+		require.NoError(t, e)
+		checkGrant(25)
+		high := pay(buyer, 2000, 103)
+		checkGrant(50)
+		next.Tiers[0].Gift = 3
+		next, e = svc.SaveRechargeCampaign(ctx, next)
+		require.NoError(t, e)
+		last := pay(buyer, 100, 5)
+		checkGrant(50)
+		require.NoError(t, refund(last))
+		checkGrant(50)
+		require.NoError(t, refund(low))
+		checkGrant(50)
+		require.NoError(t, refund(high))
+		checkGrant(0)
+
+		// Delayed fulfillment retains the verified tier but cannot exceed the revised budget.
+		lateBuyer := mustCreateUser(t, db, &service.User{})
+		late := pending(lateBuyer, 100000, 5400)
+		_, e = integrationDB.ExecContext(ctx, `UPDATE payment_orders SET status=$1,paid_at=clock_timestamp() WHERE id=$2`, service.OrderStatusPaid, late.ID)
+		require.NoError(t, e)
+		next.Budget = 1940
+		next.Tiers[len(next.Tiers)-1].Gift = 300
+		next, e = svc.SaveRechargeCampaign(ctx, next)
+		require.NoError(t, e)
+		require.NoError(t, svc.ExecuteBalanceFulfillment(ctx, late.ID))
+		lateView, e := svc.UserCampaign(ctx, lateBuyer.ID, true)
+		require.NoError(t, e)
+		require.Equal(t, 1940., lateView.Withheld)
+		require.Zero(t, lateView.Granted)
+
+		next.Enabled, next.EndedEarly = false, true
+		next.Name = "ignore unsaved edits"
+		next, e = svc.SaveRechargeCampaign(ctx, next)
+		require.NoError(t, e)
+		require.Equal(t, "春节充值礼", next.Name)
+		require.Equal(t, "ended", view().State)
+		next.Enabled, next.EndedEarly = true, false
+		_, e = svc.SaveRechargeCampaign(ctx, next)
+		require.Error(t, e)
+		pay(buyer, 2000, 103)
+		checkGrant(0)
+		next.Enabled, next.Locked = false, false
+		_, e = svc.SaveRechargeCampaign(ctx, next)
+		require.Error(t, e, "cannot backdate a new campaign into the previous period")
+		next.Start = time.Now().Add(time.Minute)
+		fresh, e := svc.SaveRechargeCampaign(ctx, next)
+		require.NoError(t, e)
+		t.Cleanup(func() { cleanupCampaign(fresh.Campaign) })
+		require.Equal(t, next.Campaign+1, fresh.Campaign)
 	})
 }

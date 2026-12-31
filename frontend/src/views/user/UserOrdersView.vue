@@ -1,6 +1,7 @@
 <template>
   <AppLayout>
     <div class="space-y-4">
+      <RechargeCampaignPanel :key="authStore.user?.id" :history-only="!!authStore.isSimpleMode" page="orders" />
       <!-- Filters -->
       <div class="card p-4">
         <div class="flex flex-wrap items-center gap-3">
@@ -25,7 +26,6 @@
             </button>
           </div>
           <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
-            <RechargeCampaignPanel :key="authStore.user?.id" history-only />
             <button @click="fetchOrders" :disabled="loading" class="btn btn-secondary" :title="t('common.refresh')">
               <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
             </button>

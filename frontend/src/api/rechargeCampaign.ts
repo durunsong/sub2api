@@ -4,6 +4,8 @@ export interface CampaignTier { amount: number; gift: number }
 export interface CampaignConfig {
   revision: number; campaign: number; locked: boolean; enabled: boolean
   dashboard: boolean; checkout: boolean; expanded: boolean; preheat: boolean
+  hide_keys?: boolean; hide_subscriptions?: boolean; hide_orders?: boolean; hide_redeem?: boolean
+  ended_early?: boolean
   hide_usage?: boolean; hide_countdown?: boolean; start_label?: string; end_label?: string
   start: string; end: string; days: number; percent: number; multiplier: number; budget?: number
   groups: number[]; tiers: CampaignTier[]; focus: number; theme: 'ruby' | 'jade'
@@ -55,12 +57,20 @@ export function tierCredit(tier: CampaignTier, config: CampaignConfig, view?: Ca
   if (cents != null) return cents / 100
   return Math.round(tier.gift * config.multiplier * 100) / 100
 }
-export type CampaignPage = 'usage' | 'checkout' | 'dashboard'
+export const campaignPages = {
+  dashboard: '仪表盘', keys: 'API 密钥', usage: '使用记录页', subscriptions: '我的订阅',
+  checkout: '余额充值页', orders: '我的订单', redeem: '兑换页',
+} as const
+export type CampaignPage = keyof typeof campaignPages
+// New placements use negative flags so already published campaigns work without republishing.
+export function pageEnabled(c: CampaignConfig, page: CampaignPage) {
+  return page === 'dashboard' || page === 'checkout' ? c[page] : !c[`hide_${page}`]
+}
 export function campaignVisible(view: CampaignView | undefined, page: CampaignPage) {
   const c = view?.config
   if (!view || !c?.locked || !c.enabled) return false
   if (view.state !== 'active' && !(view.state === 'before' && c.preheat)) return false
-  return page === 'usage' ? !c.hide_usage : c[page]
+  return pageEnabled(c, page)
 }
 export function campaignQuote(view: CampaignView | undefined, amount: number) {
   if (!view?.config || view.state !== 'active' || !campaignVisible(view, 'checkout') || amount <= 0) return 0

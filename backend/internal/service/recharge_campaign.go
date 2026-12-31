@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -33,31 +32,36 @@ type CampaignRules struct {
 
 type RechargeCampaign struct {
 	CampaignRules
-	Revision      int64  `json:"revision"`
-	Campaign      int64  `json:"campaign"`
-	Locked        bool   `json:"locked"`
-	Enabled       bool   `json:"enabled"`
-	Dashboard     bool   `json:"dashboard"`
-	Checkout      bool   `json:"checkout"`
-	Expanded      bool   `json:"expanded"`
-	HideUsage     bool   `json:"hide_usage"`
-	HideCountdown bool   `json:"hide_countdown"`
-	StartLabel    string `json:"start_label"`
-	EndLabel      string `json:"end_label"`
-	Preheat       bool   `json:"preheat"`
-	Focus         int64  `json:"focus"`
-	Theme         string `json:"theme"`
-	Name          string `json:"name"`
-	Title         string `json:"title"`
-	Progress      string `json:"progress"`
-	Cap           string `json:"cap"`
-	Action        string `json:"action"`
-	Intro         string `json:"intro"`
-	Note          string `json:"note"`
-	BeforeText    string `json:"before_text"`
-	ClosedText    string `json:"closed_text"`
-	DetailsText   string `json:"details_text"`
-	WalletText    string `json:"wallet_text"`
+	Revision          int64  `json:"revision"`
+	Campaign          int64  `json:"campaign"`
+	Locked            bool   `json:"locked"` // Published; only historical revisions are immutable.
+	EndedEarly        bool   `json:"ended_early,omitempty"`
+	HideKeys          bool   `json:"hide_keys"`
+	HideOrders        bool   `json:"hide_orders"`
+	HideSubscriptions bool   `json:"hide_subscriptions"`
+	HideRedeem        bool   `json:"hide_redeem"`
+	Enabled           bool   `json:"enabled"`
+	Dashboard         bool   `json:"dashboard"`
+	Checkout          bool   `json:"checkout"`
+	Expanded          bool   `json:"expanded"`
+	HideUsage         bool   `json:"hide_usage"`
+	HideCountdown     bool   `json:"hide_countdown"`
+	StartLabel        string `json:"start_label"`
+	EndLabel          string `json:"end_label"`
+	Preheat           bool   `json:"preheat"`
+	Focus             int64  `json:"focus"`
+	Theme             string `json:"theme"`
+	Name              string `json:"name"`
+	Title             string `json:"title"`
+	Progress          string `json:"progress"`
+	Cap               string `json:"cap"`
+	Action            string `json:"action"`
+	Intro             string `json:"intro"`
+	Note              string `json:"note"`
+	BeforeText        string `json:"before_text"`
+	ClosedText        string `json:"closed_text"`
+	DetailsText       string `json:"details_text"`
+	WalletText        string `json:"wallet_text"`
 }
 
 func NewRechargeCampaign() RechargeCampaign {
@@ -125,7 +129,7 @@ func (c RechargeCampaign) validate() error {
 	if !focus {
 		return campaignInvalid("请选择主推档位")
 	}
-	if c.Enabled && (len(c.Groups) == 0 || c.Budget*100 < c.tierCents(last)) {
+	if (c.Enabled || c.Locked) && (len(c.Groups) == 0 || c.Budget*100 < c.tierCents(last)) {
 		return campaignInvalid("请选择普通分组并填写至少能覆盖一份最高档的美元预算")
 	}
 	for _, text := range []string{c.Name, c.Title, c.Action, c.Progress, c.Cap, c.Intro, c.Note, c.BeforeText, c.ClosedText, c.DetailsText, c.WalletText} {
@@ -240,22 +244,49 @@ func (s *PaymentService) SaveRechargeCampaign(ctx context.Context, c RechargeCam
 		c.EndLabel = "距结束"
 	}
 	c.Revision++
+	now := time.Now()
 	c.Campaign = old.Campaign
-	c.Locked = old.Locked
-	if c.Campaign == 0 || old.Locked && !time.Now().Before(old.End) && !c.Start.Before(old.End) {
+	switch {
+	case old.Locked && (old.EndedEarly || !now.Before(old.End)):
+		endedAt := old.End
+		if old.EndedEarly {
+			if err = campaignRow(ctx, db, `SELECT effective_at FROM recharge_campaign_versions WHERE revision=$1`, []any{old.Revision}, &endedAt); err != nil {
+				return c, err
+			}
+		}
+		if c.EndedEarly || c.Locked || c.Start.Before(endedAt) {
+			return c, campaignInvalid("本期已结束，请复用模板另开下一期")
+		}
 		c.Campaign++
+	case c.EndedEarly:
+		if !old.Locked || c.Enabled {
+			return c, campaignInvalid("只能提前结束已发布的活动")
+		}
+		// A terminal action must never smuggle in unsaved rule changes.
+		c = old
+		c.Revision++
+		c.Enabled, c.EndedEarly = false, true
+	case old.Locked:
+		c.Locked = true
+		if !now.Before(old.Start) && !old.Start.Equal(c.Start) {
+			return c, campaignInvalid("活动已经开始，不能修改开始时间")
+		}
+		if !now.Before(c.End) {
+			return c, campaignInvalid("截止时间必须在未来，如需立即结束请使用提前结束")
+		}
+		if c.Budget < old.Budget {
+			var enough bool
+			if err = campaignRow(ctx, db, `SELECT issued <= $2 FROM recharge_campaign_budgets WHERE campaign=$1`, []any{c.Campaign, c.Budget}, &enough); err != nil {
+				return c, err
+			}
+			if !enough {
+				return c, campaignInvalid("预算不能低于本期累计已发放金额（含已过期、已收回赠金）")
+			}
+		}
+	default:
 		c.Locked = false
-	}
-	if c.Locked {
-		// Normalize timezone representation after a dashboard round trip.
-		if old.Start.Equal(c.Start) {
-			c.Start = old.Start
-		}
-		if old.End.Equal(c.End) {
-			c.End = old.End
-		}
-		if !reflect.DeepEqual(old.CampaignRules, c.CampaignRules) {
-			return c, campaignInvalid("已发布活动仅可调整展示或暂停，结束后可另开下一期")
+		if c.Campaign == 0 {
+			c.Campaign++
 		}
 	}
 	if c.Enabled {
@@ -273,7 +304,7 @@ func (s *PaymentService) SaveRechargeCampaign(ctx context.Context, c RechargeCam
 	if err = c.validate(); err != nil {
 		return c, err
 	}
-	if !old.Locked || old.Campaign != c.Campaign || c.Enabled && !old.Enabled {
+	if !old.Locked || old.Campaign != c.Campaign || c.Enabled && !old.Enabled || !slices.Equal(old.Groups, c.Groups) {
 		available, e := campaignGroups(ctx, db, 0)
 		if e != nil {
 			return c, e
@@ -288,9 +319,17 @@ func (s *PaymentService) SaveRechargeCampaign(ctx context.Context, c RechargeCam
 	if err != nil {
 		return c, err
 	}
-	_, err = db.ExecContext(ctx, `INSERT INTO recharge_campaign_versions(revision,campaign,config) VALUES($1,$2,$3)`, c.Revision, c.Campaign, string(raw))
+	var effectiveAt time.Time
+	err = campaignRow(ctx, db, `INSERT INTO recharge_campaign_versions(revision,campaign,config) VALUES($1,$2,$3) RETURNING effective_at`, []any{c.Revision, c.Campaign, string(raw)}, &effectiveAt)
 	if err != nil {
 		return c, err
+	}
+	// Validation may straddle a boundary. Roll back rather than publishing a stale edit.
+	if old.Locked && old.Campaign == c.Campaign && (!effectiveAt.Before(old.End) || (!old.Start.Equal(c.Start) && !effectiveAt.Before(old.Start))) {
+		return c, campaignInvalid("活动已开始或已结束，请刷新后重试")
+	}
+	if c.Locked && !effectiveAt.Before(c.End) {
+		return c, campaignInvalid("活动已结束，请刷新后重试")
 	}
 	if !old.Locked || old.Campaign != c.Campaign {
 		if _, err = db.ExecContext(ctx, `INSERT INTO recharge_campaign_budgets(campaign) VALUES($1) ON CONFLICT DO NOTHING`, c.Campaign); err != nil {

@@ -1,9 +1,9 @@
 <template>
   <template v-if="view">
-    <CampaignBanner v-if="visible" :key="view.config?.campaign" :view="view" :checkout="checkout" :amount="amount" :usage="usage" @select="select" @ledger="openLedger" @wallet="openWallet">
+    <CampaignBanner v-if="visible" :key="view.config?.revision" :view="view" :checkout="checkout" :amount="amount" :usage="usage" @select="select" @ledger="openLedger" @wallet="openWallet">
       <button v-if="!usage" type="button" class="font-semibold underline underline-offset-4" @click="openWallet">可用赠金 ${{ money(view.available) }} <span v-if="view.next_expiry"> · 最早到期 {{ campaignDate(view.next_expiry) }}</span> · {{ view.config?.wallet_text }} →</button>
     </CampaignBanner>
-    <button v-else-if="historyOnly && view.has_history" type="button" class="btn btn-secondary" @click="openWallet">赠金明细</button>
+    <button v-else-if="historyEntry && view.has_history" type="button" class="btn btn-secondary" @click="openWallet">赠金明细</button>
     <BaseDialog v-if="wallet" :show="wallet" title="活动赠金明细" width="wide" @close="wallet = false">
       <div class="space-y-5 text-sm text-gray-700 dark:text-gray-200">
         <div class="flex flex-wrap gap-4"><strong>可用 ${{ money(view.available) }}</strong><span>已用 ${{ money(view.used) }}</span><span>过期 ${{ money(view.expired) }}</span><span>收回 ${{ money(view.revoked) }}</span></div>
@@ -36,18 +36,18 @@
       </div>
     </BaseDialog>
   </template>
-  <button v-else-if="failed && historyOnly" type="button" class="text-sm text-gray-500 underline" @click="load">赠金明细加载失败，点击重试</button>
+  <button v-else-if="failed && historyEntry" type="button" class="text-sm text-gray-500 underline" @click="load">赠金明细加载失败，点击重试</button>
   <CampaignLedgerDialog v-if="ledgerKind !== null" :kind="ledgerKind" @close="ledgerKind = null" />
 </template>
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { campaignAPI, campaignDate, campaignRemaining, campaignVisible, type CampaignView, type LedgerKind } from '@/api/rechargeCampaign'
+import { campaignAPI, campaignDate, campaignRemaining, campaignVisible, type CampaignView, type CampaignPage, type LedgerKind } from '@/api/rechargeCampaign'
 import { campaignMoney as money } from '@/utils/campaignMoney'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import CampaignLedgerDialog from './CampaignLedgerDialog.vue'
 import CampaignBanner from './CampaignBanner.vue'
-const props = withDefaults(defineProps<{ historyOnly?: boolean; usage?: boolean; checkout?: boolean; eligible?: boolean; amount?: number }>(), { eligible: true })
+const props = withDefaults(defineProps<{ page?: Exclude<CampaignPage, 'usage' | 'checkout'>; historyOnly?: boolean; usage?: boolean; checkout?: boolean; eligible?: boolean; amount?: number }>(), { eligible: true })
 const emit = defineEmits<{ select: [number]; change: [CampaignView | undefined] }>()
 const route = useRoute()
 const router = useRouter()
@@ -59,7 +59,8 @@ function openLedger(kind: LedgerKind | '') {
   wallet.value = false
   ledgerKind.value = kind
 }
-const visible = computed(() => !props.historyOnly && props.eligible && campaignVisible(view.value, props.usage ? 'usage' : props.checkout ? 'checkout' : 'dashboard'))
+const historyEntry = computed(() => props.historyOnly || props.page === 'orders')
+const visible = computed(() => !props.historyOnly && props.eligible && campaignVisible(view.value, props.usage ? 'usage' : props.checkout ? 'checkout' : props.page ?? 'dashboard'))
 let request = 0
 let refresh: ReturnType<typeof setTimeout> | undefined
 let boundary: ReturnType<typeof setTimeout> | undefined

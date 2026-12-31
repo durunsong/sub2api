@@ -1,6 +1,7 @@
 <template>
   <AppLayout>
     <div class="space-y-6">
+      <RechargeCampaignPanel v-if="!authStore.isSimpleMode" :key="authStore.user?.id" page="subscriptions" />
       <div
         v-if="!loading && resetCardTotal > 0"
         role="status"
@@ -367,7 +368,9 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import subscriptionsAPI from '@/api/subscriptions'
 import type { UserSubscription } from '@/types'
+import { useAuthStore } from '@/stores/auth'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import RechargeCampaignPanel from '@/components/payment/RechargeCampaignPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
 import SubscriptionResetHistoryDialog from '@/components/subscription/SubscriptionResetHistoryDialog.vue'
 import { formatDateTimeToMinute } from '@/utils/format'
@@ -402,6 +405,7 @@ function platformAccentDotClass(p: string): string {
 const { t } = useI18n()
 const router = useRouter()
 const appStore = useAppStore()
+const authStore = useAuthStore()
 
 const subscriptions = ref<UserSubscription[]>([])
 const historySubscription = ref<UserSubscription | null>(null)

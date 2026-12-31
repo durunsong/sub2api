@@ -12,6 +12,7 @@ const showError = vi.hoisted(() => vi.fn())
 const showSuccess = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/subscriptions', () => ({ default: { getMySubscriptions, setAutoReset, consumeResetCard, getResetHistory } }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 7 } }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess }) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('vue-i18n', async () => {
@@ -40,8 +41,9 @@ function subscription(overrides: Partial<UserSubscription> = {}): UserSubscripti
 
 async function mountView(items: UserSubscription[]) {
   getMySubscriptions.mockResolvedValueOnce(items)
-  const wrapper = mount(SubscriptionsView, { global: { stubs: { Teleport: true, AppLayout: { template: '<div><slot /></div>' }, Icon: true } } })
+  const wrapper = mount(SubscriptionsView, { global: { stubs: { Teleport: true, RechargeCampaignPanel: true, AppLayout: { template: '<div><slot /></div>' }, Icon: true } } })
   await flushPromises()
+  expect(wrapper.getComponent({ name: 'RechargeCampaignPanel' }).props('page')).toBe('subscriptions')
   return wrapper
 }
 

@@ -2,14 +2,14 @@
   <section class="card p-5 sm:p-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">累计充值活动 <span class="ml-2 text-sm text-primary-600 dark:text-primary-300">{{ campaignStates[view?.state ?? ''] }}</span></h2>
+        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">累计充值活动 <span class="ml-2 text-sm text-primary-600 dark:text-primary-300">{{ view?.config?.ended_early ? '已提前结束' : campaignStates[view?.state ?? ''] }}</span></h2>
         <p v-if="view?.config" class="mt-1 break-words text-sm text-gray-600 dark:text-gray-300">
           <span v-if="view.config.campaign">第 {{ view.config.campaign }} 期 · </span>{{ view.config.name }}
           <span class="block text-xs tabular-nums">{{ campaignDate(view.config.start) }} 至 {{ campaignDate(view.config.end) }}（北京时间）</span>
         </p>
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">与日常单笔优惠叠加，赠金独立发放。活动配置单独保存。</p>
       </div>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="load(true)">{{ busy ? '正在读取…' : view?.state === 'ended' ? '复用活动模板' : '配置活动' }}</button>
+      <button type="button" class="btn btn-secondary" :disabled="busy" @click="load(true)">{{ busy ? '正在读取…' : view?.state === 'ended' ? '复用活动模板' : view?.config?.locked ? '编辑活动' : '配置活动' }}</button>
     </div>
     <div v-if="view?.config?.locked" class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm tabular-nums">
       <span>总发放 ${{ (view.granted + view.revoked).toFixed(2) }} / ${{ view.config.budget }}</span>
@@ -39,12 +39,12 @@
           <label class="flex items-center gap-2 font-semibold"><input v-model="draft.enabled" type="checkbox" />启用活动</label>
           <span class="text-xs">关闭后停止新增资格并隐藏活动。已发赠金按原规则使用，历史流水可在「我的订单」查询，支付关闭时请前往「个人资料」。</span>
         </div>
-        <p v-if="draft.locked" class="text-amber-700 dark:text-amber-300">已发布，经济规则已锁定。可调整展示或暂停，结束后可另开下一期。</p>
-        <fieldset :disabled="draft.locked" class="min-w-0 space-y-4 disabled:opacity-75">
+        <p v-if="draft.locked" class="text-amber-700 dark:text-amber-300">{{ started ? '本期已开始，开始时间不可修改。' : '预热期间可调整全部规则。' }}保存后按新版本执行，进度不清零。新充值按最新档位补差，不追发或扣回历史赠金。已发批次保留原分组、比例和有效期。请同步核对文案。</p>
+        <fieldset :disabled="busy" class="min-w-0 space-y-4 disabled:opacity-75">
           <legend class="font-semibold">活动规则 · 北京时间</legend>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label v-for="key in dates" :key="key">{{ key === 'start' ? '开始时间（含）' : '截止时间（不含）' }}
-              <input class="input mt-1" type="datetime-local" :value="campaignDate(draft[key]).replace(' ', 'T')" @input="setTime(key, $event)" />
+              <input class="input mt-1" type="datetime-local" :disabled="key === 'start' && started" :value="campaignDate(draft[key]).replace(' ', 'T')" @input="setTime(key, $event)" />
             </label>
             <label>总发放预算（美元，不循环）<input v-model.number="draft.budget" class="input mt-1" type="number" min="1" placeholder="启用前必填" /></label>
             <label>到账有效期（天）<input v-model.number="draft.days" class="input mt-1" type="number" min="1" max="365" /></label>
@@ -58,10 +58,10 @@
           <div class="grid grid-cols-[1fr_1fr_1fr_3rem] items-center gap-2 text-xs">
             <span>累计充值 ¥</span><span>奖励等值 ¥</span><span>累计赠金 $</span><span></span>
             <template v-for="(tier,i) in draft.tiers" :key="i">
-              <input v-model.number="tier.amount" class="input min-w-0" type="number" min="1" :aria-label="`第${i+1}档门槛`" />
+              <input :value="tier.amount" @input="setThreshold(i, $event)" class="input min-w-0" type="number" min="1" :aria-label="`第${i+1}档门槛`" />
               <input v-model.number="tier.gift" class="input min-w-0" type="number" min="1" :aria-label="`第${i+1}档奖励`" />
               <strong class="break-all text-sm">${{ tierCredit(tier, draft) }}</strong>
-              <button type="button" :disabled="draft.tiers.length === 1" class="text-red-600 disabled:opacity-30 dark:text-red-300" :aria-label="`移除第${i+1}档`" @click="draft.tiers.splice(i,1)">移除</button>
+              <button type="button" :disabled="draft.tiers.length === 1" class="text-red-600 disabled:opacity-30 dark:text-red-300" :aria-label="`移除第${i+1}档`" @click="removeTier(i)">移除</button>
             </template>
           </div>
           <div>
@@ -78,7 +78,9 @@
           <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">启用后按起止时间自动展示和退场。提前预热只显示活动预告，不提前累计；隐藏倒计时不改变生效时间。关闭使用记录页展示也会隐藏费用拆分。</p>
           <div class="flex flex-wrap gap-4">
             <label class="flex items-center gap-2"><input v-model="draft.hide_countdown" type="checkbox" :true-value="false" :false-value="true" />显示倒计时</label>
-            <label class="flex items-center gap-2"><input type="checkbox" :checked="!draft.hide_usage" @change="draft.hide_usage = !draft.hide_usage" />使用记录页</label>
+            <label v-for="(label,page) in campaignPages" :key="page" class="flex items-center gap-2">
+              <input type="checkbox" :data-page="page" :checked="pageEnabled(draft, page)" @change="togglePage(page)" />{{ label }}
+            </label>
             <label v-for="(label,key) in flags" :key="key" class="flex items-center gap-2"><input v-model="draft[key]" type="checkbox" />{{ label }}</label>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -97,7 +99,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <strong>启用后预览（倒计时为模拟值）</strong>
-          <select v-model="previewPage" class="input w-auto" aria-label="预览页面"><option value="dashboard">仪表盘</option><option value="checkout">充值页</option><option value="usage">使用记录页</option></select>
+          <select v-model="previewPage" class="input w-auto" aria-label="预览页面"><option v-for="(label,page) in campaignPages" :key="page" :value="page">{{ label }}</option></select>
           <select v-model="previewState" class="input w-auto" aria-label="预览状态"><option value="before">预热</option><option value="active">进行中</option><option value="paused">暂停</option><option value="ended">结束</option></select>
           <label class="flex items-center gap-2"><input v-model="previewMobile" type="checkbox" />手机宽度</label>
           <label>模拟累计 ¥ <input v-model.number="previewAmount" class="input inline-block w-28" type="number" min="0" /></label>
@@ -110,8 +112,9 @@
       <template #footer>
         <div class="flex w-full flex-wrap items-center justify-end gap-2">
           <span v-if="error" role="alert" class="mr-auto text-sm text-red-600 dark:text-red-300">{{ error }}</span>
+          <button v-if="draft.locked && !ended" type="button" class="btn mr-auto text-red-600 dark:text-red-400" :disabled="busy" @click="finishEarly">提前结束</button>
           <button type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
-          <button v-if="!ended" type="button" class="btn btn-primary" :disabled="busy" @click="save">{{ draft.enabled ? '保存并启用' : draft.locked ? '保存并暂停' : '保存草稿' }}</button>
+          <button v-if="!ended" type="button" class="btn btn-primary" :disabled="busy" @click="save">{{ draft.enabled ? (view.config?.enabled && draft.locked ? '保存修改' : '保存并启用') : draft.locked ? (view.config?.enabled ? '保存并暂停' : '保存修改') : '保存草稿' }}</button>
         </div>
       </template>
     </BaseDialog>
@@ -119,7 +122,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, toRaw } from 'vue'
-import { campaignAPI, campaignDate, campaignRemaining, campaignStates, campaignVisible, tierCredit, type CampaignPage, type CampaignConfig, type CampaignView } from '@/api/rechargeCampaign'
+import { campaignAPI, campaignDate, campaignPages, pageEnabled, campaignRemaining, campaignStates, campaignVisible, tierCredit, type CampaignPage, type CampaignConfig, type CampaignView } from '@/api/rechargeCampaign'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import CampaignBanner from '@/components/payment/CampaignBanner.vue'
 import { useAppStore } from '@/stores'
@@ -133,10 +136,34 @@ const previewPage = ref<CampaignPage>('checkout')
 const templateId = ref<number>()
 const newName = ref('')
 const ended = computed(() => draft.value?.locked && view.value?.state === 'ended')
+const started = computed(() => {
+  const v = view.value
+  return !!draft.value?.locked && !!v?.config && (v.server_now
+    ? Date.parse(v.server_now) >= Date.parse(v.config.start) : v.state !== 'before')
+})
+function setThreshold(index: number, event: Event) {
+  const c = draft.value
+  if (!c) return
+  const amount = Number((event.target as HTMLInputElement).value)
+  if (c.focus === c.tiers[index].amount) c.focus = amount
+  c.tiers[index].amount = amount
+}
+function removeTier(index: number) {
+  const c = draft.value
+  if (!c || c.tiers.length < 2) return
+  const [removed] = c.tiers.splice(index, 1)
+  if (removed.amount === c.focus) c.focus = c.tiers[0].amount
+}
+function togglePage(page: CampaignPage) {
+  const c = draft.value
+  if (!c) return
+  if (page === 'dashboard' || page === 'checkout') c[page] = !c[page]
+  else c[`hide_${page}`] = !c[`hide_${page}`]
+}
 const previewAmount = ref(0)
 const previewState = ref('active')
 const previewMobile = ref(false)
-const flags = { dashboard: '仪表盘', checkout: '余额充值页', preheat: '提前预热', expanded: '默认展开说明' } as const
+const flags = { preheat: '提前预热', expanded: '默认展开说明' } as const
 const dates = ['start', 'end'] as const
 const copy = { name: '活动名称', action: '按钮文案', title: '主标题', progress: '进度文案', cap: '封顶文案', intro: '使用说明', note: '补充规则', before_text: '预热文案', details_text: '规则按钮', wallet_text: '明细按钮' } as const
 const preview = computed(() => {
@@ -158,7 +185,7 @@ function close() { if (!busy.value) { draft.value = undefined; error.value = '' 
 function resetPreview(c: CampaignConfig) {
   previewAmount.value = 0
   previewState.value = 'active'
-  previewPage.value = c.checkout ? 'checkout' : c.dashboard ? 'dashboard' : 'usage'
+  previewPage.value = c.checkout ? 'checkout' : (Object.keys(campaignPages) as CampaignPage[]).find(page => pageEnabled(c, page)) ?? 'dashboard'
 }
 function reuseTemplate() {
   const source = view.value?.templates?.find(t => t.campaign === templateId.value)
@@ -166,7 +193,7 @@ function reuseTemplate() {
   if (!source || !current || !newName.value || (draft.value?.locked && !ended.value)) return
   draft.value = {
     ...structuredClone(toRaw(source)), revision: current.revision, campaign: current.campaign,
-    enabled: false, locked: false, name: newName.value, start: '', end: '', budget: undefined, groups: [],
+    enabled: false, locked: false, ended_early: false, name: newName.value, start: '', end: '', budget: undefined, groups: [],
   }
   resetPreview(draft.value)
   newName.value = ''
@@ -203,11 +230,27 @@ async function save() {
     error.value = '请填写正确的开始时间和截止时间'
     return
   }
-  if (c.enabled && (!c.groups.length || !c.budget || c.budget < tierCredit(c.tiers[c.tiers.length - 1], c))) {
+  if ((c.enabled || c.locked) && (!c.groups.length || !c.budget || c.budget < tierCredit(c.tiers[c.tiers.length - 1], c))) {
     error.value = '请选择可抵扣分组，并填写至少能覆盖一份最高档奖励的预算'
     return
   }
-  if (c.enabled && (!view.value?.config?.enabled || !c.locked) && !window.confirm(`确认启用「${c.name}」？预算 $${c.budget ?? 0}，每笔最高抵扣 ${c.percent}%。启用后将按规则发放真实赠金，并锁定经济参数。`)) return
+  if (c.locked && view.value && (c.budget ?? 0) * 100 < Math.round((view.value.granted + view.value.revoked) * 100)) {
+    error.value = '预算不能低于本期累计已发放金额（含已过期、已收回赠金）'
+    return
+  }
+  if (c.enabled || c.locked) {
+    const action = !c.enabled ? '保存并暂停' : c.locked && view.value?.config?.enabled ? '更新' : '启用'
+    if (!window.confirm(`确认${action}「${c.name}」？预算 $${c.budget}，每笔最高抵扣 ${c.percent}%。${c.enabled ? '按验付时的规则发放真实赠金。' : '暂停后不再新增资格。'}历史批次不变。`)) return
+  }
+  await persist(c)
+}
+function finishEarly() {
+  const c = view.value?.config
+  if (!c?.locked || busy.value || ended.value || c.revision !== draft.value?.revision) return
+  if (!window.confirm(`确认立即结束「${c.name}」？本期无法恢复，未保存的修改将丢弃，已发赠金仍按原规则使用。如需暂时关闭，请改用暂停。`)) return
+  void persist({ ...c, enabled: false, ended_early: true })
+}
+async function persist(c: CampaignConfig) {
   busy.value = true
   error.value = ''
   try {

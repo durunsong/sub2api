@@ -31,10 +31,10 @@
     <div v-if="checkout || expanded" class="tier-grid mt-4 grid grid-cols-2 gap-2">
       <button v-for="t in tiers" :key="t.amount" type="button" class="tier" :data-tier="t.amount"
         :class="{ next: t === next, picked: amount && gap(t) === amount }"
-        :aria-pressed="!!amount && gap(t) === amount" :disabled="preview || !config.checkout || !active || !gap(t) || unfunded(t)" @click="select(t)">
+        :aria-pressed="!!amount && gap(t) === amount" :disabled="preview || !config.checkout || !active || !gap(t) || !increase(t) || unfunded(t)" @click="select(t)">
         <span class="text-xs">累计 ¥{{ t.amount }} {{ t.amount === config.focus ? '★' : '' }}</span>
         <strong class="block text-lg">送 ${{ tierCredit(t, config, view) }}</strong>
-        <span class="text-xs">{{ unfunded(t) ? '预算不足' : !gap(t) ? '✓ 已达标' : active ? `还差 ¥${gap(t)}` : '累计档位' }}</span>
+        <span class="text-xs">{{ unfunded(t) ? '预算不足' : !gap(t) ? '✓ 已达标' : !increase(t) ? '已享更高赠金' : active ? `还差 ¥${gap(t)}` : '累计档位' }}</span>
       </button>
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
@@ -64,9 +64,11 @@ const active = computed(() => props.view.state === 'active')
 const before = computed(() => props.view.state === 'before')
 const gap = (t: CampaignTier) => Math.max(0, t.amount * 100 - props.view.principal_fen) / 100
 const unfunded = (tier: CampaignTier) => props.view.unfunded?.includes(tier.amount)
-const next = computed(() => tiers.value.find(t => gap(t) > 0))
+const increase = (t: CampaignTier) => Math.max(0, Math.round((tierCredit(t, config.value!, props.view) - props.view.granted) * 100) / 100)
+const reached = computed(() => [...tiers.value].reverse().find(t => !gap(t)))
+const next = computed(() => tiers.value.find(t => gap(t) > 0 && increase(t) > 0))
 function select(t: CampaignTier) {
-  if (active.value && gap(t) > 0 && !unfunded(t) && config.value?.checkout && !props.preview) emit('select', gap(t))
+  if (active.value && gap(t) > 0 && increase(t) > 0 && !unfunded(t) && config.value?.checkout && !props.preview) emit('select', gap(t))
 }
 function fill(template: string) {
   const c = config.value!
@@ -74,7 +76,7 @@ function fill(template: string) {
   const values: Record<string, string> = {
     门槛: `¥${target.amount}`, 赠额: `$${tierCredit(target, c, props.view)}`, 上限: `$${tierCredit(tiers.value[tiers.value.length - 1], c, props.view)}`,
     已充: `¥${props.view.principal_fen / 100}`, 已赠: `$${props.view.granted}`, 还差: `¥${next.value ? gap(next.value) : 0}`,
-    再得: `$${next.value ? Math.max(0, Math.round((tierCredit(next.value, c, props.view) - props.view.granted) * 100) / 100) : 0}`,
+    再得: `$${next.value ? increase(next.value) : 0}`,
   }
   return (template || '').replace(/\{([^{}]+)\}/g, (original, key) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : original)
 }
@@ -86,6 +88,10 @@ const summary = computed(() => {
   if (props.view.state === 'syncing') return '正在核对最新进度，请稍候…'
   if (before.value) return fill(config.value!.before_text)
   if (!active.value) return fill(config.value!.closed_text)
+  if (reached.value && increase(reached.value) && !unfunded(reached.value)) {
+    return `下一笔符合条件的充值可补差 $${increase(reached.value)}，以实际入账为准。`
+  }
+  if (!next.value && gap(tiers.value[tiers.value.length - 1])) return `已获赠 $${props.view.granted}，已享本期最高赠金额度。`
   if (next.value && unfunded(next.value)) return '剩余预算不足，暂不发放新赠金。'
   return fill(next.value ? config.value!.progress : config.value!.cap)
 })
