@@ -223,3 +223,55 @@ func TestSubscriptionHandlerResetDailyMapsToOneDayCard(t *testing.T) {
 	require.Equal(t, "user.subscription.reset_card.consume", c.GetString("audit_action"))
 	require.Equal(t, 1, auditExtraFromContext(t, c)["validity_days"])
 }
+
+type modelUsageAPIRepo struct {
+	*resetCardAPIRepo
+	calls int
+	owner int64
+	ids   []int64
+	err   error
+}
+
+func (r *modelUsageAPIRepo) ListSubscriptionModelTokens(_ context.Context, owner int64, ids []int64) (map[int64]map[string]int64, error) {
+	r.calls++
+	r.owner, r.ids = owner, ids
+	return map[int64]map[string]int64{1: {"glm-5.3": 82_000_000, "glm-5.3-flash": 328_000_000}, 2: {"other": 9}}, r.err
+}
+
+func TestSubscriptionHandlerListModelTokens(t *testing.T) {
+	repo := &modelUsageAPIRepo{resetCardAPIRepo: &resetCardAPIRepo{subscriptions: map[int64]*service.UserSubscription{
+		1: {ID: 1, UserID: 7, TokenQuotaEnabled: true, MonthlyUsageTokens: 410_000_000, TokenQuotaUsed: 246_000_000},
+		2: {ID: 2, UserID: 7, TokenQuotaEnabled: true, MonthlyUsageTokens: 9},
+		3: {ID: 3, UserID: 7, MonthlyUsageTokens: 10},
+		4: {ID: 4, UserID: 8, TokenQuotaEnabled: true, MonthlyUsageTokens: 7},
+		5: {ID: 5, UserID: 7, TokenQuotaEnabled: true},
+	}}}
+	h := NewSubscriptionHandler(service.NewSubscriptionService(nil, repo, nil, nil, nil))
+	list := func() map[int64]map[string]int64 {
+		c, rec := resetCardAPIContext(http.MethodGet, "/api/v1/subscriptions", nil, 7)
+		h.List(c)
+		require.Equal(t, http.StatusOK, rec.Code)
+		var body struct {
+			Data []struct {
+				ID     int64            `json:"id"`
+				Models map[string]int64 `json:"token_usage_by_model"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		out := map[int64]map[string]int64{}
+		for _, sub := range body.Data {
+			out[sub.ID] = sub.Models
+		}
+		return out
+	}
+	usage := list()
+	require.Equal(t, 1, repo.calls)
+	require.Equal(t, int64(7), repo.owner)
+	require.ElementsMatch(t, []int64{1, 2}, repo.ids)
+	require.Equal(t, map[string]int64{"glm-5.3": 82_000_000, "glm-5.3-flash": 328_000_000}, usage[1])
+	require.Equal(t, map[string]int64{"other": 9}, usage[2])
+	require.Nil(t, usage[3])
+	require.NotContains(t, usage, int64(4))
+	repo.err = context.DeadlineExceeded
+	require.Nil(t, list()[1])
+}

@@ -69,6 +69,56 @@ describe('SubscriptionsView renewal', () => {
 })
 
 describe('SubscriptionsView reset cards', () => {
+  it('separates actual model usage from shared baseline equivalents in two open sections', async () => {
+    const wrapper = await mountView([subscription({
+      is_token_quota: true, token_quota_total: 410_000_000, token_quota_used: 246_000_000,
+      monthly_usage_tokens: 410_000_000, token_usage_by_model: { 'glm-5.3': 82_000_000, 'glm-5.3-flash': 328_000_000 },
+      group: { ...subscription().group!, token_quota: { enabled: true, total_tokens: 410_000_000, base_model: 'glm-5.3', model_multipliers: { 'glm-5.3': 1, 'glm-5.3-flash': 2 } } },
+    })])
+    const card = wrapper.get('[data-test=token-quota-summary]')
+    expect(card.get('[role=meter]').attributes('aria-valuenow')).toBe('40')
+    expect(card.text()).toContain('tokenQuota.actualUsed410,000,000')
+    expect(card.text()).toContain('tokenQuota.baselineDebited246,000,000')
+    const [available, actual] = card.findAll('details')
+    expect(available.element.open).toBe(true)
+    expect(actual.element.open).toBe(true)
+    expect(available.findAll('dd').map(el => el.text())).toEqual(['164,000,000', '328,000,000'])
+    expect(actual.findAll('dd').map(el => el.text())).toEqual(['82,000,00020%', '328,000,00080%'])
+    await available.get('summary').trigger('click')
+    expect(available.element.open).toBe(false)
+    expect(actual.element.open).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps retired models and attributes missing history to neither current model', async () => {
+    const wrapper = await mountView([subscription({
+      is_token_quota: true, token_quota_total: 200, token_quota_used: 60,
+      monthly_usage_tokens: 100, token_usage_by_model: { retired: 25, flash: 55 },
+      group: { ...subscription().group!, token_quota: { enabled: true, total_tokens: 200, base_model: 'base', model_multipliers: { base: 1, flash: 2 } } },
+    })])
+    const [available, actual] = wrapper.findAll('details')
+    expect(available.text()).not.toContain('retired')
+    expect(actual.findAll('dt').map(el => el.text())).toEqual(['retired', 'flash 2×', 'tokenQuota.unallocated'])
+    expect(actual.findAll('dd').map(el => el.text())).toEqual(['2525%', '5555%', '2020%'])
+    expect(actual.text()).toContain('tokenQuota.incompleteUsage')
+    wrapper.unmount()
+  })
+
+  it.each([
+    [0, undefined, 'tokenQuota.noUsage'],
+    [10, { flash: 11 }, 'tokenQuota.usageUnavailable'],
+    [undefined, undefined, 'tokenQuota.usageUnavailable'],
+  ] as const)('does not infer model usage when the raw total is %s', async (raw, usage, message) => {
+    const wrapper = await mountView([subscription({
+      is_token_quota: true, token_quota_total: 100, monthly_usage_tokens: raw, token_usage_by_model: usage,
+    })])
+    const actual = wrapper.get('details')
+    expect(actual.text()).toContain(message)
+    expect(actual.find('dd').exists()).toBe(false)
+    expect(wrapper.text()).toContain(`tokenQuota.actualUsed${raw ?? '—'}`)
+    wrapper.unmount()
+  })
+
   it('shows permanent normalized quota and model equivalents without reset actions or USD limits', async () => {
     const wrapper = await mountView([subscription({
       is_token_quota: true, token_quota_total: 100_000_000, token_quota_used: 80_000_000, token_quota_remaining: 20_000_000,
@@ -81,7 +131,7 @@ describe('SubscriptionsView reset cards', () => {
     await wrapper.findAll('button').find(button => button.text() === 'tokenQuota.buyMore')!.trigger('click')
     expect(push).toHaveBeenCalledWith({ path: '/purchase', query: { tab: 'subscription', filter: 'permanent' } })
     const details = wrapper.get('details')
-    expect(details.element.open).toBe(false)
+    expect(details.element.open).toBe(true)
     expect(details.text()).toContain('flash')
     expect(wrapper.text()).not.toContain('$')
     expect(wrapper.find('[role=switch]').exists()).toBe(false)
@@ -100,7 +150,7 @@ describe('SubscriptionsView reset cards', () => {
     const wrapper = await mountView([subscription({ is_token_quota: true, token_quota_total: total, token_quota_used: used })])
     expect(wrapper.get('[data-test=token-quota-summary]').text()).toContain(expected)
     expect(wrapper.find('[role=meter]').exists()).toBe(total > 0)
-    expect(wrapper.find('details').exists()).toBe(false)
+    expect(wrapper.get('details').text()).toContain('tokenQuota.usageUnavailable')
     wrapper.unmount()
   })
 

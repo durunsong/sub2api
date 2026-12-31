@@ -1109,6 +1109,36 @@ func (s *SubscriptionService) ListUserSubscriptions(ctx context.Context, userID 
 	return subs, nil
 }
 
+type SubscriptionModelTokenRepository interface {
+	ListSubscriptionModelTokens(ctx context.Context, userID int64, ids []int64) (map[int64]map[string]int64, error)
+}
+
+// SubscriptionModelTokens 仅为用户订阅页加载明细。日志查询失败时仍返回订阅本身的权威余额。
+func (s *SubscriptionService) SubscriptionModelTokens(ctx context.Context, userID int64, subs []UserSubscription) map[int64]map[string]int64 {
+	repo, ok := s.userSubRepo.(SubscriptionModelTokenRepository)
+	if !ok {
+		return nil
+	}
+	var ids []int64
+	for i := range subs {
+		sub := &subs[i]
+		if sub.UserID == userID && sub.IsTokenQuota() && sub.MonthlyUsageTokens > 0 {
+			ids = append(ids, sub.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	usage, err := repo.ListSubscriptionModelTokens(ctx, userID, ids)
+	if err != nil {
+		log.Printf("[Subscription] model token breakdown unavailable: %v", err)
+		return nil
+	}
+	return usage
+}
+
 // ListActiveUserSubscriptions 获取用户的所有有效订阅
 func (s *SubscriptionService) ListActiveUserSubscriptions(ctx context.Context, userID int64) ([]UserSubscription, error) {
 	subs, err := s.userSubRepo.ListActiveByUserID(ctx, userID)

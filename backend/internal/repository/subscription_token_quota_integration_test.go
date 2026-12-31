@@ -102,3 +102,27 @@ func TestTokenQuotaConcurrentGrantExactlyOnce(t *testing.T) {
 	err = repo.Create(ctx, &service.UserSubscription{UserID: u.ID, GroupID: g.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	require.ErrorIs(t, err, service.ErrTokenQuotaOperation)
 }
+
+func TestSubscriptionModelTokensPostgres(t *testing.T) {
+	ctx := context.Background()
+	client := testEntClient(t)
+	f := newBatchBillingFixture(t, client, 0)
+	other := newBatchBillingFixture(t, client, 0)
+	_, err := integrationDB.ExecContext(ctx, `INSERT INTO usage_logs
+		(user_id,api_key_id,account_id,subscription_id,billing_type,model,requested_model,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens) VALUES
+		($1,$2,$3,$4,1,'internal',' flash ',10,20,30,40),
+		($1,$2,$3,$4,1,'internal','flash',1,2,3,4),
+		($1,$2,$3,$4,1,'base',NULL,5,0,0,0),
+		($1,$2,$3,$4,0,'base','base',999,0,0,0),
+		($1,$2,$3,$4,1,'failed','failed',0,0,0,0),
+		($5,$6,$7,$8,1,'private','private',999,0,0,0)`,
+		f.userID, f.keyA, f.accountP, f.subscriptionID, other.userID, other.keyA, other.accountP, other.subscriptionID)
+	require.NoError(t, err)
+	repo := NewUserSubscriptionRepository(client).(service.SubscriptionModelTokenRepository)
+	got, err := repo.ListSubscriptionModelTokens(ctx, f.userID, []int64{f.subscriptionID, other.subscriptionID})
+	require.NoError(t, err)
+	require.Equal(t, map[int64]map[string]int64{f.subscriptionID: {"flash": 110, "base": 5}}, got)
+	got, err = repo.ListSubscriptionModelTokens(ctx, f.userID, []int64{other.subscriptionID})
+	require.NoError(t, err)
+	require.Empty(t, got)
+}

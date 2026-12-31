@@ -1148,7 +1148,7 @@ Video error propagation (2026-11-29): Muse create/status/content and workbench D
 
 ## 永久 Token 总量订阅（2026-11-30）
 
-订阅列表按角色展示永久 Token 额度：管理端用量列显示累计原始 Token（永久套餐的 `monthly_usage_tokens`，未返回时显示“—”）/ 基准总额度，进度条和百分比仍按 `token_quota_used / token_quota_total` 计算；用户端订阅卡显示剩余基准 Token 和剩余比例，可展开模型换算。
+订阅列表按角色展示永久 Token 额度：管理端用量列显示累计原始 Token（永久套餐的 `monthly_usage_tokens`，未返回时显示“—”）/ 基准总额度，进度条和百分比仍按 `token_quota_used / token_quota_total` 计算；用户端订阅卡按剩余基准 Token 展示进度，并排显示实际已用和已扣基准 Token。各模型剩余可用量、实际已用明细默认展开，可独立收起。用户列表接口按本人订阅批量汇总请求模型的原始用量，日志不全不反推历史。
 管理端可悬停「已用」数字后的图标查看实际消耗、折算后已用、基准总额度、剩余基准额度和折算后已用比例。点击图标可固定明细，再次点击、点击外部或关闭按钮、按 Esc 均可关闭。
 管理端 `/admin/subscriptions` 提供默认关闭的 Token 计费筛选。启用后以订阅记录自身的 `token_quota_enabled` 字段过滤，在数据库分页和总数统计之前与状态、用户、分组及平台筛选组合；未启用时不改变旧列表行为。
 

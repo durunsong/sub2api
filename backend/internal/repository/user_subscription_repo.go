@@ -14,6 +14,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/usersubscription"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
 )
@@ -639,6 +640,40 @@ func (r *userSubscriptionRepository) ConsumeResetCard(ctx context.Context, reque
 	var result service.ConsumeResetCardResult
 	if err := rows.Scan(&result.CardID, &result.ValidityDays, &result.ConsumedAt, &result.MutationApplied); err != nil {
 		return service.ConsumeResetCardResult{}, err
+	}
+	return result, rows.Err()
+}
+
+// ListSubscriptionModelTokens mirrors UsageLog.TotalTokens. A zero USD cost does not imply zero Token usage.
+func (r *userSubscriptionRepository) ListSubscriptionModelTokens(ctx context.Context, userID int64, ids []int64) (map[int64]map[string]int64, error) {
+	result := make(map[int64]map[string]int64)
+	if len(ids) == 0 {
+		return result, nil
+	}
+	modelExpr := resolveModelDimensionExpression(usagestats.ModelSourceRequested)
+	rows, err := clientFromContext(ctx, r.client).QueryContext(ctx, `
+		SELECT subscription_id, `+modelExpr+`,
+		       SUM(input_tokens::bigint + output_tokens + cache_creation_tokens + cache_read_tokens)
+		FROM usage_logs
+		WHERE user_id = $1 AND subscription_id = ANY($2) AND billing_type = $3
+		GROUP BY subscription_id, 2`, userID, pq.Array(ids), service.BillingTypeSubscription)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, tokens int64
+		var model string
+		if err := rows.Scan(&id, &model, &tokens); err != nil {
+			return nil, err
+		}
+		if tokens <= 0 || model == "" {
+			continue
+		}
+		if result[id] == nil {
+			result[id] = make(map[string]int64)
+		}
+		result[id][model] = tokens
 	}
 	return result, rows.Err()
 }

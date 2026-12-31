@@ -123,9 +123,12 @@ func (h *SubscriptionHandler) List(c *gin.Context) {
 		return
 	}
 
+	usage := h.subscriptionService.SubscriptionModelTokens(c.Request.Context(), subject.UserID, subscriptions)
 	out := make([]dto.UserSubscription, 0, len(subscriptions))
 	for i := range subscriptions {
-		out = append(out, *dto.UserSubscriptionFromService(&subscriptions[i]).Localized(c.GetHeader("Accept-Language")))
+		item := dto.UserSubscriptionFromService(&subscriptions[i]).Localized(c.GetHeader("Accept-Language"))
+		item.TokenUsageByModel = usage[item.ID]
+		out = append(out, *item)
 	}
 	response.Success(c, out)
 }

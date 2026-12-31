@@ -6,15 +6,18 @@
         <span v-if="compact" class="text-xs font-semibold tabular-nums text-primary-700 dark:text-primary-300">{{ meterLabel }}</span>
         <span v-else class="text-xs text-gray-600 dark:text-gray-400">{{ t('tokenQuota.permanent') }}</span>
       </div>
-      <p v-if="!compact" class="break-all text-3xl font-semibold tracking-tight tabular-nums text-gray-900 dark:text-gray-100">{{ formatQuotaTokens(remaining) }}</p>
+      <div v-if="!compact" class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 tabular-nums">
+        <p class="break-all text-3xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">{{ formatQuotaTokens(remaining) }}</p>
+        <span class="text-[13px] font-semibold text-emerald-700 dark:text-emerald-300">{{ meterLabel }}</span>
+      </div>
       <div v-if="percent !== null" role="meter" :aria-label="t(compact ? 'tokenQuota.used' : 'tokenQuota.remaining')"
         aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent" :aria-valuetext="meterLabel"
         class="h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
         <div class="h-full rounded-full" :class="compact ? 'bg-primary-500' : 'bg-emerald-600 dark:bg-emerald-400'" :style="{ width: `${percent}%` }" />
       </div>
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs tabular-nums">
-        <span v-if="!compact" class="font-semibold text-emerald-700 dark:text-emerald-300">{{ meterLabel }}</span>
-        <span v-if="compact && $slots.usageDetails" class="whitespace-nowrap text-gray-600 dark:text-gray-400">
+      <TokenBalanceDetails v-if="!compact && subscription" :subscription="subscription" :config="config" :remaining="remaining" />
+      <div v-else class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs tabular-nums">
+        <span v-if="$slots.usageDetails" class="whitespace-nowrap text-gray-600 dark:text-gray-400">
           {{ t('tokenQuota.rawUsed', { used: displayedUsed }) }}<slot
             name="usageDetails" :raw="displayedUsed" :used="used" :total="total"
             :remaining="remaining" :meter-label="meterLabel"
@@ -37,9 +40,9 @@
       </dl>
     </template>
     <p v-if="purchase" class="text-xs text-gray-600 dark:text-gray-400">{{ t('tokenQuota.repurchaseHint') }}</p>
-    <component :is="showMeter || purchase ? 'details' : 'div'" v-if="!showMeter || (!compact && modelCount)"
-      class="space-y-2" :class="{ 'border-t border-gray-200 dark:border-dark-600': showMeter || purchase, 'pt-2': showMeter }">
-      <summary v-if="showMeter || purchase" class="cursor-pointer rounded text-xs font-medium text-gray-700 focus-visible:outline-primary-500 dark:text-gray-300" :class="{ 'py-2.5': purchase }">{{ t('tokenQuota.modelDetails', { count: modelCount }) }}</summary>
+    <component :is="purchase ? 'details' : 'div'" v-if="!showMeter"
+      class="space-y-2" :class="{ 'border-t border-gray-200 dark:border-dark-600': purchase }">
+      <summary v-if="purchase" class="cursor-pointer rounded py-2.5 text-xs font-medium text-gray-700 focus-visible:outline-primary-500 dark:text-gray-300">{{ t('tokenQuota.modelDetails', { count: modelCount }) }}</summary>
       <p class="break-words text-xs text-gray-600 dark:text-gray-400">{{ t('tokenQuota.baseline', { model: config?.base_model ?? '—' }) }}</p>
       <dl v-if="config" class="space-y-1 border-t border-gray-200 pt-2 dark:border-dark-600">
         <div v-for="(multiplier, model) in config.model_multipliers" :key="model" class="flex flex-wrap justify-between gap-x-3 gap-y-1">
@@ -56,7 +59,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TokenQuotaConfig, UserSubscription } from '@/types'
-import { formatQuotaTokens, tokenQuotaEquivalent } from '@/utils/tokenQuota'
+import { formatQuotaPercent, formatQuotaTokens, tokenQuotaEquivalent } from '@/utils/tokenQuota'
+import TokenBalanceDetails from './TokenBalanceDetails.vue'
 const props = defineProps<{ config?: TokenQuotaConfig | null; subscription?: UserSubscription; redemption?: boolean; variant?: 'compact' | 'balance' | 'purchase' }>()
 const { t } = useI18n()
 const purchase = computed(() => props.variant === 'purchase' && !props.subscription && !props.redemption)
@@ -76,14 +80,7 @@ const percent = computed(() => {
   const amount = compact.value ? used.value : remaining.value
   return Math.max(0, Math.min(100, amount / total.value * 100))
 })
-const meterLabel = computed(() => {
-  const value = percent.value
-  let label = '—'
-  if (value !== null) {
-    if (value > 0 && value < 0.01) label = '<0.01%'
-    else if (value > 99.99 && value < 100) label = '>99.99%'
-    else label = `${Number(value.toFixed(2))}%`
-  }
-  return t(compact.value ? 'tokenQuota.usedPercent' : 'tokenQuota.remainingPercent', { percent: label })
-})
+const meterLabel = computed(() => t(compact.value ? 'tokenQuota.usedPercent' : 'tokenQuota.remainingPercent', {
+  percent: formatQuotaPercent(percent.value),
+}))
 </script>

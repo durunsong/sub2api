@@ -828,6 +828,8 @@ type UserSubscription struct {
 	WeeklyUsageTokens  int64 `json:"weekly_usage_tokens"`
 	MonthlyUsageTokens int64 `json:"monthly_usage_tokens"`
 
+	TokenUsageByModel map[string]int64 `json:"token_usage_by_model,omitempty"`
+
 	ManualResetCredits int              `json:"manual_reset_credits"`
 	ResetCards         ResetCardSummary `json:"reset_cards"`
 

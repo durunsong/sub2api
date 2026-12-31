@@ -40,3 +40,10 @@ export function subscriptionPurchaseLocation(subscription: UserSubscription) {
 export function formatQuotaTokens(value?: number): string {
   return (value ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })
 }
+
+export function formatQuotaPercent(value: number | null): string {
+  if (value === null) return '—'
+  if (value > 0 && value < 0.01) return '<0.01%'
+  if (value > 99.99 && value < 100) return '>99.99%'
+  return `${Number(value.toFixed(2))}%`
+}

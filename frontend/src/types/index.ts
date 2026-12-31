@@ -2419,6 +2419,7 @@ export interface UserSubscription {
   daily_usage_tokens?: number
   weekly_usage_tokens?: number
   monthly_usage_tokens?: number
+  token_usage_by_model?: Record<string, number>
   manual_reset_credits?: number // Legacy compatibility only.
   reset_cards?: SubscriptionResetCards
   daily_window_start: string | null
