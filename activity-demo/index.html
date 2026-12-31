@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>元旦迎新礼 · Sub2API</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="demo.css">
+  <link rel="stylesheet" href="new-year.css">
+</head>
+<body>
+  <aside>
+    <div class="brand"><img src="logo.svg" alt="">Sub2API</div>
+    <nav aria-label="用户页面"></nav>
+    <div class="profile"><b>S</b><span>演示用户<small>个人工作区</small></span></div>
+  </aside>
+  <header><div class="wrap top">
+    <b id="pageTitle"></b>
+    <div class="tools">
+      <label class="scene">演示场景<select id="scene" aria-label="演示场景">
+        <option value="live">活动中</option><option value="partial">已充 ¥500</option>
+        <option value="cap">已封顶</option><option value="annual">年报同屏</option><option value="before">未开始</option>
+        <option value="end">已结束</option><option value="expired">赠金过期</option>
+      </select></label>
+      <button id="edit" class="outline">活动配置</button>
+    </div>
+  </div></header>
+  <main class="wrap"></main>
+  <footer class="wrap">本地演示 · 不收款，不创建订单 <button id="clear">重置模拟记录</button></footer>
+  <dialog id="wallet" aria-labelledby="walletTitle"></dialog>
+  <dialog id="receipt" aria-labelledby="receiptTitle"></dialog>
+  <dialog id="editor" aria-labelledby="editorTitle"></dialog>
+  <div role="status" id="notice"></div>
+  <script src="platforms.js"></script>
+  <script src="new-year.js"></script>
+</body>
+</html>
