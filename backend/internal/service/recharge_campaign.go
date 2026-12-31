@@ -61,7 +61,8 @@ type RechargeCampaign struct {
 }
 
 func NewRechargeCampaign() RechargeCampaign {
-	start := time.Date(2026, 12, 31, 0, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	now := time.Now().In(time.FixedZone("CST", 8*3600))
+	start := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
 	return RechargeCampaign{
 		CampaignRules: CampaignRules{
 			Start: start, End: start.AddDate(0, 0, 4), Days: 30, Percent: 30,
@@ -70,7 +71,7 @@ func NewRechargeCampaign() RechargeCampaign {
 		},
 		Dashboard: true, Checkout: true, Preheat: true, Focus: 100, Theme: "ruby",
 		StartLabel: "距开始", EndLabel: "距结束",
-		Name:        "2027 元旦迎新礼",
+		Name:        "累计充值礼",
 		Title:       "累计充 {门槛} 送 {赠额}，最高送 {上限}",
 		Progress:    "已充 {已充}，再充 {还差} 可再得 {再得}",
 		Cap:         "已达到最高档，累计获赠 {已赠}",

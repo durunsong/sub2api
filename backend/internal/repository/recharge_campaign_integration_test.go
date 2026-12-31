@@ -46,17 +46,18 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	draft, err := svc.SaveRechargeCampaign(ctx, c)
 	require.NoError(t, err)
 	require.False(t, draft.Locked)
-	t.Cleanup(func() {
+	cleanupCampaign := func(id int64) {
 		for _, q := range []string{
 			`DELETE FROM recharge_campaign_spends WHERE order_id IN (SELECT order_id FROM recharge_campaign_orders WHERE campaign=$1)`,
 			`DELETE FROM recharge_campaign_orders WHERE campaign=$1`,
 			`DELETE FROM recharge_campaign_budgets WHERE campaign=$1`,
 			`DELETE FROM recharge_campaign_versions WHERE campaign=$1`,
 		} {
-			_, err := integrationDB.ExecContext(ctx, q, draft.Campaign)
+			_, err := integrationDB.ExecContext(ctx, q, id)
 			require.NoError(t, err)
 		}
-	})
+	}
+	t.Cleanup(func() { cleanupCampaign(draft.Campaign) })
 	draft.Enabled = true
 	saved, err := svc.SaveRechargeCampaign(ctx, draft)
 	require.NoError(t, err)
@@ -105,6 +106,7 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	}
 	settings[service.SettingPaymentEnabled] = "false"
 	assert.Equal(t, "incompatible", view().State)
+	assert.Nil(t, view().Config)
 	settings[service.SettingPaymentEnabled] = "true"
 	settings[service.SettingBalancePayDisabled] = "true"
 	assert.Equal(t, "incompatible", view().State)
@@ -160,8 +162,13 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1000, otherView.Principal)
 	saved.Enabled = false
-	_, err = svc.SaveRechargeCampaign(ctx, saved)
+	saved, err = svc.SaveRechargeCampaign(ctx, saved)
 	require.NoError(t, err)
+	paused := view()
+	require.Nil(t, paused.Config)
+	require.Empty(t, paused.Credits)
+	require.True(t, paused.HasHistory)
+	require.NotEmpty(t, paused.Orders)
 	pay(u, 50000, 2675)
 	require.EqualValues(t, 100000, view().Principal)
 	repo := NewUsageBillingRepository(db, integrationDB)
@@ -350,10 +357,10 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 	shots, err := usage.CampaignCharges(ctx, logs)
 	require.NoError(t, err)
 	for i, want := range []service.CampaignCharge{
-		{Name: c.Name, Gift: 15, Balance: 35},
-		{Name: c.Name, Gift: 10, Balance: 40},
-		{Name: c.Name, Balance: 3, Reason: "exhausted"},
-		{Name: c.Name, Balance: 25, Absorbed: 5, Reason: "exhausted"},
+		{Campaign: saved.Campaign, Name: c.Name, Gift: 15, Balance: 35},
+		{Campaign: saved.Campaign, Name: c.Name, Gift: 10, Balance: 40},
+		{Campaign: saved.Campaign, Name: c.Name, Balance: 3, Reason: "exhausted"},
+		{Campaign: saved.Campaign, Name: c.Name, Balance: 25, Absorbed: 5, Reason: "exhausted"},
 	} {
 		require.Equal(t, &want, shots[i])
 	}
@@ -402,11 +409,95 @@ func TestRechargeCampaignLifecycle(t *testing.T) {
 		require.Equal(t, request, fresh.Items[0].RequestID)
 		charges, e := usage.CampaignCharges(ctx, []service.UsageLog{first, second, short})
 		require.NoError(t, e)
-		require.Equal(t, &service.CampaignCharge{Name: c.Name, Gift: 30, Balance: 70}, charges[0])
-		require.Equal(t, &service.CampaignCharge{Name: c.Name, Gift: 15, Balance: 35}, charges[1])
-		require.Equal(t, &service.CampaignCharge{Name: c.Name, Reason: "balance", Balance: 204, Absorbed: 1}, charges[2])
+		require.Equal(t, &service.CampaignCharge{Campaign: saved.Campaign, Name: c.Name, Gift: 30, Balance: 70}, charges[0])
+		require.Equal(t, &service.CampaignCharge{Campaign: saved.Campaign, Name: c.Name, Gift: 15, Balance: 35}, charges[1])
+		require.Equal(t, &service.CampaignCharge{Campaign: saved.Campaign, Name: c.Name, Reason: "balance", Balance: 204, Absorbed: 1}, charges[2])
 		summary, e := svc.UserCampaign(ctx, multi.ID, false)
 		require.NoError(t, e)
 		require.Equal(t, 45., summary.Available)
+	})
+	t.Run("reuse published template without carrying progress or budget", func(t *testing.T) {
+		oldWallet, e := svc.UserCampaign(ctx, multi.ID, false)
+		require.NoError(t, e)
+		require.Positive(t, oldWallet.Available)
+		candidate := saved
+		candidate.Start = saved.End
+		candidate.End = saved.End.Add(time.Hour)
+		_, e = svc.SaveRechargeCampaign(ctx, candidate)
+		require.Error(t, e, "pausing must not unlock an unfinished campaign")
+
+		// Simulate the deadline in the isolated fixture, without waiting or modifying grant snapshots.
+		_, e = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_versions
+ SET config=jsonb_set(config,'{end}',to_jsonb(now()-interval '1 minute')) WHERE revision=$1`, saved.Revision)
+		require.NoError(t, e)
+		ended := view()
+		require.Equal(t, "ended", ended.State)
+		require.Nil(t, ended.Config)
+		require.NotEmpty(t, ended.Orders)
+		admin, e := svc.AdminCampaign(ctx)
+		require.NoError(t, e)
+		require.Len(t, admin.Templates, 1)
+		require.Equal(t, saved.Revision, admin.Templates[0].Revision)
+		candidate.Name = "春节充值礼"
+		candidate.Preheat = false
+		candidate.Budget, candidate.Groups = 0, []int64{}
+		next, e := svc.SaveRechargeCampaign(ctx, candidate)
+		require.NoError(t, e)
+		require.Equal(t, saved.Campaign+1, next.Campaign)
+		t.Cleanup(func() { cleanupCampaign(next.Campaign) })
+		require.False(t, next.Locked)
+		require.False(t, next.Enabled)
+		_, e = svc.SaveRechargeCampaign(ctx, candidate)
+		require.Error(t, e, "stale template cannot overwrite the new revision")
+		next.Enabled, next.Budget, next.Groups = true, saved.Budget, saved.Groups
+		next, e = svc.SaveRechargeCampaign(ctx, next)
+		require.NoError(t, e)
+		before, e := svc.UserCampaign(ctx, multi.ID, true)
+		require.NoError(t, e)
+		require.Equal(t, "before", before.State)
+		require.NotNil(t, before.NextTransition)
+		require.True(t, before.NextTransition.Equal(next.Start))
+		require.Nil(t, before.Config)
+		require.Empty(t, before.Templates)
+		require.Zero(t, before.Principal)
+		require.Zero(t, before.Granted)
+		require.Equal(t, oldWallet.Available, before.Available)
+		next.Preheat = true
+		next, e = svc.SaveRechargeCampaign(ctx, next)
+		require.NoError(t, e)
+		preheat := view()
+		require.Equal(t, next.Name, preheat.Config.Name)
+		require.Zero(t, preheat.Config.Budget)
+		require.Empty(t, preheat.Templates)
+		require.Empty(t, preheat.Unfunded)
+		admin, e = svc.AdminCampaign(ctx)
+		require.NoError(t, e)
+		require.Len(t, admin.Templates, 2)
+		require.Equal(t, saved.Name, admin.Templates[1].Name)
+		require.Equal(t, next.Name, admin.Templates[0].Name)
+
+		// Advance the start in the isolated fixture before its first payment, then fulfill and settle across both periods.
+		_, e = integrationDB.ExecContext(ctx, `UPDATE recharge_campaign_versions
+ SET config=jsonb_set(config,'{start}',to_jsonb(now()-interval '1 second')) WHERE revision=$1`, next.Revision)
+		require.NoError(t, e)
+		pay(multi, 12000, 618)
+		active, e := svc.UserCampaign(ctx, multi.ID, false)
+		require.NoError(t, e)
+		require.Equal(t, "active", active.State)
+		require.EqualValues(t, 12000, active.Principal)
+		require.Equal(t, 165., active.Granted)
+		require.Equal(t, oldWallet.Available+165, active.Available)
+		cross := req(g.ID)
+		cross.UserID, cross.APIKeyID, cross.BalanceCost = multi.ID, multiKey.ID, 400
+		settled, e := repo.Apply(ctx, cross)
+		require.NoError(t, e)
+		require.Equal(t, 280., settled.BalanceCharged)
+		charges, e := usage.CampaignCharges(ctx, []service.UsageLog{{UserID: multi.ID, APIKeyID: multiKey.ID, RequestID: cross.RequestID}})
+		require.NoError(t, e)
+		require.Equal(t, next.Campaign, charges[0].Campaign)
+		require.Contains(t, charges[0].Name, saved.Name)
+		require.Contains(t, charges[0].Name, next.Name)
+		require.Equal(t, 120., charges[0].Gift)
+		require.Equal(t, 280., charges[0].Balance)
 	})
 }

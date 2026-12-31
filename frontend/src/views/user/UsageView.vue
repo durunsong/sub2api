@@ -1,7 +1,7 @@
 <template>
   <AppLayout>
     <div class="space-y-6">
-      <RechargeCampaignPanel v-if="!authStore.isSimpleMode" :key="authStore.user?.id" ref="campaignPanel" usage />
+      <RechargeCampaignPanel v-if="!authStore.isSimpleMode" :key="authStore.user?.id" ref="campaignPanel" usage @change="activeCampaign = $event?.config?.campaign" />
       <UsageStatsCards v-if="usageStats" :stats="usageStats" :show-account-cost="false" :show-standard-cost="false" />
 
       <p v-else class="card p-4 text-sm text-gray-500" role="status">
@@ -190,7 +190,7 @@
 
       <template v-if="activeTab === 'usage'">
         <UsageTable
-          :data="usageLogs"
+          :data="displayLogs"
           :loading="loading"
           :columns="visibleColumns"
           :server-side-sort="true"
@@ -280,6 +280,12 @@ type EndpointSource = 'inbound' | 'upstream' | 'path'
 
 const usageStats = ref<UsageStatsResponse | null>(null)
 const usageLogs = ref<UsageLog[]>([])
+const activeCampaign = ref<number>()
+// Keep the original page intact so opening/closing a campaign never mutates settlement data.
+const displayLogs = computed(() => usageLogs.value.map(row => {
+  if (!row.campaign_charge || (activeCampaign.value && row.campaign_charge.campaign === activeCampaign.value)) return row
+  return { ...row, campaign_charge: undefined }
+}))
 const trendData = ref<TrendDataPoint[]>([])
 const requestedModelStats = ref<ModelStat[]>([])
 const groupStats = ref<GroupStat[]>([])

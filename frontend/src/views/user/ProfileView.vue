@@ -15,6 +15,9 @@
         :wechat-mp-enabled="wechatOAuthMPEnabled"
       />
 
+      <!-- /orders is unavailable when payment is switched off. Earned credits remain valid. -->
+      <RechargeCampaignPanel v-if="user && appStore.cachedPublicSettings?.payment_enabled === false" :key="user.id" history-only />
+
       <div
         v-if="contactInfo"
         class="card border-primary-200 bg-primary-50 p-6 dark:bg-primary-900/20"
@@ -55,6 +58,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@/components/icons'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import RechargeCampaignPanel from '@/components/payment/RechargeCampaignPanel.vue'
 import ProfileBalanceNotifyCard from '@/components/user/profile/ProfileBalanceNotifyCard.vue'
 import ProfileInfoCard from '@/components/user/profile/ProfileInfoCard.vue'
 import ProfilePasswordForm from '@/components/user/profile/ProfilePasswordForm.vue'

@@ -5,12 +5,13 @@ import { campaignQuote, type CampaignView } from '@/api/rechargeCampaign'
 
 const view = {
   state: 'active', principal_fen: 50000, granted: 940, available: 1,
-  config: { name: '元旦', title: '最高送 {上限}', progress: '再充 {还差} 可再得 {再得}', cap: '已达标 {已赠}', focus: 500,
+  config: { enabled: true, locked: true, checkout: true, name: '元旦', title: '最高送 {上限}', progress: '再充 {还差} 可再得 {再得}', cap: '已达标 {已赠}', focus: 500,
     groups: [3], multiplier: 5, tiers: [{ amount: 500, gift: 188 }, { amount: 1000, gift: 388 }], end: '2027-01-04T00:00:00+08:00' }
 } as CampaignView
 
 describe('累计充值活动', () => {
   it('只补权益差额，不按可用赠金或单笔金额重复发', () => {
+    expect(campaignQuote({ ...view, config: { ...view.config!, checkout: false } }, 500)).toBe(0)
     expect(campaignQuote(view, 499.99)).toBe(0)
     expect(campaignQuote(view, 1000)).toBe(1000)
     expect(campaignQuote({ ...view, state: 'paused' }, 1000)).toBe(0)

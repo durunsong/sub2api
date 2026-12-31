@@ -10,6 +10,11 @@ import (
 func TestRechargeCampaignEntitlement(t *testing.T) {
 	c := NewRechargeCampaign()
 	require.False(t, c.Enabled)
+	require.Equal(t, "累计充值礼", c.Name)
+	require.True(t, c.Start.After(time.Now()))
+	require.Zero(t, c.Start.Hour())
+	_, offset := c.Start.Zone()
+	require.Equal(t, 8*3600, offset)
 	require.EqualValues(t, 0, c.Entitlement(1999))
 	require.EqualValues(t, 2500, c.Entitlement(2000))
 	require.EqualValues(t, 6500, c.Entitlement(6000)-c.Entitlement(2000))

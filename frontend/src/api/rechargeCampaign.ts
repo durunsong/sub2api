@@ -16,7 +16,8 @@ export interface CampaignOrder {
   percent: number; groups: string[]; frozen: boolean
 }
 export interface CampaignView {
-  server_now?: string; today_used?: number
+  server_now?: string; today_used?: number; next_transition?: string
+  templates?: CampaignConfig[]
   has_history: boolean; next_expiry?: string
   credit_cents?: Record<number, number>; unfunded?: number[]
   config?: CampaignConfig
@@ -54,8 +55,15 @@ export function tierCredit(tier: CampaignTier, config: CampaignConfig, view?: Ca
   if (cents != null) return cents / 100
   return Math.round(tier.gift * config.multiplier * 100) / 100
 }
+export type CampaignPage = 'usage' | 'checkout' | 'dashboard'
+export function campaignVisible(view: CampaignView | undefined, page: CampaignPage) {
+  const c = view?.config
+  if (!view || !c?.locked || !c.enabled) return false
+  if (view.state !== 'active' && !(view.state === 'before' && c.preheat)) return false
+  return page === 'usage' ? !c.hide_usage : c[page]
+}
 export function campaignQuote(view: CampaignView | undefined, amount: number) {
-  if (!view?.config || view.state !== 'active' || amount <= 0) return 0
+  if (!view?.config || view.state !== 'active' || !campaignVisible(view, 'checkout') || amount <= 0) return 0
   const fen = view.principal_fen + Math.round(amount * 100)
   const tier = [...view.config.tiers].reverse().find(t => t.amount * 100 <= fen)
   if (!tier || view.unfunded?.includes(tier.amount)) return 0
@@ -64,8 +72,9 @@ export function campaignQuote(view: CampaignView | undefined, amount: number) {
 
 // The server decides which boundary applies; never trust the device calendar.
 export function campaignRemaining(view: CampaignView) {
-  if (!view.config || !view.server_now || !['before', 'active'].includes(view.state)) return
-  const target = view.state === 'before' ? view.config.start : view.config.end
+  if (!view.server_now || view.state === 'draft' || view.state === 'ended') return
+  const target = view.state === 'before' ? view.next_transition ?? view.config?.start : view.config?.end
+  if (!target) return
   const ms = Date.parse(target) - Date.parse(view.server_now)
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined
 }

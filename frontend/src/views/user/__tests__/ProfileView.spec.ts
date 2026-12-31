@@ -21,6 +21,7 @@ vi.mock('@/stores/auth', () => ({
 
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
+    cachedPublicSettings: { payment_enabled: false },
     fetchPublicSettings: fetchPublicSettingsMock
   })
 }))
@@ -78,6 +79,7 @@ describe('ProfileView', () => {
       global: {
         stubs: {
           AppLayout: { template: '<div><slot /></div>' },
+          RechargeCampaignPanel: true,
           StatCard: { template: '<div class="stat-card" />' },
           ProfileInfoCard: { template: '<div data-testid="profile-info-card" />' },
           ProfileBalanceNotifyCard: { template: '<div data-testid="profile-balance-notify-card" />' },
@@ -90,6 +92,7 @@ describe('ProfileView', () => {
 
     await flushPromises()
 
+    expect(wrapper.getComponent({ name: 'RechargeCampaignPanel' }).props('historyOnly')).toBe(true)
     expect(wrapper.findAll('.stat-card')).toHaveLength(0)
     expect(wrapper.get('[data-testid="profile-shell"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="profile-shell"]').html()).toContain('profile-info-card')

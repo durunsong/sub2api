@@ -1,17 +1,9 @@
 <template>
   <template v-if="view">
-    <CampaignBanner v-if="visible" :view="view" :checkout="checkout" :amount="amount" :blocked="!eligible" :usage="usage" @select="select" @ledger="openLedger" @wallet="openWallet">
+    <CampaignBanner v-if="visible" :key="view.config?.campaign" :view="view" :checkout="checkout" :amount="amount" :usage="usage" @select="select" @ledger="openLedger" @wallet="openWallet">
       <button v-if="!usage" type="button" class="font-semibold underline underline-offset-4" @click="openWallet">可用赠金 ${{ money(view.available) }} <span v-if="view.next_expiry"> · 最早到期 {{ campaignDate(view.next_expiry) }}</span> · {{ view.config?.wallet_text }} →</button>
     </CampaignBanner>
-    <div v-else-if="view.has_history" class="flex flex-wrap items-center gap-3 text-sm">
-      <button type="button" class="btn btn-secondary" @click="openWallet">活动赠金 ${{ money(view.available) }}<span v-if="view.next_expiry"> · 最早到期 {{ campaignDate(view.next_expiry) }}</span> · 查看明细</button>
-      <template v-if="usage">
-        <span>今日抵扣 ${{ money(view.today_used ?? 0) }} · 累计抵扣 ${{ money(view.used) }}</span>
-        <button type="button" class="underline underline-offset-4" @click="openLedger('spend')">抵扣记录</button>
-      </template>
-      <button type="button" class="underline underline-offset-4" @click="openLedger('')">全部赠金流水 ↗</button>
-    </div>
-    <p v-if="visible && checkout && !eligible" class="text-sm text-amber-700 dark:text-amber-300">当前支付方式不计入活动，请选择人民币充值渠道。</p>
+    <button v-else-if="historyOnly && view.has_history" type="button" class="btn btn-secondary" @click="openWallet">赠金明细</button>
     <BaseDialog v-if="wallet" :show="wallet" title="活动赠金明细" width="wide" @close="wallet = false">
       <div class="space-y-5 text-sm text-gray-700 dark:text-gray-200">
         <div class="flex flex-wrap gap-4"><strong>可用 ${{ money(view.available) }}</strong><span>已用 ${{ money(view.used) }}</span><span>过期 ${{ money(view.expired) }}</span><span>收回 ${{ money(view.revoked) }}</span></div>
@@ -44,18 +36,18 @@
       </div>
     </BaseDialog>
   </template>
-  <button v-else-if="failed" type="button" class="text-sm text-gray-500 underline" @click="load">活动进度暂不可用，点击重试</button>
+  <button v-else-if="failed && historyOnly" type="button" class="text-sm text-gray-500 underline" @click="load">赠金明细加载失败，点击重试</button>
   <CampaignLedgerDialog v-if="ledgerKind !== null" :kind="ledgerKind" @close="ledgerKind = null" />
 </template>
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { campaignAPI, campaignDate, campaignRemaining, type CampaignView, type LedgerKind } from '@/api/rechargeCampaign'
+import { campaignAPI, campaignDate, campaignRemaining, campaignVisible, type CampaignView, type LedgerKind } from '@/api/rechargeCampaign'
 import { campaignMoney as money } from '@/utils/campaignMoney'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import CampaignLedgerDialog from './CampaignLedgerDialog.vue'
 import CampaignBanner from './CampaignBanner.vue'
-const props = withDefaults(defineProps<{ usage?: boolean; checkout?: boolean; eligible?: boolean; amount?: number }>(), { eligible: true })
+const props = withDefaults(defineProps<{ historyOnly?: boolean; usage?: boolean; checkout?: boolean; eligible?: boolean; amount?: number }>(), { eligible: true })
 const emit = defineEmits<{ select: [number]; change: [CampaignView | undefined] }>()
 const route = useRoute()
 const router = useRouter()
@@ -67,12 +59,7 @@ function openLedger(kind: LedgerKind | '') {
   wallet.value = false
   ledgerKind.value = kind
 }
-const visible = computed(() => {
-  const c = view.value?.config
-  if (!c) return false
-  if (props.usage) return !c.hide_usage && view.value?.state !== 'ended'
-  return props.checkout ? c.checkout : view.value?.state !== 'ended' && c.dashboard
-})
+const visible = computed(() => !props.historyOnly && props.eligible && campaignVisible(view.value, props.usage ? 'usage' : props.checkout ? 'checkout' : 'dashboard'))
 let request = 0
 let refresh: ReturnType<typeof setTimeout> | undefined
 let boundary: ReturnType<typeof setTimeout> | undefined
@@ -82,7 +69,7 @@ function syncBoundary() {
 }
 function select(gap: number) {
   const v = view.value
-  if (!v?.config || !props.eligible || v.state !== 'active') return
+  if (!visible.value || !v?.config?.checkout || v.state !== 'active') return
   if (props.checkout) emit('select', gap)
   else void router.push({ path: '/purchase', query: { tab: 'recharge', campaign: v.config.campaign, tier: Math.round(v.principal_fen + gap * 100) / 100 } })
 }
@@ -104,6 +91,10 @@ async function load() {
       ? { ...snapshot, server_now: new Date(serverTime + elapsed).toISOString() }
       : snapshot
     failed.value = false
+    if (props.historyOnly) {
+      view.value = data
+      return
+    }
     const remaining = campaignRemaining(data)
     if (remaining === 0) {
       view.value = { ...data, state: 'syncing' }
@@ -112,7 +103,7 @@ async function load() {
     }
     view.value = data
     const c = data.config
-    if (prefill && props.checkout && c && props.eligible && data.state === 'active' && !props.amount && String(c.campaign) === route.query.campaign) {
+    if (prefill && props.checkout && c && visible.value && data.state === 'active' && !props.amount && String(c.campaign) === route.query.campaign) {
       const tier = c.tiers.find(t => String(t.amount) === route.query.tier)
       if (tier && !data.unfunded?.includes(tier.amount) && tier.amount * 100 > data.principal_fen) select((tier.amount * 100 - data.principal_fen) / 100)
     }
@@ -121,19 +112,21 @@ async function load() {
     if (remaining !== undefined && remaining <= 2147483647) {
       boundary = setTimeout(syncBoundary, Math.max(1, remaining))
     }
-    if ((['before', 'active', 'paused', 'incompatible'].includes(data.state) || props.usage && data.has_history) && (remaining ?? Infinity) > 60000) {
+    if ((remaining ?? Infinity) > 60000) {
       refresh = setTimeout(load, 60000)
     }
   } catch {
     if (id !== request) return
-    clearTimeout(boundary)
+    // A transient error must not cancel a known start/end boundary.
     view.value = undefined
     wallet.value = false
     failed.value = true
-    refresh = setTimeout(load, 60000)
+    if (!props.historyOnly) refresh = setTimeout(load, 60000)
   }
 }
-watch([view, () => props.eligible], () => emit('change', props.eligible ? view.value : undefined))
+watch([view, visible], () => {
+  emit('change', visible.value && view.value?.state === 'active' ? view.value : undefined)
+})
 function resume() {
   if (!document.hidden) void load()
 }

@@ -12,24 +12,26 @@ import (
 )
 
 type CampaignView struct {
-	TodayUsed  float64           `json:"today_used"`
-	ServerNow  time.Time         `json:"server_now"`
-	NextExpiry *time.Time        `json:"next_expiry,omitempty"`
-	HasHistory bool              `json:"has_history"`
-	Credits    map[int64]int64   `json:"credit_cents,omitempty"`
-	Unfunded   []int64           `json:"unfunded,omitempty"`
-	Config     *RechargeCampaign `json:"config,omitempty"`
-	State      string            `json:"state"`
-	GroupNames map[int64]string  `json:"group_names,omitempty"`
-	Principal  int64             `json:"principal_fen"`
-	Granted    float64           `json:"granted"`
-	Available  float64           `json:"available"`
-	Used       float64           `json:"used"`
-	Revoked    float64           `json:"revoked"`
-	Expired    float64           `json:"expired"`
-	Withheld   float64           `json:"withheld"`
-	Orders     json.RawMessage   `json:"orders,omitempty"`
-	Spends     json.RawMessage   `json:"spends,omitempty"`
+	Templates      []RechargeCampaign `json:"templates,omitempty"`
+	NextTransition *time.Time         `json:"next_transition,omitempty"`
+	TodayUsed      float64            `json:"today_used"`
+	ServerNow      time.Time          `json:"server_now"`
+	NextExpiry     *time.Time         `json:"next_expiry,omitempty"`
+	HasHistory     bool               `json:"has_history"`
+	Credits        map[int64]int64    `json:"credit_cents,omitempty"`
+	Unfunded       []int64            `json:"unfunded,omitempty"`
+	Config         *RechargeCampaign  `json:"config,omitempty"`
+	State          string             `json:"state"`
+	GroupNames     map[int64]string   `json:"group_names,omitempty"`
+	Principal      int64              `json:"principal_fen"`
+	Granted        float64            `json:"granted"`
+	Available      float64            `json:"available"`
+	Used           float64            `json:"used"`
+	Revoked        float64            `json:"revoked"`
+	Expired        float64            `json:"expired"`
+	Withheld       float64            `json:"withheld"`
+	Orders         json.RawMessage    `json:"orders,omitempty"`
+	Spends         json.RawMessage    `json:"spends,omitempty"`
 }
 
 func (s *PaymentService) AdminCampaign(ctx context.Context) (CampaignView, error) {
@@ -115,9 +117,21 @@ func (s *PaymentService) campaignView(ctx context.Context, uid int64, history bo
 	if uid == 0 {
 		out.Config = &c
 		out.GroupNames = groups
-		return out, nil
+		// Only administrators can reuse published revisions, including their private rules.
+		var raw []byte
+		err = campaignRow(ctx, db, `SELECT COALESCE(json_agg(config ORDER BY campaign DESC),'[]') FROM (
+ SELECT DISTINCT ON (campaign) campaign,config FROM recharge_campaign_versions
+ WHERE config->>'locked'='true' ORDER BY campaign DESC,revision DESC LIMIT 30) t`, nil, &raw)
+		if err != nil {
+			return out, err
+		}
+		err = json.Unmarshal(raw, &out.Templates)
+		return out, err
 	}
-	if c.Locked {
+	if out.State == "before" {
+		out.NextTransition = &c.Start
+	}
+	if out.State == "active" || out.State == "before" && c.Preheat {
 		out.Credits = make(map[int64]int64, len(c.Tiers))
 		remaining := decimal.NewFromInt(c.Budget).Sub(total)
 		for _, tier := range c.Tiers {
@@ -137,18 +151,17 @@ func (s *PaymentService) campaignView(ctx context.Context, uid int64, history bo
 				}
 			}
 		}
-	}
-	if c.Locked && (out.State == "active" || out.State == "before" && c.Preheat || out.Principal > 0) {
-		c.Budget = 0
-		c.Groups = slices.DeleteFunc(c.Groups, func(id int64) bool { _, ok := groups[id]; return !ok })
-		out.Config = &c
-		out.GroupNames = map[int64]string{}
-		for _, id := range c.Groups {
-			out.GroupNames[id] = groups[id]
+		if out.State == "exhausted" {
+			out.Credits, out.Unfunded = nil, nil
+		} else {
+			c.Budget = 0
+			c.Groups = slices.DeleteFunc(c.Groups, func(id int64) bool { _, ok := groups[id]; return !ok })
+			out.Config = &c
+			out.GroupNames = map[int64]string{}
+			for _, id := range c.Groups {
+				out.GroupNames[id] = groups[id]
+			}
 		}
-	}
-	if out.Config == nil {
-		out.Credits, out.Unfunded = nil, nil
 	}
 	if !history {
 		return out, nil
@@ -204,6 +217,8 @@ func (s *PaymentService) CampaignReceipts(ctx context.Context, orders []*dbent.P
 
 // CampaignCharge is read from committed ledgers, not inferred from usage prices.
 type CampaignCharge struct {
+	// Latest participating campaign; amounts always represent the full settlement.
+	Campaign int64   `json:"campaign"`
 	Name     string  `json:"name"`
 	Reason   string  `json:"reason,omitempty"`
 	Absorbed float64 `json:"absorbed,omitempty"`
@@ -222,7 +237,7 @@ func (s *UsageService) CampaignCharges(ctx context.Context, logs []UsageLog) (ma
 		users[i], keys[i], requests[i] = l.UserID, l.APIKeyID, l.RequestID
 	}
 	rows, err := s.entClient.QueryContext(ctx, `SELECT r.ord-1, COALESCE(SUM(d.amount),0), w.charged_amount, w.absorbed_amount,
- string_agg(DISTINCT v.config->>'name','、' ORDER BY v.config->>'name'), COALESCE(w.campaign_reason,'')
+ string_agg(DISTINCT v.config->>'name','、' ORDER BY v.config->>'name'), COALESCE(w.campaign_reason,''), MAX(o.campaign)
  FROM unnest($1::bigint[], $2::bigint[], $3::text[]) WITH ORDINALITY AS r(user_id,api_key_id,request_id,ord)
  JOIN usage_balance_settlements w USING(user_id,api_key_id,request_id)
  LEFT JOIN recharge_campaign_spends d USING(user_id,api_key_id,request_id)
@@ -237,7 +252,7 @@ func (s *UsageService) CampaignCharges(ctx context.Context, logs []UsageLog) (ma
 	for rows.Next() {
 		var i int
 		var ch CampaignCharge
-		if err = rows.Scan(&i, &ch.Gift, &ch.Balance, &ch.Absorbed, &ch.Name, &ch.Reason); err != nil {
+		if err = rows.Scan(&i, &ch.Gift, &ch.Balance, &ch.Absorbed, &ch.Name, &ch.Reason, &ch.Campaign); err != nil {
 			return nil, err
 		}
 		out[i] = &ch

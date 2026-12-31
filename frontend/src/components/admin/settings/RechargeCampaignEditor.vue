@@ -3,9 +3,13 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">累计充值活动 <span class="ml-2 text-sm text-primary-600 dark:text-primary-300">{{ campaignStates[view?.state ?? ''] }}</span></h2>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ view?.config?.name }} · 与日常单笔优惠叠加，活动赠金独立发放。此处单独保存。</p>
+        <p v-if="view?.config" class="mt-1 break-words text-sm text-gray-600 dark:text-gray-300">
+          <span v-if="view.config.campaign">第 {{ view.config.campaign }} 期 · </span>{{ view.config.name }}
+          <span class="block text-xs tabular-nums">{{ campaignDate(view.config.start) }} 至 {{ campaignDate(view.config.end) }}（北京时间）</span>
+        </p>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">与日常单笔优惠叠加，赠金独立发放。活动配置单独保存。</p>
       </div>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="load(true)">{{ busy ? '正在读取…' : '配置活动' }}</button>
+      <button type="button" class="btn btn-secondary" :disabled="busy" @click="load(true)">{{ busy ? '正在读取…' : view?.state === 'ended' ? '复用活动模板' : '配置活动' }}</button>
     </div>
     <div v-if="view?.config?.locked" class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm tabular-nums">
       <span>总发放 ${{ (view.granted + view.revoked).toFixed(2) }} / ${{ view.config.budget }}</span>
@@ -16,10 +20,24 @@
     <p v-if="error && !draft" role="alert" class="mt-3 text-sm text-red-600">{{ error }}</p>
     <BaseDialog v-if="draft && view" :show="true" title="累计充值活动配置" width="extra-wide" @close="close">
       <div class="space-y-6 text-sm text-gray-800 dark:text-gray-100">
+        <details v-if="(!draft.locked || ended) && view.templates?.length" :open="ended" class="space-y-3 rounded-xl bg-gray-50 p-4 dark:bg-dark-900">
+          <summary class="cursor-pointer font-semibold">{{ ended ? '本期已结束，用户页面已恢复常态' : '复用往期活动' }}</summary>
+          <p class="text-xs leading-5 text-gray-600 dark:text-gray-300">复制档位、抵扣规则、展示位置和文案，替换当前草稿。时间、预算和分组需重新填写，用户进度不继承。请核对文案中的节日和日期。</p>
+          <div class="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+            <label class="min-w-0">往期模板
+              <select v-model.number="templateId" class="input mt-1" aria-label="往期模板">
+                <option v-for="t in view.templates" :key="t.campaign" :value="t.campaign">第 {{ t.campaign }} 期 · {{ t.name }}</option>
+              </select>
+            </label>
+            <label class="min-w-0">新活动名称<input v-model.trim="newName" class="input mt-1" maxlength="300" aria-label="新活动名称" placeholder="例如：春节充值礼" /></label>
+            <button data-reuse type="button" class="btn btn-secondary" :disabled="!newName || busy" @click="reuseTemplate">套用为草稿</button>
+          </div>
+        </details>
+        <p v-if="!draft.locked && view.templates?.length" role="status" class="break-words font-semibold">当前草稿 · {{ draft.name }}</p>
+        <template v-if="!ended">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <label class="flex items-center gap-2 font-semibold"><input v-model="draft.enabled" type="checkbox" />启用活动</label>
-          <span class="text-xs">关闭只暂停新资格，已发赠金仍按原规则抵扣。</span>
-          <button v-if="view.state === 'ended' && draft.locked" class="btn btn-secondary" type="button" @click="nextCampaign">另开下一期</button>
+          <span class="text-xs">关闭后停止新增资格并隐藏活动。已发赠金按原规则使用，历史流水可在「我的订单」查询，支付关闭时请前往「个人资料」。</span>
         </div>
         <p v-if="draft.locked" class="text-amber-700 dark:text-amber-300">已发布，经济规则已锁定。可调整展示或暂停，结束后可另开下一期。</p>
         <fieldset :disabled="draft.locked" class="min-w-0 space-y-4 disabled:opacity-75">
@@ -57,6 +75,7 @@
         </fieldset>
         <div class="space-y-4 border-t border-gray-200 pt-4 dark:border-dark-700">
           <strong>展示与文案</strong>
+          <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">启用后按起止时间自动展示和退场。提前预热只显示活动预告，不提前累计；隐藏倒计时不改变生效时间。关闭使用记录页展示也会隐藏费用拆分。</p>
           <div class="flex flex-wrap gap-4">
             <label class="flex items-center gap-2"><input v-model="draft.hide_countdown" type="checkbox" :true-value="false" :false-value="true" />显示倒计时</label>
             <label class="flex items-center gap-2"><input type="checkbox" :checked="!draft.hide_usage" @change="draft.hide_usage = !draft.hide_usage" />使用记录页</label>
@@ -77,28 +96,30 @@
           <p class="text-xs">请保留各文案中的花括号变量，金额会随规则及个人进度自动更新。</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <strong>发布预览（倒计时为模拟值）</strong>
+          <strong>启用后预览（倒计时为模拟值）</strong>
           <select v-model="previewPage" class="input w-auto" aria-label="预览页面"><option value="dashboard">仪表盘</option><option value="checkout">充值页</option><option value="usage">使用记录页</option></select>
           <select v-model="previewState" class="input w-auto" aria-label="预览状态"><option value="before">预热</option><option value="active">进行中</option><option value="paused">暂停</option><option value="ended">结束</option></select>
           <label class="flex items-center gap-2"><input v-model="previewMobile" type="checkbox" />手机宽度</label>
           <label>模拟累计 ¥ <input v-model.number="previewAmount" class="input inline-block w-28" type="number" min="0" /></label>
         </div>
         <CampaignBanner v-if="preview" :class="{ 'mx-auto max-w-[375px]': previewMobile }" :key="String(draft.expanded)" :view="preview" :checkout="previewPage === 'checkout'" :usage="previewPage === 'usage'" preview />
+        <p v-else class="rounded-lg bg-gray-50 p-4 text-sm text-gray-600 dark:bg-dark-900 dark:text-gray-300">此状态下页面正常展示，不显示活动栏、赠金试算或活动费用拆分。</p>
         <p class="text-xs">仅计入发布后、活动期内系统确认成功的人民币在线余额充值，不追溯历史。非人民币、折扣模式和倍率不匹配的订单不参与。预算用完停止发放。</p>
+        </template>
       </div>
       <template #footer>
         <div class="flex w-full flex-wrap items-center justify-end gap-2">
           <span v-if="error" role="alert" class="mr-auto text-sm text-red-600 dark:text-red-300">{{ error }}</span>
           <button type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
-          <button type="button" class="btn btn-primary" :disabled="busy" @click="save">{{ draft.enabled ? '保存并启用' : draft.locked ? '保存并暂停' : '保存草稿' }}</button>
+          <button v-if="!ended" type="button" class="btn btn-primary" :disabled="busy" @click="save">{{ draft.enabled ? '保存并启用' : draft.locked ? '保存并暂停' : '保存草稿' }}</button>
         </div>
       </template>
     </BaseDialog>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { campaignAPI, campaignDate, campaignStates, tierCredit, type CampaignConfig, type CampaignView } from '@/api/rechargeCampaign'
+import { computed, onBeforeUnmount, onMounted, ref, toRaw } from 'vue'
+import { campaignAPI, campaignDate, campaignRemaining, campaignStates, campaignVisible, tierCredit, type CampaignPage, type CampaignConfig, type CampaignView } from '@/api/rechargeCampaign'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import CampaignBanner from '@/components/payment/CampaignBanner.vue'
 import { useAppStore } from '@/stores'
@@ -108,44 +129,76 @@ const view = ref<CampaignView>()
 const draft = ref<CampaignConfig>()
 const busy = ref(false)
 const error = ref('')
-const previewPage = ref('checkout')
+const previewPage = ref<CampaignPage>('checkout')
+const templateId = ref<number>()
+const newName = ref('')
+const ended = computed(() => draft.value?.locked && view.value?.state === 'ended')
 const previewAmount = ref(0)
 const previewState = ref('active')
 const previewMobile = ref(false)
 const flags = { dashboard: '仪表盘', checkout: '余额充值页', preheat: '提前预热', expanded: '默认展开说明' } as const
 const dates = ['start', 'end'] as const
-const copy = { name: '活动名称', action: '按钮文案', title: '主标题', progress: '进度文案', cap: '封顶文案', intro: '使用说明', note: '补充规则', before_text: '预热文案', closed_text: '结束或暂停文案', details_text: '规则按钮', wallet_text: '明细按钮' } as const
+const copy = { name: '活动名称', action: '按钮文案', title: '主标题', progress: '进度文案', cap: '封顶文案', intro: '使用说明', note: '补充规则', before_text: '预热文案', details_text: '规则按钮', wallet_text: '明细按钮' } as const
 const preview = computed(() => {
-  const c = draft.value
-  if (!c || !view.value) return
+  if (!draft.value || !view.value) return
+  const c = { ...draft.value, enabled: true, locked: true }
+  const simulation = { ...view.value, config: c, state: previewState.value, next_transition: undefined }
+  if (!campaignVisible(simulation, previewPage.value)) return
   const tier = [...c.tiers].reverse().find(t => t.amount <= previewAmount.value)
   const target = Date.parse(previewState.value === 'before' ? c.start : c.end)
   const duration = previewState.value === 'before' ? 3600000 : Math.min(90000000, target - Date.parse(c.start))
   const server_now = Number.isFinite(target - duration) && duration > 0 ? new Date(target - duration).toISOString() : undefined
-  return { ...view.value, server_now, config: c, state: previewState.value, used: 0, today_used: 0, available: tier ? tierCredit(tier, c) : 0, next_expiry: undefined, principal_fen: Math.round(previewAmount.value * 100), granted: tier ? tierCredit(tier, c) : 0 }
+  return { ...simulation, server_now, used: 0, today_used: 0, available: tier ? tierCredit(tier, c) : 0, next_expiry: undefined, principal_fen: Math.round(previewAmount.value * 100), granted: tier ? tierCredit(tier, c) : 0 }
 })
 function setTime(key: 'start' | 'end', event: Event) {
   const value = (event.target as HTMLInputElement).value
   if (draft.value) draft.value[key] = value ? `${value}:00+08:00` : ''
 }
 function close() { if (!busy.value) { draft.value = undefined; error.value = '' } }
-function nextCampaign() {
-  const c = draft.value!
-  draft.value = { ...c, enabled: false, locked: false, name: '', start: '', end: '', budget: undefined, groups: [] }
+function resetPreview(c: CampaignConfig) {
+  previewAmount.value = 0
+  previewState.value = 'active'
+  previewPage.value = c.checkout ? 'checkout' : c.dashboard ? 'dashboard' : 'usage'
+}
+function reuseTemplate() {
+  const source = view.value?.templates?.find(t => t.campaign === templateId.value)
+  const current = view.value?.config
+  if (!source || !current || !newName.value || (draft.value?.locked && !ended.value)) return
+  draft.value = {
+    ...structuredClone(toRaw(source)), revision: current.revision, campaign: current.campaign,
+    enabled: false, locked: false, name: newName.value, start: '', end: '', budget: undefined, groups: [],
+  }
+  resetPreview(draft.value)
+  newName.value = ''
+  error.value = ''
+}
+let disposed = false
+let boundary: ReturnType<typeof setTimeout> | undefined
+function scheduleBoundary(data: CampaignView) {
+  clearTimeout(boundary)
+  const delay = campaignRemaining(data)
+  if (delay !== undefined && delay > 0) boundary = setTimeout(() => { if (!busy.value) void load(false) }, Math.min(delay, 2147483647))
 }
 async function load(edit: boolean) {
   busy.value = true
   error.value = ''
   try {
     const { data } = await campaignAPI.admin()
+    if (disposed) return
     view.value = data
-    if (edit && data.config) draft.value = { hide_countdown: false, ...structuredClone(data.config) }
+    scheduleBoundary(data)
+    if (edit && data.config) {
+      templateId.value = data.templates?.[0]?.campaign
+      newName.value = ''
+      draft.value = { hide_countdown: false, ...structuredClone(data.config) }
+      resetPreview(draft.value)
+    }
   } catch (e) { error.value = extractApiErrorMessage(e, '活动配置加载失败，请重试') }
   finally { busy.value = false }
 }
 async function save() {
   const c = draft.value
-  if (!c || busy.value) return
+  if (!c || busy.value || ended.value) return
   if (!c.start || !c.end || Date.parse(c.start) >= Date.parse(c.end)) {
     error.value = '请填写正确的开始时间和截止时间'
     return
@@ -161,9 +214,13 @@ async function save() {
     await campaignAPI.save({ ...c, budget: Number(c.budget || 0) })
     draft.value = undefined
     app.showSuccess('累计充值活动已保存')
-    await load(false)
+    if (!disposed) await load(false)
   } catch (e) { error.value = extractApiErrorMessage(e, '活动保存失败，请核对配置') }
   finally { busy.value = false }
 }
 onMounted(() => load(false))
+onBeforeUnmount(() => {
+  disposed = true
+  clearTimeout(boundary)
+})
 </script>

@@ -5,7 +5,7 @@ import Pagination from '@/components/common/Pagination.vue'
 
 const api = vi.hoisted(() => ({ getMyOrders: vi.fn(), getRefundEligibleProviders: vi.fn() }))
 vi.mock('@/api/payment', () => ({ paymentAPI: api }))
-vi.mock('@/stores', () => ({ useAppStore: () => ({ showError: vi.fn() }) }))
+vi.mock('@/stores', () => ({ useAuthStore: () => ({}), useAppStore: () => ({ showError: vi.fn() }) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('vue-i18n', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
@@ -23,7 +23,7 @@ async function openOrders() {
   const wrapper = mount(UserOrdersView, {
     global: { stubs: {
       AppLayout: { template: '<div><slot /></div>' },
-      OrderTable: true, BaseDialog: true, Icon: true, Pagination: true, teleport: true
+      RechargeCampaignPanel: true, OrderTable: true, BaseDialog: true, Icon: true, Pagination: true, teleport: true
     } }
   })
   await flushPromises()
@@ -35,6 +35,7 @@ async function openOrders() {
 describe('order status filtering', () => {
   it('shows all five status buttons with All selected initially', async () => {
     const wrapper = await openOrders()
+    expect(wrapper.getComponent({ name: 'RechargeCampaignPanel' }).props('historyOnly')).toBe(true)
     const buttons = wrapper.get('[role="group"]').findAll('button')
     expect(buttons.map(button => button.text())).toEqual([
       'common.all', 'payment.status.pending', 'payment.status.completed',

@@ -15,7 +15,7 @@ vi.mock('@/api/client', () => ({ apiClient: { get: vi.fn(), put: vi.fn() } }))
 
 const view: CampaignView = {
   config: {
-    revision: 5, campaign: 4, locked: false, enabled: false,
+    revision: 5, campaign: 4, locked: true, enabled: true,
     dashboard: true, checkout: true, preheat: true, expanded: false,
     start: '2026-12-31T00:00:00+08:00', end: '2027-01-04T00:00:00+08:00', days: 30, percent: 30,
     multiplier: 5, groups: [], budget: 5000, tiers: [{ amount: 500, gift: 188 }, { amount: 1000, gift: 388 }],
@@ -33,7 +33,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('活动正式页面', () => {
   it('独立配置：无组不能发布，取消确认不保存，提交使用分组 ID 与版本', async () => {
-    vi.spyOn(campaignAPI, 'admin').mockResolvedValue({ data: { ...view, state: 'draft' } } as Awaited<ReturnType<typeof campaignAPI.admin>>)
+    vi.spyOn(campaignAPI, 'admin').mockResolvedValue({ data: { ...view, config: { ...view.config!, locked: false, enabled: false }, state: 'draft' } } as Awaited<ReturnType<typeof campaignAPI.admin>>)
     const save = vi.spyOn(campaignAPI, 'save').mockResolvedValue({ data: view.config! } as Awaited<ReturnType<typeof campaignAPI.save>>)
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     const wrapper = mount(RechargeCampaignEditor, { global })
@@ -73,7 +73,8 @@ describe('活动正式页面', () => {
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(checkout.emitted('select')).toEqual([[340]])
-    expect(checkout.get('[data-tier="1000"]').attributes('disabled')).toBeDefined()
+    expect(checkout.text()).toBe('')
+    expect(checkout.emitted('change')?.at(-1)?.[0]).toBeUndefined()
   })
 
   it('使用页展示跨期汇总、全部流水和抵扣记录，支持日期查询、翻页、重置', async () => {
@@ -133,16 +134,16 @@ describe('活动正式页面', () => {
     expect(dialog.text()).toContain('共 0 条')
     expect(dialog.text()).toContain('没有符合条件的赠金流水')
   })
-  it('隐藏使用页活动栏时仍可查全部流水', async () => {
+  it('隐藏使用页活动栏时不残留活动入口', async () => {
     vi.spyOn(campaignAPI, 'mine').mockResolvedValue({ data: { ...view, config: { ...view.config!, hide_usage: true } } } as Awaited<ReturnType<typeof campaignAPI.mine>>)
     const wrapper = mount(RechargeCampaignPanel, { props: { usage: true }, global })
     await flushPromises()
     expect(wrapper.find('.festival').exists()).toBe(false)
-    expect(wrapper.text()).toContain('全部赠金流水')
+    expect(wrapper.text()).toBe('')
   })
   it('展示位关闭仍可打开本人账本，详情按需读取', async () => {
     const mine = vi.spyOn(campaignAPI, 'mine').mockResolvedValue({ data: { ...view, config: undefined } } as Awaited<ReturnType<typeof campaignAPI.mine>>)
-    const wrapper = mount(RechargeCampaignPanel, { global })
+    const wrapper = mount(RechargeCampaignPanel, { props: { historyOnly: true }, global })
     await flushPromises()
     expect(wrapper.find('.festival').exists()).toBe(false)
     await wrapper.get('button').trigger('click')
@@ -174,7 +175,7 @@ describe('活动正式页面', () => {
     expect(mine).toHaveBeenCalledTimes(3)
     expect(wrapper.find('[role=timer]').exists()).toBe(false)
     expect(wrapper.find('.go').exists()).toBe(false)
-    expect(wrapper.emitted('change')?.at(-1)?.[0]).not.toMatchObject({ state: 'active' })
+    expect(wrapper.emitted('change')?.at(-1)?.[0]).toBeUndefined()
     wrapper.unmount()
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -204,5 +205,112 @@ describe('活动正式页面', () => {
     expect(wrapper.find('.go').exists()).toBe(false)
     expect(wrapper.find('[role=timer]').exists()).toBe(false)
     expect(wrapper.emitted('change')?.flat().some(v => (v as CampaignView)?.state === 'active')).not.toBe(true)
+  })
+  it.each(['paused', 'ended', 'draft', 'exhausted', 'incompatible'])('有历史也在 %s 时完整退场', async state => {
+    vi.spyOn(campaignAPI, 'mine').mockResolvedValue({ data: { ...view, state } } as Awaited<ReturnType<typeof campaignAPI.mine>>)
+    for (const props of [{}, { usage: true }, { checkout: true }]) {
+      const wrapper = mount(RechargeCampaignPanel, { props, global })
+      await flushPromises()
+      expect(wrapper.text()).toBe('')
+      expect(wrapper.emitted('select')).toBeUndefined()
+      expect(wrapper.emitted('change')?.at(-1)?.[0]).toBeUndefined()
+    }
+  })
+  it('隐藏充值展示位时不跳转、不自动填金额、不向结算区提供报价', async () => {
+    vi.spyOn(campaignAPI, 'mine').mockResolvedValue({ data: { ...view, config: { ...view.config!, checkout: false } } } as Awaited<ReturnType<typeof campaignAPI.mine>>)
+    const dashboard = mount(RechargeCampaignPanel, { global })
+    const checkout = mount(RechargeCampaignPanel, { props: { checkout: true }, global })
+    await flushPromises()
+    expect(dashboard.find('.festival').exists()).toBe(true)
+    expect(dashboard.find('.go').exists()).toBe(false)
+    expect(checkout.text()).toBe('')
+    expect(checkout.emitted('select')).toBeUndefined()
+    expect(checkout.emitted('change')?.at(-1)?.[0]).toBeUndefined()
+  })
+  it('跨截止时间的在途刷新不能重新展示已结束活动', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    type Response = Awaited<ReturnType<typeof campaignAPI.mine>>
+    const data = { ...view, server_now: '2027-01-03T23:59:59+08:00' }
+    let resolveLate!: (v: Response) => void
+    vi.spyOn(campaignAPI, 'mine').mockResolvedValueOnce({ data } as Response)
+      .mockImplementationOnce(() => new Promise(resolve => { resolveLate = resolve }))
+      .mockResolvedValue({ data: { ...data, state: 'ended' } } as Response)
+    const panel = mount(RechargeCampaignPanel, { props: { usage: true }, global })
+    await flushPromises()
+    expect(panel.find('.festival').exists()).toBe(true)
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(1000)
+    resolveLate({ data: view } as Response)
+    await flushPromises()
+    expect(panel.text()).toBe('')
+    expect(panel.emitted('change')?.at(-1)?.[0]).toBeUndefined()
+  })
+  it('不预热时到点出现，刷新发现总开关关闭时清除报价，恢复后自动出现', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    type Response = Awaited<ReturnType<typeof campaignAPI.mine>>
+    const mine = vi.spyOn(campaignAPI, 'mine').mockResolvedValueOnce({ data: { ...view, state: 'before', config: undefined,
+      next_transition: view.config!.start, server_now: '2026-12-30T23:59:58+08:00' } } as Response)
+      .mockResolvedValueOnce({ data: view } as Response)
+      .mockResolvedValueOnce({ data: { ...view, config: { ...view.config!, enabled: false } } } as Response)
+      .mockResolvedValue({ data: view } as Response)
+    const wrapper = mount(RechargeCampaignPanel, { props: { checkout: true }, global })
+    await flushPromises()
+    expect(wrapper.text()).toBe('')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(wrapper.find('.festival').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(wrapper.text()).toBe('')
+    expect(wrapper.emitted('change')?.at(-1)?.[0]).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(mine).toHaveBeenCalledTimes(4)
+    expect(wrapper.find('.festival').exists()).toBe(true)
+  })
+  it('临近未预热活动开始时刷新失败，保留服务端已告知的边界', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    type Response = Awaited<ReturnType<typeof campaignAPI.mine>>
+    const mine = vi.spyOn(campaignAPI, 'mine').mockResolvedValueOnce({ data: { ...view, state: 'before', config: undefined,
+      next_transition: view.config!.start, server_now: '2026-12-30T23:58:59+08:00' } } as Response)
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: view } as Response)
+    const panel = mount(RechargeCampaignPanel, { global })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(panel.text()).toBe('')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mine).toHaveBeenCalledTimes(3)
+    expect(panel.find('.festival').exists()).toBe(true)
+  })
+  it('后台卸载后返回的请求不应重建定时器', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const admin = vi.spyOn(campaignAPI, 'admin').mockResolvedValue({ data: { ...view, server_now: '2027-01-03T23:59:59+08:00' } } as Awaited<ReturnType<typeof campaignAPI.admin>>)
+    const editor = mount(RechargeCampaignEditor, { global })
+    editor.unmount()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(admin).toHaveBeenCalledTimes(1)
+  })
+  it('往期模板仅复制规则和展示，使用当前版本，不带入时间、预算、分组或模拟进度', async () => {
+    const template = { ...view.config!, name: '往期福利', revision: 2, campaign: 1, percent: 18, groups: [12], theme: 'jade' }
+    vi.spyOn(campaignAPI, 'admin').mockResolvedValue({ data: { ...view, state: 'ended', templates: [view.config, template] } } as Awaited<ReturnType<typeof campaignAPI.admin>>)
+    const save = vi.spyOn(campaignAPI, 'save').mockResolvedValue({ data: view.config! } as Awaited<ReturnType<typeof campaignAPI.save>>)
+    const wrapper = mount(RechargeCampaignEditor, { global })
+    await flushPromises()
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.festival').exists()).toBe(false)
+    await wrapper.get('[aria-label="往期模板"]').setValue('1')
+    await wrapper.get('[aria-label="新活动名称"]').setValue('春节充值礼')
+    await wrapper.get('[data-reuse]').trigger('click')
+    expect(wrapper.get('[role=status]').text()).toContain('春节充值礼')
+    expect(wrapper.get('.festival').text()).toContain('春节充值礼')
+    expect(wrapper.get('.festival').text()).toContain('已充 ¥0')
+    const dates = wrapper.findAll('input[type=datetime-local]')
+    expect((dates[0].element as HTMLInputElement).value).toBe('')
+    await dates[0].setValue('2027-02-01T00:00')
+    await dates[1].setValue('2027-02-08T00:00')
+    await wrapper.get('[aria-label="预览状态"]').setValue('paused')
+    expect(wrapper.find('.festival').exists()).toBe(false)
+    await wrapper.get('.btn-primary').trigger('click')
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ revision: 5, campaign: 4, name: '春节充值礼', enabled: false,
+      locked: false, start: '2027-02-01T00:00:00+08:00', budget: 0, groups: [], theme: 'jade', percent: 18 }))
   })
 })

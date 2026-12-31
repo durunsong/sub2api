@@ -13,7 +13,7 @@
       </div>
       <CampaignCountdown v-if="!config.hide_countdown && (before || active)" :view="view" />
       <button v-if="usage && (view.granted || view.available)" type="button" class="go" :disabled="preview" @click="emit('wallet')">查看赠金 →</button>
-      <button v-else-if="active && next && !unfunded(next) && !checkout" type="button" class="go" :disabled="preview" @click="select(next)">{{ config.action }} →</button>
+      <button v-else-if="active && config.checkout && next && !unfunded(next) && !checkout" type="button" class="go" :disabled="preview" @click="select(next)">{{ config.action }} →</button>
     </div>
     <template v-if="usage">
       <dl class="wallet-stats mt-4 grid grid-cols-1 gap-2 text-sm tabular-nums">
@@ -31,7 +31,7 @@
     <div v-if="checkout || expanded" class="tier-grid mt-4 grid grid-cols-2 gap-2">
       <button v-for="t in tiers" :key="t.amount" type="button" class="tier" :data-tier="t.amount"
         :class="{ next: t === next, picked: amount && gap(t) === amount }"
-        :aria-pressed="!!amount && gap(t) === amount" :disabled="preview || blocked || !active || !gap(t) || unfunded(t)" @click="select(t)">
+        :aria-pressed="!!amount && gap(t) === amount" :disabled="preview || !config.checkout || !active || !gap(t) || unfunded(t)" @click="select(t)">
         <span class="text-xs">累计 ¥{{ t.amount }} {{ t.amount === config.focus ? '★' : '' }}</span>
         <strong class="block text-lg">送 ${{ tierCredit(t, config, view) }}</strong>
         <span class="text-xs">{{ unfunded(t) ? '预算不足' : !gap(t) ? '✓ 已达标' : active ? `还差 ¥${gap(t)}` : '累计档位' }}</span>
@@ -54,7 +54,7 @@ import { computed, ref } from 'vue'
 import { campaignMoney } from '@/utils/campaignMoney'
 import CampaignCountdown from './CampaignCountdown.vue'
 import { campaignDate, campaignStates, tierCredit, type CampaignTier, type CampaignView, type LedgerKind } from '@/api/rechargeCampaign'
-const props = defineProps<{ view: CampaignView; usage?: boolean; checkout?: boolean; amount?: number; preview?: boolean; blocked?: boolean }>()
+const props = defineProps<{ view: CampaignView; usage?: boolean; checkout?: boolean; amount?: number; preview?: boolean }>()
 const emit = defineEmits<{ select: [number]; ledger: [LedgerKind | '']; wallet: [] }>()
 const config = computed(() => props.view.config)
 const expanded = ref(!!config.value?.expanded)
@@ -66,7 +66,7 @@ const gap = (t: CampaignTier) => Math.max(0, t.amount * 100 - props.view.princip
 const unfunded = (tier: CampaignTier) => props.view.unfunded?.includes(tier.amount)
 const next = computed(() => tiers.value.find(t => gap(t) > 0))
 function select(t: CampaignTier) {
-  if (active.value && gap(t) > 0 && !unfunded(t) && !props.blocked && !props.preview) emit('select', gap(t))
+  if (active.value && gap(t) > 0 && !unfunded(t) && config.value?.checkout && !props.preview) emit('select', gap(t))
 }
 function fill(template: string) {
   const c = config.value!

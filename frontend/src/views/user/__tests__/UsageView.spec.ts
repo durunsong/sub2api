@@ -157,13 +157,13 @@ function mountUsageView() {
     global: {
       stubs: {
         AppLayout: simpleStub,
-        RechargeCampaignPanel: { props: { usage: Boolean }, template: '<div v-if="usage" data-usage-campaign />' },
+        RechargeCampaignPanel: { name: 'RechargeCampaignPanel', props: { usage: Boolean }, template: '<div v-if="usage" data-usage-campaign />' },
         Pagination: true,
         Select: true,
         DateRangePicker: true,
         Icon: true,
         UsageStatsCards: { name: 'UsageStatsCards', props: ['stats'], template: '<div />' },
-        UsageTable: { ...chartStub, props: ['columns'] },
+        UsageTable: { ...chartStub, props: ['columns', 'data'] },
         UserErrorRequestsTable: { name: 'UserErrorRequestsTable', props: ['rows', 'total', 'loading'], template: '<div />' },
         ModelDistributionChart: chartStub,
         GroupDistributionChart: chartStub,
@@ -218,6 +218,26 @@ describe('user UsageView', () => {
     listMyErrorRequests.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
     list.mockResolvedValue({ items: [{ id: 1, name: 'demo-key' }], total: 1, page: 1, page_size: 100, pages: 1 })
     getAvailable.mockResolvedValue([{ id: 1, name: 'default' }])
+  })
+
+  it('only shows this campaign’s charge breakdown while its usage display is active', async () => {
+    const charge = { campaign: 7, name: '春节', gift: 1, balance: 9 }
+    query.mockResolvedValue({ items: [{ ...usageLog, campaign_charge: charge }], total: 1, pages: 1 })
+    const wrapper = mountUsageView()
+    await flushPromises()
+    const row = () => wrapper.findComponent(UsageTable).props('data')[0]
+    const panel = wrapper.getComponent({ name: 'RechargeCampaignPanel' })
+    expect(row().campaign_charge).toBeUndefined()
+    panel.vm.$emit('change', { config: { campaign: 7 } })
+    await flushPromises()
+    expect(row().campaign_charge).toEqual(charge)
+    panel.vm.$emit('change', undefined)
+    await flushPromises()
+    expect(row().campaign_charge).toBeUndefined()
+    panel.vm.$emit('change', { config: { campaign: 8 } })
+    await flushPromises()
+    expect(row().campaign_charge).toBeUndefined()
+    expect(row().actual_cost).toBe(usageLog.actual_cost)
   })
 
   it('invalidates the summary when the key changes and recovers on refresh', async () => {
