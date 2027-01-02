@@ -1602,6 +1602,8 @@
           <GroupSelector
             v-model="groupIds"
             :groups="groups"
+            :platforms="targetSelectedPlatforms"
+            :mixed-scheduling="target?.mixedScheduling"
             aria-labelledby="bulk-edit-groups-label"
           />
         </div>
@@ -1729,6 +1731,7 @@ interface Props {
     mode: 'selected' | 'filtered'
     filters?: Record<string, unknown>
     previewCount?: number
+    mixedScheduling?: boolean
     selectedPlatforms?: AccountPlatform[]
     selectedTypes?: AccountType[]
   }

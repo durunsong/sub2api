@@ -1410,12 +1410,12 @@ func (s *PricingService) lookupIdentifiedModelPricingLocked(lookupCandidates []s
 	// 基名为空（如 "qwen3.5:397b" 整段带 ":" 被剥光）时不做模糊匹配：空基名会与
 	// 价格表里所有同样剥光的条目（"ollama/llama2:13b" 等 $0 价）相等，按 map 遍历
 	// 顺序随机命中。
-	baseName := s.extractBaseName(lookupCandidates[0])
+	baseName := extractPricingBaseName(lookupCandidates[0])
 	if baseName == "" {
 		return nil
 	}
 	for key, pricing := range s.pricingData {
-		keyBase := s.extractBaseName(strings.ToLower(key))
+		keyBase := extractPricingBaseName(strings.ToLower(key))
 		if keyBase == baseName {
 			return pricing
 		}
@@ -1611,8 +1611,8 @@ func lastSegment(model string) string {
 	return model
 }
 
-// extractBaseName 提取基础模型名称（去掉日期版本号）
-func (s *PricingService) extractBaseName(model string) string {
+// extractPricingBaseName 供目录与批量生图定价共用，去掉日期及 Bedrock 版本号。
+func extractPricingBaseName(model string) string {
 	// 移除日期后缀 (如 -20251101, -20241022)
 	parts := strings.Split(model, "-")
 	result := make([]string, 0, len(parts))

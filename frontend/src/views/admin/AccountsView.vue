@@ -583,6 +583,7 @@ type AccountBulkEditTarget =
   | {
       mode: 'selected'
       accountIds: number[]
+      mixedScheduling: boolean
       selectedPlatforms: AccountPlatform[]
       selectedTypes: AccountType[]
     }
@@ -599,6 +600,7 @@ type AccountBulkEditTarget =
         sort_order?: AccountSortOrder
       }
       previewCount: number
+      mixedScheduling: boolean
       selectedPlatforms: AccountPlatform[]
       selectedTypes: AccountType[]
     }
@@ -2239,6 +2241,10 @@ const handleSelectAllResults = async () => {
   }
 }
 
+// The preview may cover only one page. The server rechecks every account before writing.
+const allowsMixedScheduling = (rows: AccountListItem[]) =>
+  rows.every(row => row.platform !== 'antigravity' || row.extra?.mixed_scheduling === true)
+
 const collectSelectionMetadata = (rows: Account[]) => {
   const selectedPlatforms = Array.from(new Set(rows.map(account => account.platform)))
   const selectedTypes = Array.from(new Set(rows.map(account => account.type)))
@@ -2249,6 +2255,7 @@ const openBulkEditSelected = () => {
   bulkEditTarget.value = {
     mode: 'selected',
     accountIds: [...selIds.value],
+    mixedScheduling: allowsMixedScheduling(accounts.value.filter(row => isSelected(row.id))),
     selectedPlatforms: [...selPlatforms.value],
     selectedTypes: [...selTypes.value]
   }
@@ -2263,6 +2270,7 @@ const openBulkEditFiltered = async () => {
     mode: 'filtered',
     filters,
     previewCount: preview.total,
+    mixedScheduling: allowsMixedScheduling(preview.items),
     selectedPlatforms,
     selectedTypes
   }

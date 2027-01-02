@@ -14,8 +14,8 @@ Cursor 场景下还会加载 [`.cursor/rules/sub2api-fork.mdc`](.cursor/rules/su
 | 项           | 值                                                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------ |
 | 上游官方     | https://github.com/Wei-Shaw/sub2api                                                                                |
-| 已同步基线   | tag **v0.2.34**                                                                             |
-| 当前 VERSION | `backend/cmd/server/VERSION` = **0.2.34**                                                                          |
+| 已同步基线   | tag **v0.2.35**                                                                             |
+| 当前 VERSION | `backend/cmd/server/VERSION` = **0.2.35**                                                                          |
 | 完整差异文档 | **`docs/FORK_VS_UPSTREAM.md`**（相对历史基线；含 Fork 扩展见文档 §8.2 / §12；快捷清单见 `FORK_CUSTOMIZATIONS.md`） |
 | 快捷索引     | `FORK_CUSTOMIZATIONS.md`                                                                                           |
 
@@ -282,6 +282,8 @@ Access Ban 迁移顺序：`159` 建表 → `160` 扩展 rule_type / ua_pattern�
 
 ## 7. 同步上游
 
+v0.2.35 同步批量生图单张定价、网关流式响应、渠道 24 小时可用率、分组校验及导出修复。批量图片的限制检查和报价共用渠道快照，渠道读取失败时拒绝报价。分组选择兼容 Antigravity 混合调度，Kiro 仍按独立平台校验。保留充值赠金的媒体排除规则、余额保护及私密工作台隔离。无迁移或依赖变化。见 [同步验证](openspec/changes/sync-upstream-v0-2-35/verification.md)。
+
 v0.2.34：合入渠道限制诊断、WS 调度、协议转换、镜像图片去重、风控和管理端修复。保留三条空池路径的 Kiro 429 冷却恢复，避免将短暂不可用误判为渠道限制。`255_recreate_ops_alert_silences.sql` 与 `255_weighted_token_subscriptions.sql` 按完整文件名并存，不改历史 SQL。见 [同步验证](openspec/changes/sync-upstream-v0-2-34/verification.md)。
 
 v0.2.33：合入上游拒答风控、流式故障切换、推理与音频兼容、Gemini 搜索计量、支付履约和密码重置域名白名单。保留 Kiro/XorPay/Access Ban、私密工作台隔离、订阅与 UI 定制；私密拒答不得通过增量或终态重新收集原文。两个 `254_*` 迁移按完整文件名并存。见 [同步验证](openspec/changes/sync-upstream-v0-2-33/verification.md)。
@@ -304,7 +306,7 @@ v0.2.25 已整合：请求头身份变量及错误详情、上游分组名称/�
 
 见 `docs/FORK_VS_UPSTREAM.md` §14。原则：**Kiro + XorPay + Access Ban + 提示词审计 + 套餐续期 + Ops + UI 品牌等全部定制保留**。
 
-`upstream/main` 可能领先于 v0.2.34；同步时以 release tag 为基线，不带入 tag 后的 `main` 内容，并逐文件保留 Fork 模块。
+`upstream/main` 可能领先于 v0.2.35；同步时以 release tag 为基线，不带入 tag 后的 `main` 内容，并逐文件保留 Fork 模块。
 
 ---
 

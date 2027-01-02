@@ -165,7 +165,14 @@ describe('admin AccountsView bulk edit scope', () => {
     probeUpstreamBillingBatch.mockResolvedValue([])
   })
 
-  it('opens bulk edit in filtered-results mode from the bulk actions dropdown', async () => {
+  it.each([true, false])('passes mixed scheduling for filtered results only when all Antigravity accounts enable it (%s)', async (enabled) => {
+    listAccounts.mockResolvedValue({
+      items: [
+        { id: 1, platform: 'antigravity', type: 'oauth', extra: { mixed_scheduling: true } },
+        { id: 2, platform: 'antigravity', type: 'oauth', extra: { mixed_scheduling: enabled } }
+      ],
+      total: 2, page: 1, page_size: 20, pages: 1
+    })
     const wrapper = mount(AccountsView, {
       global: {
         stubs: {
@@ -209,6 +216,8 @@ describe('admin AccountsView bulk edit scope', () => {
 
     expect(wrapper.get('[data-test="bulk-edit-modal"]').attributes('data-show')).toBe('true')
     expect(wrapper.get('[data-test="bulk-edit-modal"]').attributes('data-target-mode')).toBe('filtered')
+    expect(wrapper.getComponent(BulkEditAccountModalStub).props('target').mixedScheduling).toBe(enabled)
+    wrapper.unmount()
   })
 
   it('renders the created_at column by default', async () => {
